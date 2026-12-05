@@ -35,10 +35,16 @@ export function renderEmail(args: { tenant: Tenant; seminar: Seminar; registrati
       ? fill(d.reminderSubject24, { title: seminar.title })
       : kind === "reminder_1h"
         ? fill(d.reminderSubject1, { title: seminar.title })
-        : fill(d.emailSubject, { title: seminar.title });
-  const intro = kind.startsWith("reminder")
-    ? fill(d.reminderBody, { title: seminar.title })
-    : fill(d.emailBody, { title: seminar.title });
+        : kind === "starting_now"
+          ? fill(d.startingSubject, { title: seminar.title })
+          : fill(d.emailSubject, { title: seminar.title });
+  const intro =
+    kind === "starting_now"
+      ? fill(d.startingBody, { title: seminar.title })
+      : kind.startsWith("reminder")
+        ? fill(d.reminderBody, { title: seminar.title })
+        : fill(d.emailBody, { title: seminar.title });
+  const button = kind === "starting_now" ? d.startingButton : d.emailButton;
 
   const html = `<!doctype html><html><body style="margin:0;background:#f4f4f5;font-family:Arial,Helvetica,sans-serif;color:#18181b">
 <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px">
@@ -49,8 +55,8 @@ export function renderEmail(args: { tenant: Tenant; seminar: Seminar; registrati
 <p style="font-size:14px;color:#52525b;margin:24px 0 4px">${esc(d.emailWhen)}</p>
 <p style="font-size:16px;font-weight:bold;margin:0">${esc(whenBase)}</p>
 ${whenLocal ? `<p style="font-size:15px;margin:4px 0 0">${esc(whenLocal)}</p>` : ""}
-<p style="font-size:15px;margin-top:24px">${esc(fill(d.emailLinkIntro, { min: seminar.meetingOpensBeforeMin }))}</p>
-<p style="margin:24px 0"><a href="${esc(link)}" style="background:#2563eb;color:#fff;text-decoration:none;padding:14px 24px;border-radius:8px;font-weight:bold;display:inline-block">${esc(d.emailButton)}</a></p>
+${kind === "starting_now" ? "" : `<p style="font-size:15px;margin-top:24px">${esc(fill(d.emailLinkIntro, { min: seminar.meetingOpensBeforeMin }))}</p>`}
+<p style="margin:24px 0"><a href="${esc(link)}" style="background:#c8553d;color:#fff;text-decoration:none;padding:14px 24px;border-radius:8px;font-weight:bold;display:inline-block">${esc(button)}</a></p>
 <p style="font-size:13px;color:#52525b;word-break:break-all">${esc(link)}</p>
 ${kind === "confirmation" || kind === "resend" ? `<p style="font-size:14px">${esc(d.emailCalendar)}</p>` : ""}
 <hr style="border:none;border-top:1px solid #e4e4e7;margin:24px 0">

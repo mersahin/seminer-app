@@ -47,6 +47,9 @@ const tr = {
   reminderSubject24: "Yarın: {title}",
   reminderSubject1: "1 saat sonra başlıyoruz: {title}",
   reminderBody: "\"{title}\" semineri yaklaşıyor.",
+  startingSubject: "Başlıyoruz: {title}",
+  startingBody: "\"{title}\" semineri birazdan başlıyor. Aşağıdaki butona tıklayın, sizi doğrudan yayına alalım.",
+  startingButton: "Şimdi katıl",
 };
 
 const de: typeof tr = {
@@ -96,6 +99,9 @@ const de: typeof tr = {
   reminderSubject24: "Morgen: {title}",
   reminderSubject1: "In 1 Stunde geht es los: {title}",
   reminderBody: "Das Seminar \"{title}\" beginnt bald.",
+  startingSubject: "Es geht los: {title}",
+  startingBody: "Das Seminar \"{title}\" beginnt gleich. Klicken Sie auf den Button, wir leiten Sie direkt weiter.",
+  startingButton: "Jetzt teilnehmen",
 };
 
 export type Dict = typeof tr;

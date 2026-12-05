@@ -16,9 +16,11 @@ export async function GET(req: Request) {
   const db = getDb();
   const tenant = await getTenant();
   const now = Date.now();
-  const windows: { kind: EmailKind; from: number; to: number }[] = [
-    { kind: "reminder_24h", from: now + 23 * 60 * MIN, to: now + 25 * 60 * MIN },
-    { kind: "reminder_1h", from: now + 30 * MIN, to: now + 75 * MIN },
+  const windows: { kind: EmailKind; from: number; to: number; minAgeMin: number }[] = [
+    { kind: "reminder_24h", from: now + 23 * 60 * MIN, to: now + 25 * 60 * MIN, minAgeMin: 120 },
+    { kind: "reminder_1h", from: now + 30 * MIN, to: now + 75 * MIN, minAgeMin: 120 },
+    // "starting now": once the meeting link opens (start - meetingOpensBeforeMin) until 20 min after start
+    { kind: "starting_now", from: now - 20 * MIN, to: now + 30 * MIN, minAgeMin: 10 },
   ];
   const result: Record<string, number> = {};
   for (const w of windows) {
@@ -32,8 +34,11 @@ export async function GET(req: Request) {
           eq(seminars.status, "published"),
           gt(seminars.startsAt, new Date(w.from)),
           lt(seminars.startsAt, new Date(w.to)),
-          // registered at least 2h before, otherwise the confirmation is enough
-          lt(registrations.createdAt, new Date(now - 120 * MIN)),
+          // registered well before, otherwise the confirmation is enough
+          lt(registrations.createdAt, new Date(now - w.minAgeMin * MIN)),
+          w.kind === "starting_now"
+            ? sql`${seminars.startsAt} - make_interval(mins => ${seminars.meetingOpensBeforeMin}) <= now()`
+            : sql`true`,
           sql`not exists (select 1 from email_messages m where m.registration_id = ${registrations.id} and m.kind = ${w.kind})`,
         ),
       )

@@ -4,6 +4,8 @@ Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
 ## 2026-12-05
 
+- **"Başlıyoruz" e-postası**: toplantı linki açıldığında (varsayılan 15 dk önce) kayıtlılara "Şimdi katıl" butonlu e-posta; e-posta butonu marka rengine çekildi; e-posta testleri.
+- **Catch-all e-posta**: almanyada-emlak.com ve .de'deki her adres yöneticinin gelen kutusuna yönlenir (#4).
 - **Seminer tarihi gizli**: seminerler varsayılan olarak ana sayfada listelenmiyor (tarih ve geri sayım görünmez). Admin formunda "Ana sayfada duyur" kutusu; linkler her durumda çalışır.
 - **Görsel metrikler** (admin): günlük kayıt grafiği, dönüşüm hunisi, danışman sıralaması, katılım ve e-posta oran kartları, seminer listesinde kayıt çubukları.
 - **Süper admin rolü**: admin hesabı açma, kapatma, şifre sıfırlama. Seed betikleri mevcut şifreleri artık değiştirmiyor.

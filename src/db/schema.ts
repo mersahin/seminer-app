@@ -191,7 +191,7 @@ export const emailMessages = pgTable(
     registrationId: uuid("registration_id")
       .notNull()
       .references(() => registrations.id, { onDelete: "cascade" }),
-    kind: text("kind").$type<"confirmation" | "resend" | "reminder_24h" | "reminder_1h">().notNull(),
+    kind: text("kind").$type<"confirmation" | "resend" | "reminder_24h" | "reminder_1h" | "starting_now">().notNull(),
     providerMessageId: text("provider_message_id"),
     status: text("status").notNull().default("queued"),
     error: text("error"),
