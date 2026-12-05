@@ -18,11 +18,14 @@
     { "pattern": "www.almanyada-emlak.com/*", "zone_name": "almanyada-emlak.com" }
   ],
   "observability": { "enabled": true },
+  // Fallback mailer when BREVO_API_KEY is not set: Cloudflare Email Routing (verified destinations only).
+  "send_email": [{ "name": "MAILER" }],
   // Secrets: BREVO_API_KEY (send-only key, same as the seminar app).
   "vars": {
     "CONTACT_TO": "dmn@ersah.in",
     "MAIL_FROM": "dmn@ersah.in",
     "MAIL_FROM_NAME": "Almanya'da Emlak",
+    "CF_MAIL_FROM": "iletisim@almanyada-emlak.com",
     "CANONICAL_HOST": "almanyada-emlak.com"
   }
 }

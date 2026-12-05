@@ -1,3 +1,5 @@
+import { EmailMessage } from "cloudflare:email";
+
 // Almanya'da Emlak – brand site Worker.
 // Serves static assets from ./public and handles the contact form (POST /api/contact),
 // which is sent via Brevo to CONTACT_TO. Nothing is stored server-side.
@@ -59,11 +61,6 @@ async function handleContact(request, env) {
   if (f.topic && !TOPICS.has(f.topic)) f.topic = "diger";
   if (errors.length) return json({ ok: false, error: "validation", fields: errors }, 422);
 
-  if (!env.BREVO_API_KEY) {
-    console.log("contact (dry-run, no BREVO_API_KEY)", { ...f, message: `${f.message.length} chars` });
-    return json({ ok: true, dryRun: true });
-  }
-
   const topicLabel = {
     seminer: "Seminer",
     danismanlik: "Kişisel danışmanlık",
@@ -94,26 +91,75 @@ async function handleContact(request, env) {
 <p style="color:#999;font-size:12px;margin-top:16px">"Yanıtla" ile doğrudan gönderene cevap verebilirsin.</p></div>`;
   const text = rows.map(([k, v]) => `${k}: ${v}`).join("\n") + `\n\n${f.message}`;
 
-  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
-    method: "POST",
-    headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
-    body: JSON.stringify({
-      sender: { email: env.MAIL_FROM, name: env.MAIL_FROM_NAME },
-      to: [{ email: env.CONTACT_TO }],
-      replyTo: { email: f.email, name: f.name },
-      subject: `İletişim: ${f.name} – ${topicLabel}`,
-      htmlContent: html,
-      textContent: text,
-      tags: ["site-contact"],
-      headers: { "X-Contact-IP": ip },
-    }),
-  });
-
-  if (!res.ok) {
-    console.error("brevo error", res.status, await res.text());
+  const subject = `İletişim: ${f.name} – ${topicLabel}`;
+  try {
+    if (env.BREVO_API_KEY) {
+      const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({
+          sender: { email: env.MAIL_FROM, name: env.MAIL_FROM_NAME },
+          to: env.CONTACT_TO.split(",").map((e) => ({ email: e.trim() })),
+          replyTo: { email: f.email, name: f.name },
+          subject,
+          htmlContent: html,
+          textContent: text,
+          tags: ["site-contact"],
+        }),
+      });
+      if (!res.ok) throw new Error(`brevo ${res.status} ${await res.text()}`);
+    } else if (env.MAILER) {
+      // Cloudflare Email Routing: only verified destination addresses.
+      for (const to of env.CONTACT_TO.split(",").map((e) => e.trim())) {
+        const raw = buildMime({ from: env.CF_MAIL_FROM, fromName: env.MAIL_FROM_NAME, to, replyTo: f.email, subject, text, html });
+        await env.MAILER.send(new EmailMessage(env.CF_MAIL_FROM, to, raw));
+      }
+    } else {
+      console.log("contact (dry-run, no mailer)", { ...f, message: `${f.message.length} chars` });
+      return json({ ok: true, dryRun: true });
+    }
+  } catch (err) {
+    console.error("send failed", String(err));
     return json({ ok: false, error: "send" }, 502);
   }
   return json({ ok: true });
+}
+
+function b64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/.{1,76}/g, "$&\r\n").trim();
+}
+function encWord(str) {
+  return `=?UTF-8?B?${btoa(String.fromCharCode(...new TextEncoder().encode(str)))}?=`;
+}
+function buildMime({ from, fromName, to, replyTo, subject, text, html }) {
+  const boundary = "b" + crypto.randomUUID().replace(/-/g, "");
+  const domain = from.split("@")[1];
+  return [
+    `From: ${encWord(fromName)} <${from}>`,
+    `To: <${to}>`,
+    `Reply-To: <${replyTo.replace(/[\r\n<>]/g, "")}>`,
+    `Subject: ${encWord(subject)}`,
+    `Date: ${new Date().toUTCString()}`,
+    `Message-ID: <${crypto.randomUUID()}@${domain}>`,
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    "",
+    `--${boundary}`,
+    "Content-Type: text/plain; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    b64(text),
+    `--${boundary}`,
+    "Content-Type: text/html; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    b64(html),
+    `--${boundary}--`,
+    "",
+  ].join("\r\n");
 }
 
 function esc(s) {
