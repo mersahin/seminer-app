@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { adminUsers, consultants, registrations, seminarConsultants, seminars, tenants, type FormField } from "@/db/schema";
-import { createSession, destroySession, requireAdmin, verifyPassword } from "@/lib/auth";
+import { createSession, destroySession, hashPassword, requireAdmin, verifyPassword } from "@/lib/auth";
 import { getTenant } from "@/lib/data";
 import { sendRegistrationEmail } from "@/lib/email";
 import { syncSeminarConsultants } from "@/lib/registration";
@@ -225,6 +225,19 @@ export async function saveConsultantAction(_: FormState, form: FormData): Promis
   revalidatePath("/admin/consultants");
   if (id) redirect("/admin/consultants");
   return { ok: "Kaydedildi" };
+}
+
+// ---------- account ----------
+
+export async function changePasswordAction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireAdmin();
+  const current = String(form.get("current") ?? "");
+  const next = String(form.get("next") ?? "");
+  if (!(await verifyPassword(current, user.passwordHash))) return { error: "Mevcut şifre hatalı" };
+  if (next.length < 12) return { error: "Yeni şifre en az 12 karakter olmalı" };
+  if (next !== String(form.get("confirm") ?? "")) return { error: "Yeni şifreler eşleşmiyor" };
+  await getDb().update(adminUsers).set({ passwordHash: await hashPassword(next) }).where(eq(adminUsers.id, user.id));
+  return { ok: "Şifre değiştirildi" };
 }
 
 // ---------- settings ----------

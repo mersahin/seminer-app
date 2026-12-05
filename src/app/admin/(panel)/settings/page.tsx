@@ -1,3 +1,4 @@
+import { PasswordForm } from "@/components/admin/PasswordForm";
 import { SettingsForm } from "@/components/admin/SettingsForm";
 import { getTenant } from "@/lib/data";
 
@@ -7,6 +8,7 @@ export default async function SettingsPage() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">Ayarlar</h1>
+      <PasswordForm />
       <SettingsForm
         initial={{
           name: t.name,
