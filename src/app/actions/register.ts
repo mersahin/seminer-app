@@ -1,0 +1,112 @@
+"use server";
+
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { getDb } from "@/db";
+import { getConsultantByCode, getPublicSeminar, getTenant, logClick } from "@/lib/data";
+import { sendRegistrationEmail } from "@/lib/email";
+import { t } from "@/lib/i18n";
+import { getPhase } from "@/lib/phase";
+import { createRegistration } from "@/lib/registration";
+import { isValidTimeZone } from "@/lib/time";
+import { regCookieName } from "@/lib/cookies";
+
+export type RegisterState = {
+  status: "idle" | "error" | "duplicate";
+  message?: string;
+  fieldErrors?: Record<string, string>;
+  values?: Record<string, string>;
+};
+
+
+export async function registerAction(_prev: RegisterState, form: FormData): Promise<RegisterState> {
+  const slug = String(form.get("_seminar") ?? "");
+  const code = String(form.get("_ref") ?? "");
+  const quick = form.get("_mode") === "quick";
+  const values = Object.fromEntries([...form.entries()].filter(([k]) => !k.startsWith("_")).map(([k, v]) => [k, String(v)]));
+
+  // Honeypot: bots fill hidden fields. Pretend success without storing anything.
+  if (String(form.get("_website") ?? "") !== "") return { status: "idle" };
+
+  const tenant = await getTenant();
+  const seminar = await getPublicSeminar(tenant.id, slug);
+  if (!seminar) return { status: "error", message: "Seminar not found" };
+  const d = t(seminar.locale);
+
+  const fieldErrors: Record<string, string> = {};
+  const req = (k: string) => {
+    const v = String(form.get(k) ?? "").trim();
+    if (!v) fieldErrors[k] = d.required;
+    return v;
+  };
+  const firstName = req("firstName");
+  const lastName = req("lastName");
+  const email = req("email");
+  if (email && !z.email().safeParse(email).success) fieldErrors.email = d.invalidEmail;
+  let phone: string | null = null;
+  if (seminar.askPhone && !quick) {
+    phone = seminar.phoneRequired ? req("phone") : String(form.get("phone") ?? "").trim() || null;
+  }
+  if (form.get("consent") !== "on") fieldErrors.consent = d.consentRequired;
+
+  const answers: Record<string, string | boolean> = {};
+  if (!quick) {
+    for (const f of seminar.formFields) {
+      const key = `f_${f.key}`;
+      if (f.type === "checkbox") {
+        answers[f.key] = form.get(key) === "on";
+        if (f.required && !answers[f.key]) fieldErrors[key] = d.required;
+      } else {
+        const v = String(form.get(key) ?? "").trim().slice(0, 2000);
+        if (f.required && !v) fieldErrors[key] = d.required;
+        if (f.type === "select" && v && f.options && !f.options.includes(v)) fieldErrors[key] = d.required;
+        if (v) answers[f.key] = v;
+      }
+    }
+  }
+  if (Object.keys(fieldErrors).length) return { status: "error", fieldErrors, values };
+
+  const consultant = code ? await getConsultantByCode(tenant.id, code) : null;
+  const tz = String(form.get("_tz") ?? "");
+  const db = getDb();
+  const result = await createRegistration(db, {
+    tenantId: tenant.id,
+    seminarId: seminar.id,
+    consultantId: consultant?.active ? consultant.id : null,
+    input: {
+      firstName: firstName.slice(0, 100),
+      lastName: lastName.slice(0, 100),
+      email: email.slice(0, 200),
+      phone: phone?.slice(0, 50),
+      answers,
+      timezone: isValidTimeZone(tz) ? tz : null,
+      marketingConsent: form.get("marketing") === "on",
+    },
+  });
+
+  const phase = getPhase(seminar);
+  const reg = result.registration;
+
+  if (result.status === "duplicate") {
+    if (phase === "live" && seminar.meetingUrl) {
+      await logClick({ tenantId: tenant.id, seminarId: seminar.id, consultantId: reg.consultantId, registrationId: reg.id, linkType: code ? "consultant" : "default", phase, action: "meeting" });
+      redirect(seminar.meetingUrl);
+    }
+    const recent = reg.lastEmailSentAt && Date.now() - reg.lastEmailSentAt.getTime() < 5 * 60_000;
+    if (!recent) await sendRegistrationEmail(db, { tenant, seminar, registration: reg, kind: "resend" });
+    return { status: "duplicate", message: d.already };
+  }
+
+  await sendRegistrationEmail(db, { tenant, seminar, registration: reg, kind: "confirmation" });
+
+  (await cookies()).set(regCookieName(seminar.id), reg.token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 60,
+  });
+
+  redirect(phase === "live" ? `/j/${reg.token}` : `/j/${reg.token}?welcome=1`);
+}

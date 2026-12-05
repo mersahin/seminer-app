@@ -1,0 +1,8 @@
+DATABASE_URL=postgres://postgres@127.0.0.1:5432/seminer
+AUTH_SECRET=change-me-to-a-random-string-of-at-least-32-chars
+APP_URL=http://localhost:8787
+CRON_SECRET=change-me
+BREVO_WEBHOOK_SECRET=change-me
+# BREVO_API_KEY=xkeysib-...
+# EMAIL_FROM=seminer@example.com
+# EMAIL_FROM_NAME=Seminer

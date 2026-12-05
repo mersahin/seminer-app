@@ -1,0 +1,198 @@
+import { sql } from "drizzle-orm";
+import {
+  bigserial,
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+/** A firm using the platform. MVP runs with a single tenant, but every row carries tenant_id. */
+export const tenants = pgTable("tenants", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  /** Hostname(s) for later multi-tenant routing. */
+  domain: text("domain"),
+  defaultBookingUrl: text("default_booking_url"),
+  senderName: text("sender_name"),
+  senderEmail: text("sender_email"),
+  replyToEmail: text("reply_to_email"),
+  /** Legal info for Impressum / Datenschutz pages. */
+  legal: jsonb("legal").$type<LegalInfo>().notNull().default({}),
+  createdAt: createdAt(),
+});
+
+export type LegalInfo = {
+  companyName?: string;
+  address?: string;
+  representative?: string;
+  email?: string;
+  phone?: string;
+  register?: string;
+  vatId?: string;
+  dpoContact?: string;
+};
+
+export const adminUsers = pgTable("admin_users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  email: text("email").notNull().unique(),
+  name: text("name"),
+  passwordHash: text("password_hash").notNull(),
+  createdAt: createdAt(),
+});
+
+export const consultants = pgTable(
+  "consultants",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    email: text("email"),
+    phone: text("phone"),
+    /** Short public code used in referral links: /s/{seminar}/{code} */
+    code: text("code").notNull(),
+    bookingUrl: text("booking_url"),
+    active: boolean("active").notNull().default(true),
+    /** Relative share of pool registrations (1 = normal, 2 = twice as many). */
+    weight: integer("weight").notNull().default(1),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("consultants_tenant_code_uq").on(t.tenantId, t.code)],
+);
+
+export type FormField = {
+  key: string;
+  label: string;
+  type: "text" | "textarea" | "tel" | "number" | "select" | "checkbox";
+  required: boolean;
+  options?: string[];
+};
+
+export const seminars = pgTable(
+  "seminars",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    locale: text("locale").notNull().default("tr"),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    /** IANA zone the seminar is announced in (base: Europe/Berlin). */
+    timezone: text("timezone").notNull().default("Europe/Berlin"),
+    durationMinutes: integer("duration_minutes").notNull().default(90),
+    meetingUrl: text("meeting_url").notNull().default(""),
+    /** Links switch to the meeting this many minutes before start. */
+    meetingOpensBeforeMin: integer("meeting_opens_before_min").notNull().default(15),
+    /** Links switch to booking this many minutes after start. */
+    bookingSwitchAfterMin: integer("booking_switch_after_min").notNull().default(45),
+    /** Overrides tenant default booking link. */
+    defaultBookingUrl: text("default_booking_url"),
+    askPhone: boolean("ask_phone").notNull().default(true),
+    phoneRequired: boolean("phone_required").notNull().default(false),
+    formFields: jsonb("form_fields").$type<FormField[]>().notNull().default([]),
+    status: text("status").$type<"draft" | "published" | "archived">().notNull().default("draft"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("seminars_tenant_slug_uq").on(t.tenantId, t.slug)],
+);
+
+/** Which consultants take part in a seminar, and pool fairness state. */
+export const seminarConsultants = pgTable(
+  "seminar_consultants",
+  {
+    seminarId: uuid("seminar_id").notNull().references(() => seminars.id, { onDelete: "cascade" }),
+    consultantId: uuid("consultant_id")
+      .notNull()
+      .references(() => consultants.id, { onDelete: "cascade" }),
+    /** Receives pool registrations. Own-link registrations always go to the consultant. */
+    inPool: boolean("in_pool").notNull().default(true),
+    /** Max registrations (incl. own link) before pool skips this consultant. null = unlimited. */
+    capacity: integer("capacity"),
+    lastPoolAssignedAt: timestamp("last_pool_assigned_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.seminarId, t.consultantId] })],
+);
+
+export const registrations = pgTable(
+  "registrations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    seminarId: uuid("seminar_id").notNull().references(() => seminars.id, { onDelete: "cascade" }),
+    consultantId: uuid("consultant_id").references(() => consultants.id, { onDelete: "set null" }),
+    source: text("source").$type<"consultant_link" | "pool" | "admin">().notNull(),
+    firstName: text("first_name").notNull(),
+    lastName: text("last_name").notNull(),
+    email: text("email").notNull(),
+    emailNormalized: text("email_normalized").notNull(),
+    phone: text("phone"),
+    answers: jsonb("answers").$type<Record<string, string | boolean>>().notNull().default({}),
+    /** Viewer's IANA time zone detected in the browser. */
+    timezone: text("timezone"),
+    /** Secret for the personal link /j/{token}. */
+    token: text("token").notNull().unique(),
+    consentPrivacyAt: timestamp("consent_privacy_at", { withTimezone: true }).notNull(),
+    consentVersion: text("consent_version").notNull(),
+    marketingConsent: boolean("marketing_consent").notNull().default(false),
+    lastEmailSentAt: timestamp("last_email_sent_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("registrations_seminar_email_uq").on(t.seminarId, t.emailNormalized),
+    index("registrations_seminar_consultant_idx").on(t.seminarId, t.consultantId),
+  ],
+);
+
+/** One row per link visit. No IP or user agent is stored (data minimisation). */
+export const linkClicks = pgTable(
+  "link_clicks",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    tenantId: uuid("tenant_id").notNull(),
+    seminarId: uuid("seminar_id").notNull().references(() => seminars.id, { onDelete: "cascade" }),
+    consultantId: uuid("consultant_id").references(() => consultants.id, { onDelete: "set null" }),
+    registrationId: uuid("registration_id").references(() => registrations.id, { onDelete: "set null" }),
+    linkType: text("link_type").$type<"default" | "consultant" | "personal">().notNull(),
+    phase: text("phase").notNull(),
+    action: text("action").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("link_clicks_seminar_idx").on(t.seminarId, t.consultantId)],
+);
+
+export const emailMessages = pgTable(
+  "email_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    registrationId: uuid("registration_id")
+      .notNull()
+      .references(() => registrations.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<"confirmation" | "resend" | "reminder_24h" | "reminder_1h">().notNull(),
+    providerMessageId: text("provider_message_id"),
+    status: text("status").notNull().default("queued"),
+    error: text("error"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    openedAt: timestamp("opened_at", { withTimezone: true }),
+    clickedAt: timestamp("clicked_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("email_messages_provider_idx").on(t.providerMessageId),
+    uniqueIndex("email_messages_reminder_uq")
+      .on(t.registrationId, t.kind)
+      .where(sql`kind like 'reminder_%'`),
+  ],
+);

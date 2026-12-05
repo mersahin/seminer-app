@@ -1,0 +1,216 @@
+import { and, desc, eq, sql } from "drizzle-orm";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import {
+  deleteRegistrationAction,
+  reassignRegistrationAction,
+  resendEmailAction,
+  updatePoolMemberAction,
+} from "@/app/admin/actions";
+import { CopyButton } from "@/components/CopyButton";
+import { getDb } from "@/db";
+import { consultants, registrations, seminars } from "@/db/schema";
+import { getTenant } from "@/lib/data";
+import { getEnv } from "@/lib/env";
+import { getPhase, phaseBoundaries } from "@/lib/phase";
+import { seminarConsultantStats } from "@/lib/stats";
+import { formatInZone } from "@/lib/time";
+
+const phaseLabel = {
+  before: "Kayıt açık (seminer öncesi)",
+  live: "Linkler toplantıya yönleniyor",
+  booking: "Linkler randevu sayfalarına yönleniyor",
+  ended: "Seminer bitti",
+};
+
+export default async function SeminarDetail({ params }: PageProps<"/admin/seminars/[id]">) {
+  const { id } = await params;
+  const tenant = await getTenant();
+  const db = getDb();
+  const [s] = await db.select().from(seminars).where(and(eq(seminars.id, id), eq(seminars.tenantId, tenant.id))).limit(1);
+  if (!s) notFound();
+
+  const [stats, regs, allConsultants] = await Promise.all([
+    seminarConsultantStats(db, s.id),
+    db
+      .select({
+        r: registrations,
+        consultantName: consultants.name,
+        emailStatus: sql<string | null>`(select status from email_messages m where m.registration_id = ${registrations.id} order by m.created_at desc limit 1)`,
+      })
+      .from(registrations)
+      .leftJoin(consultants, eq(consultants.id, registrations.consultantId))
+      .where(eq(registrations.seminarId, s.id))
+      .orderBy(desc(registrations.createdAt))
+      .limit(1000),
+    db.select({ id: consultants.id, name: consultants.name }).from(consultants).where(eq(consultants.tenantId, tenant.id)).orderBy(consultants.name),
+  ]);
+
+  const appUrl = getEnv().APP_URL;
+  const defaultLink = `${appUrl}/s/${s.slug}`;
+  const phase = getPhase(s);
+  const b = phaseBoundaries(s);
+  const tz = s.timezone;
+  const total = regs.length;
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold">{s.title}</h1>
+          <p className="text-zinc-600">{formatInZone(s.startsAt, tz)} ({tz}) · {s.durationMinutes} dk</p>
+          <p className="mt-1 text-sm">
+            <span className={`rounded px-2 py-0.5 ${s.status === "published" ? "bg-green-100 text-green-800" : "bg-zinc-200 text-zinc-700"}`}>
+              {s.status === "published" ? "Yayında" : s.status === "draft" ? "Taslak: linkler kapalı" : "Arşiv"}
+            </span>
+            <span className="ml-2 text-zinc-600">Şu an: {phaseLabel[phase]}</span>
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Link href={`/admin/seminars/${s.id}/edit`} className="btn-secondary">Düzenle</Link>
+          <a href={`/admin/seminars/${s.id}/export`} className="btn-secondary">CSV indir</a>
+        </div>
+      </div>
+
+      <section className="grid gap-4 sm:grid-cols-4">
+        <Stat label="Toplam kayıt" value={total} />
+        <Stat label="Danışman linkinden" value={regs.filter((x) => x.r.source === "consultant_link").length} />
+        <Stat label="Havuzdan dağıtılan" value={regs.filter((x) => x.r.source === "pool").length} />
+        <Stat label="Toplantıya giriş" value={stats.reduce((a, x) => a + x.meetingJoins, 0)} />
+      </section>
+
+      <section className="card space-y-2 text-sm">
+        <h2 className="text-lg font-semibold">Yönlendirme takvimi ({tz})</h2>
+        <p>Toplantıya yönlendirme başlar: <b>{formatInZone(b.openAt, tz)}</b></p>
+        <p>Randevu linklerine geçiş: <b>{formatInZone(b.bookingAt, tz)}</b></p>
+        <p>Seminer biter: <b>{formatInZone(b.endAt, tz)}</b> (sonrasında danışman linkleri bir sonraki seminere, yoksa randevu linkine gider)</p>
+        {!s.meetingUrl && <p className="text-amber-700">⚠ Toplantı linki girilmemiş.</p>}
+      </section>
+
+      <section className="card space-y-3">
+        <h2 className="text-lg font-semibold">Genel link (havuz)</h2>
+        <p className="text-sm text-zinc-600">Bu linkten gelen kayıtlar danışmanlara otomatik ve adil dağıtılır.</p>
+        <div className="flex gap-2">
+          <input readOnly value={defaultLink} className="input font-mono text-sm" />
+          <CopyButton value={defaultLink} />
+        </div>
+      </section>
+
+      <section className="card overflow-x-auto p-0">
+        <h2 className="p-4 text-lg font-semibold">Danışmanlar ve linkleri</h2>
+        <table className="w-full text-sm">
+          <thead className="bg-zinc-50 text-left text-zinc-500">
+            <tr>
+              <th className="p-3">Danışman</th>
+              <th className="p-3">Kişisel davet linki</th>
+              <th className="p-3 text-right" title="Danışman linkinin açılma sayısı">Link açılma</th>
+              <th className="p-3 text-right">Kendi kaydı</th>
+              <th className="p-3 text-right">Havuzdan</th>
+              <th className="p-3 text-right">Toplam</th>
+              <th className="p-3 text-right">Toplantı</th>
+              <th className="p-3 text-right">Randevu tıklama</th>
+              <th className="p-3 text-right" title="gönderildi / teslim / açıldı">E-posta</th>
+              <th className="p-3">Havuz</th>
+            </tr>
+          </thead>
+          <tbody>
+            {stats.map((c) => {
+              const link = c.code ? `${appUrl}/s/${s.slug}/${c.code}` : null;
+              return (
+                <tr key={c.consultantId ?? "none"} className="border-t border-zinc-100 align-middle">
+                  <td className="p-3 font-medium">{c.name ?? <span className="text-zinc-400">Atanmamış</span>}</td>
+                  <td className="p-3">
+                    {link && (
+                      <div className="flex items-center gap-2">
+                        <code className="max-w-[260px] truncate text-xs">{link}</code>
+                        <CopyButton value={link} className="rounded border border-zinc-300 px-2 py-1 text-xs hover:bg-zinc-100" />
+                      </div>
+                    )}
+                  </td>
+                  <td className="p-3 text-right">{c.linkViews}</td>
+                  <td className="p-3 text-right">{c.ownRegs}</td>
+                  <td className="p-3 text-right">{c.poolRegs}</td>
+                  <td className="p-3 text-right font-semibold">{c.totalRegs}</td>
+                  <td className="p-3 text-right">{c.meetingJoins}</td>
+                  <td className="p-3 text-right">{c.bookingClicks}</td>
+                  <td className="p-3 text-right whitespace-nowrap">{c.emailsSent} / {c.emailsDelivered} / {c.emailsOpened}</td>
+                  <td className="p-3">
+                    {c.consultantId && (
+                      <form action={updatePoolMemberAction} className="flex items-center gap-2">
+                        <input type="hidden" name="seminarId" value={s.id} />
+                        <input type="hidden" name="consultantId" value={c.consultantId} />
+                        <input type="checkbox" name="inPool" defaultChecked={!!c.inPool} title="Havuzdan kayıt alsın" />
+                        <input name="capacity" type="number" min={0} defaultValue={c.capacity ?? ""} placeholder="limit" className="w-16 rounded border border-zinc-300 px-1 py-0.5" />
+                        <button className="text-xs text-blue-700 hover:underline">Kaydet</button>
+                      </form>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </section>
+
+      <section className="card overflow-x-auto p-0">
+        <h2 className="p-4 text-lg font-semibold">Kayıtlar ({total})</h2>
+        <table className="w-full text-sm">
+          <thead className="bg-zinc-50 text-left text-zinc-500">
+            <tr>
+              <th className="p-3">Ad Soyad</th>
+              <th className="p-3">İletişim</th>
+              <th className="p-3">Danışman</th>
+              <th className="p-3">Kaynak</th>
+              <th className="p-3">Tarih</th>
+              <th className="p-3">E-posta</th>
+              <th className="p-3"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {regs.map(({ r, emailStatus }) => (
+              <tr key={r.id} className="border-t border-zinc-100">
+                <td className="p-3 font-medium">{r.firstName} {r.lastName}</td>
+                <td className="p-3">
+                  <div>{r.email}</div>
+                  {r.phone && <div className="text-zinc-500">{r.phone}</div>}
+                </td>
+                <td className="p-3">
+                  <form action={reassignRegistrationAction} className="flex gap-1">
+                    <input type="hidden" name="registrationId" value={r.id} />
+                    <select name="consultantId" defaultValue={r.consultantId ?? ""} className="rounded border border-zinc-300 px-1 py-0.5">
+                      <option value="">—</option>
+                      {allConsultants.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                    <button className="text-xs text-blue-700 hover:underline">Ata</button>
+                  </form>
+                </td>
+                <td className="p-3">{r.source === "pool" ? "Havuz" : r.source === "consultant_link" ? "Danışman linki" : "Admin"}</td>
+                <td className="p-3 whitespace-nowrap">{formatInZone(r.createdAt, tz)}</td>
+                <td className="p-3">{emailStatus ?? "—"}</td>
+                <td className="p-3 whitespace-nowrap">
+                  <form action={resendEmailAction} className="inline">
+                    <input type="hidden" name="registrationId" value={r.id} />
+                    <button className="text-xs text-blue-700 hover:underline">Maili yeniden gönder</button>
+                  </form>
+                  <form action={deleteRegistrationAction} className="ml-3 inline">
+                    <input type="hidden" name="registrationId" value={r.id} />
+                    <button className="text-xs text-red-600 hover:underline" title="DSGVO silme talebi">Sil</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="card">
+      <div className="text-sm text-zinc-500">{label}</div>
+      <div className="text-3xl font-bold">{value}</div>
+    </div>
+  );
+}

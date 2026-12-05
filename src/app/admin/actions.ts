@@ -1,0 +1,242 @@
+"use server";
+
+import { and, eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { getDb } from "@/db";
+import { adminUsers, consultants, registrations, seminarConsultants, seminars, tenants, type FormField } from "@/db/schema";
+import { createSession, destroySession, requireAdmin, verifyPassword } from "@/lib/auth";
+import { getTenant } from "@/lib/data";
+import { sendRegistrationEmail } from "@/lib/email";
+import { syncSeminarConsultants } from "@/lib/registration";
+import { isValidTimeZone, zonedLocalToUtc } from "@/lib/time";
+import { slugify } from "@/lib/tokens";
+
+export type FormState = { error?: string; ok?: string };
+
+const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+const optUrl = (f: FormData, k: string) => {
+  const v = str(f, k);
+  if (!v) return null;
+  if (!z.url({ protocol: /^https?$/ }).safeParse(v).success) throw new Error(`Geçersiz URL: ${v}`);
+  return v;
+};
+const int = (f: FormData, k: string, def: number) => {
+  const n = parseInt(str(f, k), 10);
+  return Number.isFinite(n) ? n : def;
+};
+
+// ---------- auth ----------
+
+export async function loginAction(_: FormState, form: FormData): Promise<FormState> {
+  const email = str(form, "email").toLowerCase();
+  const password = String(form.get("password") ?? "");
+  const [user] = await getDb().select().from(adminUsers).where(eq(adminUsers.email, email)).limit(1);
+  // Constant-ish work even when the user does not exist.
+  const ok = user ? await verifyPassword(password, user.passwordHash) : (await verifyPassword(password, "pbkdf2$1000$AAAA$AAAA"), false);
+  if (!user || !ok) return { error: "E-posta veya şifre hatalı" };
+  await createSession(user.id);
+  redirect("/admin");
+}
+
+export async function logoutAction() {
+  await destroySession();
+  redirect("/admin/login");
+}
+
+// ---------- seminars ----------
+
+function parseFormFields(raw: string): FormField[] {
+  if (!raw) return [];
+  const data = JSON.parse(raw) as FormField[];
+  const used = new Set<string>();
+  return data
+    .filter((f) => f.label?.trim())
+    .map((f) => {
+      let key = slugify(f.key || f.label).replace(/-/g, "_") || "field";
+      while (used.has(key)) key += "_";
+      used.add(key);
+      const type = (["text", "textarea", "tel", "number", "select", "checkbox"] as const).includes(f.type) ? f.type : "text";
+      return {
+        key,
+        label: f.label.trim(),
+        type,
+        required: !!f.required,
+        options: type === "select" ? (f.options ?? []).map((o) => o.trim()).filter(Boolean) : undefined,
+      };
+    });
+}
+
+export async function saveSeminarAction(_: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const tenant = await getTenant();
+  const db = getDb();
+  const id = str(form, "id");
+  let savedId = id;
+  try {
+    const timezone = str(form, "timezone") || "Europe/Berlin";
+    if (!isValidTimeZone(timezone)) return { error: "Geçersiz saat dilimi" };
+    const title = str(form, "title");
+    if (!title) return { error: "Başlık zorunlu" };
+    const startsLocal = str(form, "startsAt");
+    if (!startsLocal) return { error: "Başlangıç zamanı zorunlu" };
+    const slug = slugify(str(form, "slug") || title);
+    const values = {
+      title,
+      slug,
+      description: str(form, "description"),
+      locale: str(form, "locale") === "de" ? "de" : "tr",
+      timezone,
+      startsAt: zonedLocalToUtc(startsLocal, timezone),
+      durationMinutes: int(form, "durationMinutes", 90),
+      meetingUrl: optUrl(form, "meetingUrl") ?? "",
+      meetingOpensBeforeMin: int(form, "meetingOpensBeforeMin", 15),
+      bookingSwitchAfterMin: int(form, "bookingSwitchAfterMin", 45),
+      defaultBookingUrl: optUrl(form, "defaultBookingUrl"),
+      askPhone: form.get("askPhone") === "on",
+      phoneRequired: form.get("phoneRequired") === "on",
+      formFields: parseFormFields(str(form, "formFields")),
+      status: (["draft", "published", "archived"].includes(str(form, "status")) ? str(form, "status") : "draft") as
+        | "draft"
+        | "published"
+        | "archived",
+    };
+    if (id) {
+      await db.update(seminars).set(values).where(and(eq(seminars.id, id), eq(seminars.tenantId, tenant.id)));
+    } else {
+      const [row] = await db.insert(seminars).values({ ...values, tenantId: tenant.id }).returning({ id: seminars.id });
+      savedId = row.id;
+    }
+    await syncSeminarConsultants(db, tenant.id, savedId);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (msg.includes("seminars_tenant_slug_uq")) return { error: "Bu slug zaten kullanılıyor" };
+    return { error: msg };
+  }
+  revalidatePath("/admin");
+  redirect(`/admin/seminars/${savedId}`);
+}
+
+export async function updatePoolMemberAction(form: FormData) {
+  await requireAdmin();
+  const seminarId = str(form, "seminarId");
+  const consultantId = str(form, "consultantId");
+  const cap = str(form, "capacity");
+  await getDb()
+    .update(seminarConsultants)
+    .set({ inPool: form.get("inPool") === "on", capacity: cap ? Math.max(0, parseInt(cap, 10)) : null })
+    .where(and(eq(seminarConsultants.seminarId, seminarId), eq(seminarConsultants.consultantId, consultantId)));
+  revalidatePath(`/admin/seminars/${seminarId}`);
+}
+
+export async function reassignRegistrationAction(form: FormData) {
+  await requireAdmin();
+  const tenant = await getTenant();
+  const id = str(form, "registrationId");
+  const consultantId = str(form, "consultantId") || null;
+  const [r] = await getDb()
+    .update(registrations)
+    .set({ consultantId })
+    .where(and(eq(registrations.id, id), eq(registrations.tenantId, tenant.id)))
+    .returning({ seminarId: registrations.seminarId });
+  if (r) revalidatePath(`/admin/seminars/${r.seminarId}`);
+}
+
+export async function deleteRegistrationAction(form: FormData) {
+  await requireAdmin();
+  const tenant = await getTenant();
+  const id = str(form, "registrationId");
+  const [r] = await getDb()
+    .delete(registrations)
+    .where(and(eq(registrations.id, id), eq(registrations.tenantId, tenant.id)))
+    .returning({ seminarId: registrations.seminarId });
+  if (r) revalidatePath(`/admin/seminars/${r.seminarId}`);
+}
+
+export async function resendEmailAction(form: FormData) {
+  await requireAdmin();
+  const tenant = await getTenant();
+  const db = getDb();
+  const [row] = await db
+    .select({ r: registrations, s: seminars })
+    .from(registrations)
+    .innerJoin(seminars, eq(seminars.id, registrations.seminarId))
+    .where(and(eq(registrations.id, str(form, "registrationId")), eq(registrations.tenantId, tenant.id)))
+    .limit(1);
+  if (!row) return;
+  await sendRegistrationEmail(db, { tenant, seminar: row.s, registration: row.r, kind: "resend" });
+  revalidatePath(`/admin/seminars/${row.s.id}`);
+}
+
+// ---------- consultants ----------
+
+export async function saveConsultantAction(_: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const tenant = await getTenant();
+  const db = getDb();
+  const id = str(form, "id");
+  try {
+    const name = str(form, "name");
+    if (!name) return { error: "İsim zorunlu" };
+    const code = slugify(str(form, "code") || name);
+    if (!code) return { error: "Kod zorunlu" };
+    const values = {
+      name,
+      code,
+      email: str(form, "email") || null,
+      phone: str(form, "phone") || null,
+      bookingUrl: optUrl(form, "bookingUrl"),
+      weight: Math.max(1, int(form, "weight", 1)),
+      active: id ? form.get("active") === "on" : true,
+    };
+    if (id) {
+      await db.update(consultants).set(values).where(and(eq(consultants.id, id), eq(consultants.tenantId, tenant.id)));
+    } else {
+      await db.insert(consultants).values({ ...values, tenantId: tenant.id });
+    }
+    // Make sure new/reactivated consultants take part in upcoming seminars.
+    const list = await db.select({ id: seminars.id }).from(seminars).where(eq(seminars.tenantId, tenant.id));
+    for (const s of list) await syncSeminarConsultants(db, tenant.id, s.id);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (msg.includes("consultants_tenant_code_uq")) return { error: "Bu kod başka bir danışmanda kullanılıyor" };
+    return { error: msg };
+  }
+  revalidatePath("/admin/consultants");
+  if (id) redirect("/admin/consultants");
+  return { ok: "Kaydedildi" };
+}
+
+// ---------- settings ----------
+
+export async function saveSettingsAction(_: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const tenant = await getTenant();
+  try {
+    await getDb()
+      .update(tenants)
+      .set({
+        name: str(form, "name") || tenant.name,
+        defaultBookingUrl: optUrl(form, "defaultBookingUrl"),
+        senderName: str(form, "senderName") || null,
+        senderEmail: str(form, "senderEmail") || null,
+        replyToEmail: str(form, "replyToEmail") || null,
+        legal: {
+          companyName: str(form, "companyName") || undefined,
+          address: str(form, "address") || undefined,
+          representative: str(form, "representative") || undefined,
+          email: str(form, "legalEmail") || undefined,
+          phone: str(form, "legalPhone") || undefined,
+          register: str(form, "register") || undefined,
+          vatId: str(form, "vatId") || undefined,
+          dpoContact: str(form, "dpoContact") || undefined,
+        },
+      })
+      .where(eq(tenants.id, tenant.id));
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+  revalidatePath("/admin/settings");
+  return { ok: "Kaydedildi" };
+}

@@ -1,0 +1,51 @@
+"use client";
+
+import { useActionState } from "react";
+import { saveSettingsAction, type FormState } from "@/app/admin/actions";
+
+export type SettingsValues = Record<
+  "name" | "defaultBookingUrl" | "senderName" | "senderEmail" | "replyToEmail" | "companyName" | "address" | "representative" | "legalEmail" | "legalPhone" | "register" | "vatId" | "dpoContact",
+  string
+>;
+
+const F = ({ name, label, v, type = "text", area }: { name: keyof SettingsValues; label: string; v: SettingsValues; type?: string; area?: boolean }) => (
+  <div className={area ? "sm:col-span-2" : ""}>
+    <label className="label">{label}</label>
+    {area ? <textarea className="input" name={name} rows={3} defaultValue={v[name]} /> : <input className="input" type={type} name={name} defaultValue={v[name]} />}
+  </div>
+);
+
+export function SettingsForm({ initial: v }: { initial: SettingsValues }) {
+  const [state, action, pending] = useActionState<FormState, FormData>(saveSettingsAction, {});
+  return (
+    <form action={action} className="space-y-6">
+      <section className="card grid gap-4 sm:grid-cols-2">
+        <h2 className="text-lg font-semibold sm:col-span-2">Genel</h2>
+        <F name="name" label="Firma / marka adı" v={v} />
+        <F name="defaultBookingUrl" label="Varsayılan randevu linki" type="url" v={v} />
+      </section>
+      <section className="card grid gap-4 sm:grid-cols-2">
+        <h2 className="text-lg font-semibold sm:col-span-2">E-posta gönderici (Brevo&apos;da doğrulanmış olmalı)</h2>
+        <F name="senderName" label="Gönderen adı" v={v} />
+        <F name="senderEmail" label="Gönderen e-posta" type="email" v={v} />
+        <F name="replyToEmail" label="Yanıt adresi (reply-to)" type="email" v={v} />
+      </section>
+      <section className="card grid gap-4 sm:grid-cols-2">
+        <h2 className="text-lg font-semibold sm:col-span-2">Impressum / Datenschutz bilgileri</h2>
+        <F name="companyName" label="Şirket unvanı" v={v} />
+        <F name="representative" label="Yetkili kişi" v={v} />
+        <F name="address" label="Adres" v={v} area />
+        <F name="legalEmail" label="İletişim e-postası" type="email" v={v} />
+        <F name="legalPhone" label="Telefon" v={v} />
+        <F name="register" label="Ticaret sicili (HRB …)" v={v} />
+        <F name="vatId" label="USt-IdNr." v={v} />
+        <F name="dpoContact" label="Veri koruma sorumlusu (varsa)" v={v} />
+      </section>
+      <div className="flex items-center gap-3">
+        <button className="btn" disabled={pending}>{pending ? "Kaydediliyor…" : "Kaydet"}</button>
+        {state.error && <span className="text-sm text-red-600">{state.error}</span>}
+        {state.ok && <span className="text-sm text-green-700">{state.ok}</span>}
+      </div>
+    </form>
+  );
+}

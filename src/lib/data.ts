@@ -1,0 +1,72 @@
+import { and, asc, eq, gt, ne } from "drizzle-orm";
+import { cache } from "react";
+import { getDb } from "@/db";
+import { consultants, linkClicks, seminars, tenants } from "@/db/schema";
+import { getEnv } from "./env";
+
+export type Tenant = typeof tenants.$inferSelect;
+export type Seminar = typeof seminars.$inferSelect;
+export type Consultant = typeof consultants.$inferSelect;
+
+/** MVP: single tenant resolved from env. Later: resolve by request hostname. */
+export const getTenant = cache(async (): Promise<Tenant> => {
+  const db = getDb();
+  const slug = getEnv().DEFAULT_TENANT_SLUG!;
+  const [tenant] = await db.select().from(tenants).where(eq(tenants.slug, slug)).limit(1);
+  if (!tenant) throw new Error(`Tenant "${slug}" not found. Run the seed script.`);
+  return tenant;
+});
+
+export async function getPublicSeminar(tenantId: string, slug: string) {
+  const [s] = await getDb()
+    .select()
+    .from(seminars)
+    .where(and(eq(seminars.tenantId, tenantId), eq(seminars.slug, slug), ne(seminars.status, "draft")))
+    .limit(1);
+  return s ?? null;
+}
+
+export async function getConsultantByCode(tenantId: string, code: string) {
+  const [c] = await getDb()
+    .select()
+    .from(consultants)
+    .where(and(eq(consultants.tenantId, tenantId), eq(consultants.code, code.toLowerCase())))
+    .limit(1);
+  return c ?? null;
+}
+
+export async function getConsultant(id: string | null) {
+  if (!id) return null;
+  const [c] = await getDb().select().from(consultants).where(eq(consultants.id, id)).limit(1);
+  return c ?? null;
+}
+
+/** Next published seminar starting after `after`. Used when a link outlives its seminar. */
+export async function getNextSeminar(tenantId: string, after: Date, excludeId: string) {
+  const [s] = await getDb()
+    .select()
+    .from(seminars)
+    .where(
+      and(
+        eq(seminars.tenantId, tenantId),
+        eq(seminars.status, "published"),
+        gt(seminars.startsAt, after),
+        ne(seminars.id, excludeId),
+      ),
+    )
+    .orderBy(asc(seminars.startsAt))
+    .limit(1);
+  return s ?? null;
+}
+
+export function bookingUrlFor(tenant: Tenant, seminar: Seminar, consultant: Consultant | null): string | null {
+  return consultant?.bookingUrl || seminar.defaultBookingUrl || tenant.defaultBookingUrl || null;
+}
+
+export async function logClick(row: typeof linkClicks.$inferInsert) {
+  try {
+    await getDb().insert(linkClicks).values(row);
+  } catch (e) {
+    console.error("[click] log failed", e);
+  }
+}

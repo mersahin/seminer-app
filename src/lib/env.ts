@@ -1,0 +1,36 @@
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+
+export type AppEnv = {
+  DATABASE_URL?: string;
+  HYPERDRIVE?: { connectionString: string };
+  APP_URL?: string;
+  AUTH_SECRET?: string;
+  BREVO_API_KEY?: string;
+  BREVO_WEBHOOK_SECRET?: string;
+  CRON_SECRET?: string;
+  DEFAULT_TENANT_SLUG?: string;
+  EMAIL_FROM?: string;
+  EMAIL_FROM_NAME?: string;
+};
+
+export function getEnv(): AppEnv {
+  let cf: Record<string, unknown> = {};
+  try {
+    cf = getCloudflareContext().env as unknown as Record<string, unknown>;
+  } catch {
+    // Not running on Workers (tests, scripts, next dev without CF context).
+  }
+  const pick = (k: keyof AppEnv) => process.env[k] ?? (cf[k] as string | undefined);
+  return {
+    DATABASE_URL: pick("DATABASE_URL"),
+    HYPERDRIVE: cf.HYPERDRIVE as AppEnv["HYPERDRIVE"],
+    APP_URL: (pick("APP_URL") ?? "http://localhost:3000").replace(/\/$/, ""),
+    AUTH_SECRET: pick("AUTH_SECRET"),
+    BREVO_API_KEY: pick("BREVO_API_KEY"),
+    BREVO_WEBHOOK_SECRET: pick("BREVO_WEBHOOK_SECRET"),
+    CRON_SECRET: pick("CRON_SECRET"),
+    DEFAULT_TENANT_SLUG: pick("DEFAULT_TENANT_SLUG") ?? "default",
+    EMAIL_FROM: pick("EMAIL_FROM"),
+    EMAIL_FROM_NAME: pick("EMAIL_FROM_NAME"),
+  };
+}
