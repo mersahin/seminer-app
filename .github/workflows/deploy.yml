@@ -1,0 +1,71 @@
+name: Deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - name: Check Cloudflare credentials
+        id: cf
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID secrets missing, skipping deploy"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.cf.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.cf.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: steps.cf.outputs.ok == 'true'
+      - name: Migrate database
+        if: steps.cf.outputs.ok == 'true' && env.DATABASE_URL != ''
+        run: npx drizzle-kit migrate
+      - name: Seed tenant + admin
+        if: steps.cf.outputs.ok == 'true' && env.DATABASE_URL != ''
+        env:
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          TENANT_NAME: ${{ vars.TENANT_NAME }}
+        run: |
+          if [ -n "$ADMIN_EMAIL" ] && [ -n "$ADMIN_PASSWORD" ]; then npm run db:seed; else echo "ADMIN_EMAIL/ADMIN_PASSWORD not set, skipping seed"; fi
+      - name: Build
+        if: steps.cf.outputs.ok == 'true'
+        run: npx opennextjs-cloudflare build
+      - name: Deploy
+        id: deploy
+        if: steps.cf.outputs.ok == 'true'
+        run: |
+          npx opennextjs-cloudflare deploy 2>&1 | tee deploy.log
+          url=$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' deploy.log | head -1 || true)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Deployed: $url"
+      - name: Worker secrets
+        if: steps.cf.outputs.ok == 'true'
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          DEPLOYED_URL: ${{ steps.deploy.outputs.url }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+          EMAIL_FROM_NAME: ${{ vars.EMAIL_FROM_NAME }}
+        run: node scripts/ensure-secrets.mjs
+      - name: Smoke test
+        if: steps.cf.outputs.ok == 'true' && steps.deploy.outputs.url != ''
+        run: |
+          sleep 5
+          curl -s -o /dev/null -w "login page: %{http_code}\n" "${{ steps.deploy.outputs.url }}/admin/login"
+          curl -s "${{ steps.deploy.outputs.url }}/api/health" || true

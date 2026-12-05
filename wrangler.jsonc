@@ -10,8 +10,8 @@
   "triggers": { "crons": ["*/15 * * * *"] },
   // Fill in after `wrangler hyperdrive create seminer-db --connection-string=...`
   // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<HYPERDRIVE_ID>" }],
+  // APP_URL, AUTH_SECRET, DATABASE_URL, CRON_SECRET, BREVO_* are Worker secrets (set by the deploy workflow).
   "vars": {
-    "APP_URL": "https://example.com",
     "DEFAULT_TENANT_SLUG": "default"
   }
 }
