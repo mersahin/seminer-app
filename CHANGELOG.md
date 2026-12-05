@@ -1,0 +1,16 @@
+# Changelog
+
+Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
+
+## 2026-12-05
+
+- **Görsel metrikler** (admin): günlük kayıt grafiği, dönüşüm hunisi, danışman sıralaması, katılım ve e-posta oran kartları, seminer listesinde kayıt çubukları.
+- **Süper admin rolü**: admin hesabı açma, kapatma, şifre sıfırlama. Seed betikleri mevcut şifreleri artık değiştirmiyor.
+- **Paylaşım önizlemeleri**: markalı OG görselleri, seminere özel görsel.
+- **DSGVO saklama süresi**: cron, seminerden 12 ay sonra kayıtları, 90 gün sonra tıklama kayıtlarını siler (#11). Admin şifre değiştirme (#9).
+- **almanyada-emlak.de** → `.com` yönlendirmesi.
+- **Admin UX**: marka başlığı, KPI kartları, kayıt arama, seminer kopyalama, katılım oranı.
+- **Yeni tasarım**: animasyonlu ana sayfa, seminer ve bilet sayfaları; 6 karakterlik kısa kişisel kodlar; rate limit; özel alan adları (`seminer.` ve `test.almanyada-emlak.com`); demo verili test ortamı.
+- **Impressum / Datenschutz**: firma bilgileri dmn-finanz.de'den; arayüz ve e-postalarda yalnızca "Almanya'da Emlak" markası.
+- **Altyapı**: Hyperdrive, istek anında tenant verisi, Neon HTTPS kurulum betiği, GitHub Actions deploy iş akışı.
+- **MVP**: kayıt, danışman linkleri, adil havuz dağıtımı, aşamalı yönlendirme, Brevo e-posta + ICS, admin paneli.
