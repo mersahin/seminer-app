@@ -24,6 +24,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
           <Link href="/admin" className="text-cream/80 hover:text-cream">Seminerler</Link>
           <Link href="/admin/consultants" className="text-cream/80 hover:text-cream">Danışmanlar</Link>
           <Link href="/admin/settings" className="text-cream/80 hover:text-cream">Ayarlar</Link>
+          {user.role === "superadmin" && <Link href="/admin/users" className="text-cream/80 hover:text-cream">Adminler</Link>}
           <Link href="/" target="_blank" className="text-cream/80 hover:text-cream">Siteyi gör ↗</Link>
           <span className="ml-auto hidden text-cream/50 sm:inline">{user.email}</span>
           <form action={logoutAction}>

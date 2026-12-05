@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { adminUsers, consultants, registrations, seminarConsultants, seminars, tenants, type FormField } from "@/db/schema";
-import { createSession, destroySession, hashPassword, requireAdmin, verifyPassword } from "@/lib/auth";
+import { createSession, destroySession, hashPassword, requireAdmin, requireSuperadmin, verifyPassword } from "@/lib/auth";
 import { getTenant } from "@/lib/data";
 import { sendRegistrationEmail } from "@/lib/email";
 import { syncSeminarConsultants } from "@/lib/registration";
@@ -35,7 +35,8 @@ export async function loginAction(_: FormState, form: FormData): Promise<FormSta
   const [user] = await getDb().select().from(adminUsers).where(eq(adminUsers.email, email)).limit(1);
   // Constant-ish work even when the user does not exist.
   const ok = user ? await verifyPassword(password, user.passwordHash) : (await verifyPassword(password, "pbkdf2$1000$AAAA$AAAA"), false);
-  if (!user || !ok) return { error: "E-posta veya şifre hatalı" };
+  if (!user || !ok || !user.active) return { error: "E-posta veya şifre hatalı" };
+  await getDb().update(adminUsers).set({ lastLoginAt: new Date() }).where(eq(adminUsers.id, user.id));
   await createSession(user.id);
   redirect("/admin");
 }
@@ -239,6 +240,55 @@ export async function changePasswordAction(_: FormState, form: FormData): Promis
   if (next !== String(form.get("confirm") ?? "")) return { error: "Yeni şifreler eşleşmiyor" };
   await getDb().update(adminUsers).set({ passwordHash: await hashPassword(next) }).where(eq(adminUsers.id, user.id));
   return { ok: "Şifre değiştirildi" };
+}
+
+// ---------- admin users (superadmin only) ----------
+
+export type UserFormState = FormState & { tempPassword?: string; forEmail?: string };
+
+function tempPassword() {
+  const alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  const b = crypto.getRandomValues(new Uint8Array(14));
+  return Array.from(b, (x) => alphabet[x % alphabet.length]).join("");
+}
+
+export async function createAdminAction(_: UserFormState, form: FormData): Promise<UserFormState> {
+  const me = await requireSuperadmin();
+  const email = str(form, "email").toLowerCase();
+  if (!z.email().safeParse(email).success) return { error: "Geçerli bir e-posta girin" };
+  const pw = tempPassword();
+  try {
+    await getDb()
+      .insert(adminUsers)
+      .values({ tenantId: me.tenantId, email, name: str(form, "name") || null, passwordHash: await hashPassword(pw), role: form.get("role") === "superadmin" ? "superadmin" : "admin" });
+  } catch {
+    return { error: "Bu e-posta ile bir admin zaten var" };
+  }
+  revalidatePath("/admin/users");
+  return { ok: "Admin oluşturuldu", tempPassword: pw, forEmail: email };
+}
+
+export async function resetAdminPasswordAction(_: UserFormState, form: FormData): Promise<UserFormState> {
+  const me = await requireSuperadmin();
+  const id = str(form, "id");
+  const pw = tempPassword();
+  const [u] = await getDb()
+    .update(adminUsers)
+    .set({ passwordHash: await hashPassword(pw) })
+    .where(and(eq(adminUsers.id, id), eq(adminUsers.tenantId, me.tenantId)))
+    .returning({ email: adminUsers.email });
+  if (!u) return { error: "Bulunamadı" };
+  return { ok: "Şifre sıfırlandı", tempPassword: pw, forEmail: u.email };
+}
+
+export async function toggleAdminAction(form: FormData) {
+  const me = await requireSuperadmin();
+  const id = str(form, "id");
+  if (id === me.id) return; // never lock yourself out
+  const [u] = await getDb().select().from(adminUsers).where(and(eq(adminUsers.id, id), eq(adminUsers.tenantId, me.tenantId))).limit(1);
+  if (!u) return;
+  await getDb().update(adminUsers).set({ active: !u.active }).where(eq(adminUsers.id, id));
+  revalidatePath("/admin/users");
 }
 
 // ---------- settings ----------

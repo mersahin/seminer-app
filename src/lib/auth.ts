@@ -63,10 +63,16 @@ export async function getAdmin() {
   try {
     const { payload } = await jwtVerify(token, secret());
     const [user] = await getDb().select().from(adminUsers).where(eq(adminUsers.id, String(payload.sub))).limit(1);
-    return user ?? null;
+    return user && user.active ? user : null;
   } catch {
     return null;
   }
+}
+
+export async function requireSuperadmin() {
+  const user = await requireAdmin();
+  if (user.role !== "superadmin") redirect("/admin");
+  return user;
 }
 
 /** Use in every admin page AND server action. */

@@ -23,8 +23,9 @@ async function main() {
   const hash = await hashPassword(password);
   await db
     .insert(adminUsers)
-    .values({ tenantId: tenant.id, email, passwordHash: hash })
-    .onConflictDoUpdate({ target: adminUsers.email, set: { passwordHash: hash } });
+    .values({ tenantId: tenant.id, email, passwordHash: hash, role: "superadmin" })
+    .onConflictDoNothing(); // never overwrite an existing admin password (use RESET_ADMIN_PASSWORD=1 to force)
+  if (process.env.RESET_ADMIN_PASSWORD === "1") await db.update(adminUsers).set({ passwordHash: hash }).where(eq(adminUsers.email, email));
   console.log("admin ready", email);
   process.exit(0);
 }
