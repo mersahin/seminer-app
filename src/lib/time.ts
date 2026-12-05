@@ -79,3 +79,7 @@ export function utcToZonedLocal(date: Date, timeZone: string): string {
 export function hoursAgo(h: number): Date {
   return new Date(Date.now() - h * 3_600_000);
 }
+
+export function nowMs(): number {
+  return Date.now();
+}

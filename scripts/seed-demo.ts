@@ -7,6 +7,7 @@ import { neon } from "@neondatabase/serverless";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/neon-http";
 import * as s from "../src/db/schema";
+import { personalCode } from "../src/lib/tokens";
 
 const url = process.env.DATABASE_URL!;
 if (!/seminer_test|localhost|127\.0\.0\.1/.test(url) && process.env.FORCE !== "1") {
@@ -19,7 +20,13 @@ const last = ["Yılmaz", "Kaya", "Demir", "Şahin", "Çelik", "Yıldız", "Aydı
 const cities = ["Köln", "Düsseldorf", "Berlin", "Hamburg", "München", "Frankfurt", "Stuttgart", "Duisburg", "Essen", "Dortmund", "Wien", "İstanbul"];
 const tzs = ["Europe/Berlin", "Europe/Berlin", "Europe/Berlin", "Europe/Berlin", "Europe/Istanbul", "Europe/Vienna", "Europe/Zurich"];
 const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)];
-const tok = () => Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 14);
+const usedTok = new Set<string>();
+const tok = () => {
+  let t = personalCode();
+  while (usedTok.has(t)) t = personalCode();
+  usedTok.add(t);
+  return t;
+};
 const slug = (x: string) => x.toLowerCase().replace(/ç/g, "c").replace(/ğ/g, "g").replace(/ı/g, "i").replace(/ö/g, "o").replace(/ş/g, "s").replace(/ü/g, "u").replace(/[^a-z0-9]+/g, "-");
 const DAY = 86400000;
 

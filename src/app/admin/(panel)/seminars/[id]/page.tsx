@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   deleteRegistrationAction,
+  duplicateSeminarAction,
   reassignRegistrationAction,
   resendEmailAction,
   updatePoolMemberAction,
@@ -23,8 +24,10 @@ const phaseLabel = {
   ended: "Seminer bitti",
 };
 
-export default async function SeminarDetail({ params }: PageProps<"/admin/seminars/[id]">) {
+export default async function SeminarDetail({ params, searchParams }: PageProps<"/admin/seminars/[id]">) {
   const { id } = await params;
+  const qRaw = (await searchParams).q;
+  const q = (Array.isArray(qRaw) ? qRaw[0] : qRaw)?.trim() ?? "";
   const tenant = await getTenant();
   const db = getDb();
   const [s] = await db.select().from(seminars).where(and(eq(seminars.id, id), eq(seminars.tenantId, tenant.id))).limit(1);
@@ -40,7 +43,11 @@ export default async function SeminarDetail({ params }: PageProps<"/admin/semina
       })
       .from(registrations)
       .leftJoin(consultants, eq(consultants.id, registrations.consultantId))
-      .where(eq(registrations.seminarId, s.id))
+      .where(
+        q
+          ? and(eq(registrations.seminarId, s.id), sql`(${registrations.firstName} || ' ' || ${registrations.lastName} || ' ' || ${registrations.email} || ' ' || coalesce(${registrations.phone}, '') || ' ' || coalesce(${consultants.name}, '')) ilike ${"%" + q + "%"}`)
+          : eq(registrations.seminarId, s.id),
+      )
       .orderBy(desc(registrations.createdAt))
       .limit(1000),
     db.select({ id: consultants.id, name: consultants.name }).from(consultants).where(eq(consultants.tenantId, tenant.id)).orderBy(consultants.name),
@@ -51,7 +58,7 @@ export default async function SeminarDetail({ params }: PageProps<"/admin/semina
   const phase = getPhase(s);
   const b = phaseBoundaries(s);
   const tz = s.timezone;
-  const total = regs.length;
+  const total = stats.reduce((a, x) => a + x.totalRegs, 0);
 
   return (
     <div className="space-y-8">
@@ -69,13 +76,18 @@ export default async function SeminarDetail({ params }: PageProps<"/admin/semina
         <div className="flex gap-2">
           <Link href={`/admin/seminars/${s.id}/edit`} className="btn-secondary">Düzenle</Link>
           <a href={`/admin/seminars/${s.id}/export`} className="btn-secondary">CSV indir</a>
+          <form action={duplicateSeminarAction}>
+            <input type="hidden" name="seminarId" value={s.id} />
+            <button className="btn-secondary">Kopyala</button>
+          </form>
+          <a href={`/s/${s.slug}`} target="_blank" className="btn-secondary">Sayfayı aç ↗</a>
         </div>
       </div>
 
       <section className="grid gap-4 sm:grid-cols-4">
         <Stat label="Toplam kayıt" value={total} />
-        <Stat label="Danışman linkinden" value={regs.filter((x) => x.r.source === "consultant_link").length} />
-        <Stat label="Havuzdan dağıtılan" value={regs.filter((x) => x.r.source === "pool").length} />
+        <Stat label="Danışman linkinden" value={stats.reduce((a, x) => a + x.ownRegs, 0)} />
+        <Stat label="Havuzdan dağıtılan" value={stats.reduce((a, x) => a + x.poolRegs, 0)} />
         <Stat label="Toplantıya giriş" value={stats.reduce((a, x) => a + x.meetingJoins, 0)} />
       </section>
 
@@ -108,6 +120,7 @@ export default async function SeminarDetail({ params }: PageProps<"/admin/semina
               <th className="p-3 text-right">Havuzdan</th>
               <th className="p-3 text-right">Toplam</th>
               <th className="p-3 text-right">Toplantı</th>
+              <th className="p-3 text-right" title="Toplantıya giren / kayıt">Katılım</th>
               <th className="p-3 text-right">Randevu tıklama</th>
               <th className="p-3 text-right" title="gönderildi / teslim / açıldı">E-posta</th>
               <th className="p-3">Havuz</th>
@@ -132,6 +145,7 @@ export default async function SeminarDetail({ params }: PageProps<"/admin/semina
                   <td className="p-3 text-right">{c.poolRegs}</td>
                   <td className="p-3 text-right font-semibold">{c.totalRegs}</td>
                   <td className="p-3 text-right">{c.meetingJoins}</td>
+                  <td className="p-3 text-right">{c.totalRegs ? `${Math.round((100 * c.meetingJoins) / c.totalRegs)}%` : "–"}</td>
                   <td className="p-3 text-right">{c.bookingClicks}</td>
                   <td className="p-3 text-right whitespace-nowrap">{c.emailsSent} / {c.emailsDelivered} / {c.emailsOpened}</td>
                   <td className="p-3">
@@ -153,7 +167,13 @@ export default async function SeminarDetail({ params }: PageProps<"/admin/semina
       </section>
 
       <section className="card overflow-x-auto p-0">
-        <h2 className="p-4 text-lg font-semibold">Kayıtlar ({total})</h2>
+        <div className="flex flex-wrap items-center gap-3 p-4">
+          <h2 className="text-lg font-semibold">Kayıtlar ({regs.length}{q ? ` / arama` : ""})</h2>
+          <form className="ml-auto flex gap-2">
+            <input name="q" defaultValue={q} placeholder="İsim, e-posta, telefon, danışman…" className="input w-64 py-2 text-sm" />
+            <button className="btn-secondary py-2 text-sm">Ara</button>
+          </form>
+        </div>
         <table className="w-full text-sm">
           <thead className="bg-zinc-50 text-left text-zinc-500">
             <tr>

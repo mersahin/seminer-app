@@ -118,6 +118,25 @@ export async function saveSeminarAction(_: FormState, form: FormData): Promise<F
   redirect(`/admin/seminars/${savedId}`);
 }
 
+export async function duplicateSeminarAction(form: FormData) {
+  await requireAdmin();
+  const tenant = await getTenant();
+  const db = getDb();
+  const [s] = await db.select().from(seminars).where(and(eq(seminars.id, str(form, "seminarId")), eq(seminars.tenantId, tenant.id))).limit(1);
+  if (!s) return;
+  let slug = `${s.slug}-kopya`;
+  for (let i = 2; (await db.select({ id: seminars.id }).from(seminars).where(and(eq(seminars.tenantId, tenant.id), eq(seminars.slug, slug)))).length; i++) slug = `${s.slug}-kopya-${i}`;
+  const { id: _id, createdAt: _c, ...rest } = s;
+  void _id;
+  void _c;
+  const [row] = await db
+    .insert(seminars)
+    .values({ ...rest, slug, title: `${s.title} (kopya)`, status: "draft", startsAt: new Date(s.startsAt.getTime() + 7 * 86400000) })
+    .returning({ id: seminars.id });
+  await syncSeminarConsultants(db, tenant.id, row.id);
+  redirect(`/admin/seminars/${row.id}/edit`);
+}
+
 export async function updatePoolMemberAction(form: FormData) {
   await requireAdmin();
   const seminarId = str(form, "seminarId");
