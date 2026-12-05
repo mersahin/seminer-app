@@ -30,7 +30,7 @@ Seminer kayıt ve akıllı link yönlendirme uygulaması. Next.js 16 (App Router
 npm install
 cp .dev.vars.example .env.local   # DATABASE_URL vb.
 npm run db:migrate
-ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='en-az-12-karakter' npm run db:seed
+ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='en-az-10-karakter' npm run db:seed
 npm run dev                        # http://localhost:3000/admin
 TEST_DATABASE_URL=postgres://... npm test
 ```

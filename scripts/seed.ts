@@ -13,7 +13,7 @@ async function main() {
   const password = process.env.ADMIN_PASSWORD;
   const slug = process.env.DEFAULT_TENANT_SLUG ?? "default";
   if (!url || !email || !password) throw new Error("DATABASE_URL, ADMIN_EMAIL, ADMIN_PASSWORD required");
-  if (password.length < 12) throw new Error("ADMIN_PASSWORD must be at least 12 characters");
+  if (password.length < 10) throw new Error("ADMIN_PASSWORD must be at least 10 characters");
   const db = createDb(url);
   let [tenant] = await db.select().from(tenants).where(eq(tenants.slug, slug));
   if (!tenant) {
