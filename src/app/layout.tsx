@@ -3,7 +3,6 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Seminer",
-  description: "Seminer kayıt",
   robots: { index: false, follow: false },
 };
 

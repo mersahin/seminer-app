@@ -54,7 +54,7 @@ ${whenLocal ? `<p style="font-size:15px;margin:4px 0 0">${esc(whenLocal)}</p>` :
 <p style="font-size:13px;color:#52525b;word-break:break-all">${esc(link)}</p>
 ${kind === "confirmation" || kind === "resend" ? `<p style="font-size:14px">${esc(d.emailCalendar)}</p>` : ""}
 <hr style="border:none;border-top:1px solid #e4e4e7;margin:24px 0">
-<p style="font-size:12px;color:#71717a">${esc(d.emailFooter)} ${esc(tenant.legal.companyName ?? tenant.name)}<br>
+<p style="font-size:12px;color:#71717a">${esc(d.emailFooter)} ${esc(tenant.name)}<br>
 <a href="${appUrl}/impressum" style="color:#71717a">Impressum</a> · <a href="${appUrl}/datenschutz" style="color:#71717a">Datenschutz</a></p>
 </td></tr></table></td></tr></table></body></html>`;
 
@@ -81,7 +81,8 @@ export async function sendRegistrationEmail(
   const { tenant, seminar, registration: r, kind } = args;
   const { subject, html, text, link } = renderEmail(args);
   const senderEmail = tenant.senderEmail ?? env.EMAIL_FROM;
-  const senderName = tenant.senderName ?? env.EMAIL_FROM_NAME ?? tenant.name;
+  // Brand name only; the legal company name appears solely in the Impressum.
+  const senderName = tenant.senderName || tenant.name || env.EMAIL_FROM_NAME || "Seminer";
 
   const [msg] = await db
     .insert(emailMessages)
