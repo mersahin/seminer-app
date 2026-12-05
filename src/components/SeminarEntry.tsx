@@ -13,6 +13,7 @@ import {
   getTenant,
   logClick,
 } from "@/lib/data";
+import { getEnv } from "@/lib/env";
 import { t } from "@/lib/i18n";
 import { decideLink, getPhase, phaseBoundaries } from "@/lib/phase";
 import { RegistrationForm } from "./RegistrationForm";
@@ -107,6 +108,8 @@ export async function SeminarEntry({ slug, code }: { slug: string; code?: string
                 phoneRequired={seminar.phoneRequired}
                 fields={seminar.formFields}
                 d={d}
+                turnstileSiteKey={getEnv().TURNSTILE_SITE_KEY}
+                lang={seminar.locale}
               />
             )}
           </div>

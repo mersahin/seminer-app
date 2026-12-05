@@ -12,6 +12,8 @@ export type AppEnv = {
   EMAIL_FROM?: string;
   EMAIL_FROM_NAME?: string;
   TEST_ENV?: string;
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET?: string;
 };
 
 export function getEnv(): AppEnv {
@@ -34,5 +36,7 @@ export function getEnv(): AppEnv {
     EMAIL_FROM: pick("EMAIL_FROM"),
     EMAIL_FROM_NAME: pick("EMAIL_FROM_NAME"),
     TEST_ENV: pick("TEST_ENV"),
+    TURNSTILE_SITE_KEY: pick("TURNSTILE_SITE_KEY"),
+    TURNSTILE_SECRET: pick("TURNSTILE_SECRET"),
   };
 }

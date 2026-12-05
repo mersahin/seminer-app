@@ -44,7 +44,7 @@ export default async function Datenschutz() {
 
         <H>4. Empfänger und Auftragsverarbeiter</H>
         <ul className="list-disc pl-5">
-          <li>Cloudflare, Inc. (Hosting/Auslieferung der Anwendung), EU-Standardvertragsklauseln / EU-US Data Privacy Framework.</li>
+          <li>Cloudflare, Inc. (Hosting/Auslieferung der Anwendung sowie Schutz des Anmeldeformulars vor automatisierten Anfragen mit Cloudflare Turnstile; dabei werden technische Browser- und Verbindungsmerkmale ohne Cookies geprüft, Rechtsgrundlage Art. 6 Abs. 1 lit. f DSGVO), EU-Standardvertragsklauseln / EU-US Data Privacy Framework.</li>
           <li>Neon Inc. (Datenbank, Serverstandort Frankfurt am Main), EU-Standardvertragsklauseln.</li>
           <li>Sendinblue GmbH / Brevo (E-Mail-Versand), Sitz in Deutschland.</li>
           <li>Der Ihnen zugeordnete Berater erhält Ihre Kontaktdaten, um Ihnen einen Termin anzubieten.</li>

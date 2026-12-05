@@ -6,6 +6,7 @@ import { registerAction, type RegisterState } from "@/app/actions/register";
 import type { FormField } from "@/db/schema";
 import type { Dict } from "@/lib/i18n";
 import { useTimeZone } from "@/lib/useTimeZone";
+import { Turnstile } from "./Turnstile";
 
 type Props = {
   seminarSlug: string;
@@ -15,9 +16,11 @@ type Props = {
   phoneRequired: boolean;
   fields: FormField[];
   d: Dict;
+  turnstileSiteKey?: string;
+  lang?: string;
 };
 
-export function RegistrationForm({ seminarSlug, refCode, quick, askPhone, phoneRequired, fields, d }: Props) {
+export function RegistrationForm({ seminarSlug, refCode, quick, askPhone, phoneRequired, fields, d, turnstileSiteKey, lang = "tr" }: Props) {
   const [state, action, pending] = useActionState<RegisterState, FormData>(registerAction, { status: "idle" });
   const tz = useTimeZone();
   const v = state.values ?? {};
@@ -137,6 +140,7 @@ export function RegistrationForm({ seminarSlug, refCode, quick, askPhone, phoneR
 
       {state.status === "error" && state.message && <p className="text-sm text-red-600">{state.message}</p>}
 
+      {turnstileSiteKey && <Turnstile siteKey={turnstileSiteKey} lang={lang} resetKey={state} />}
       <button className="btn w-full py-4 text-lg" disabled={pending}>
         {pending ? d.submitting : quick ? d.quickSubmit : d.submit}
       </button>
