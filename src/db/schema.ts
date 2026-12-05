@@ -40,6 +40,8 @@ export type LegalInfo = {
   register?: string;
   vatId?: string;
   dpoContact?: string;
+  /** Trade permits (e.g. §34c/§34d/§34f GewO) incl. authority and register number. */
+  permits?: string;
 };
 
 export const adminUsers = pgTable("admin_users", {

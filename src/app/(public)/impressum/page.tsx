@@ -23,6 +23,16 @@ export default async function Impressum() {
         </p>
         {l.register && <p>Registereintrag: {l.register}</p>}
         {l.vatId && <p>USt-IdNr.: {l.vatId}</p>}
+        {l.permits && (
+          <>
+            <p className="pt-2 font-semibold">Erlaubnisse und Aufsichtsbehörde</p>
+            <p className="whitespace-pre-line">{l.permits}</p>
+          </>
+        )}
+        <p className="pt-2 font-semibold">Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV</p>
+        <p>{l.representative ?? l.companyName ?? tenant.name}</p>
+        <p className="pt-2 font-semibold">Verbraucherstreitbeilegung</p>
+        <p>Wir sind nicht bereit und nicht verpflichtet, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen.</p>
       </article>
     </PublicShell>
   );

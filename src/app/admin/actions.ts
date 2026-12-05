@@ -231,6 +231,7 @@ export async function saveSettingsAction(_: FormState, form: FormData): Promise<
           register: str(form, "register") || undefined,
           vatId: str(form, "vatId") || undefined,
           dpoContact: str(form, "dpoContact") || undefined,
+          permits: str(form, "permits") || undefined,
         },
       })
       .where(eq(tenants.id, tenant.id));

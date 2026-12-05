@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { saveSettingsAction, type FormState } from "@/app/admin/actions";
 
 export type SettingsValues = Record<
-  "name" | "defaultBookingUrl" | "senderName" | "senderEmail" | "replyToEmail" | "companyName" | "address" | "representative" | "legalEmail" | "legalPhone" | "register" | "vatId" | "dpoContact",
+  "name" | "defaultBookingUrl" | "senderName" | "senderEmail" | "replyToEmail" | "companyName" | "address" | "representative" | "legalEmail" | "legalPhone" | "register" | "vatId" | "dpoContact" | "permits",
   string
 >;
 
@@ -40,6 +40,7 @@ export function SettingsForm({ initial: v }: { initial: SettingsValues }) {
         <F name="register" label="Ticaret sicili (HRB …)" v={v} />
         <F name="vatId" label="USt-IdNr." v={v} />
         <F name="dpoContact" label="Veri koruma sorumlusu (varsa)" v={v} />
+        <F name="permits" label="Meslek izinleri (§34c/§34d/§34f GewO, izin veren kurum, sicil no)" v={v} area />
       </section>
       <div className="flex items-center gap-3">
         <button className="btn" disabled={pending}>{pending ? "Kaydediliyor…" : "Kaydet"}</button>

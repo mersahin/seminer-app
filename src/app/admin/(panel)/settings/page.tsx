@@ -22,6 +22,7 @@ export default async function SettingsPage() {
           register: l.register ?? "",
           vatId: l.vatId ?? "",
           dpoContact: l.dpoContact ?? "",
+          permits: l.permits ?? "",
         }}
       />
     </div>
