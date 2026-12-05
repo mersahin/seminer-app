@@ -13,8 +13,9 @@
     "run_worker_first": ["/api/*"]
   },
   "routes": [
-    { "pattern": "almanyada-emlak.com", "custom_domain": true },
-    { "pattern": "www.almanyada-emlak.com", "custom_domain": true }
+    // Zone routes: apex + www already have proxied A records (old origin), the Worker takes over.
+    { "pattern": "almanyada-emlak.com/*", "zone_name": "almanyada-emlak.com" },
+    { "pattern": "www.almanyada-emlak.com/*", "zone_name": "almanyada-emlak.com" }
   ],
   "observability": { "enabled": true },
   // Secrets: BREVO_API_KEY (send-only key, same as the seminar app).
