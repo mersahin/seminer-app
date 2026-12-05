@@ -29,6 +29,13 @@
       "when": 1796444287373,
       "tag": "0003_seminar_listed",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796514791085,
+      "tag": "0004_consultant_soft_delete",
+      "breakpoints": true
     }
   ]
 }
