@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   deleteRegistrationAction,
+  duplicateSeminarAction,
   reassignRegistrationAction,
   resendEmailAction,
   updatePoolMemberAction,
@@ -13,7 +14,8 @@ import { consultants, registrations, seminars } from "@/db/schema";
 import { getTenant } from "@/lib/data";
 import { getEnv } from "@/lib/env";
 import { getPhase, phaseBoundaries } from "@/lib/phase";
-import { seminarConsultantStats } from "@/lib/stats";
+import { seminarConsultantStats, seminarDaily, seminarFunnel } from "@/lib/stats";
+import { ConsultantLeaderboard, DailyRegistrations, FunnelChart, RateTile } from "@/components/admin/charts/Charts";
 import { formatInZone } from "@/lib/time";
 
 const phaseLabel = {
@@ -23,15 +25,19 @@ const phaseLabel = {
   ended: "Seminer bitti",
 };
 
-export default async function SeminarDetail({ params }: PageProps<"/admin/seminars/[id]">) {
+export default async function SeminarDetail({ params, searchParams }: PageProps<"/admin/seminars/[id]">) {
   const { id } = await params;
+  const qRaw = (await searchParams).q;
+  const q = (Array.isArray(qRaw) ? qRaw[0] : qRaw)?.trim() ?? "";
   const tenant = await getTenant();
   const db = getDb();
   const [s] = await db.select().from(seminars).where(and(eq(seminars.id, id), eq(seminars.tenantId, tenant.id))).limit(1);
   if (!s) notFound();
 
-  const [stats, regs, allConsultants] = await Promise.all([
+  const [stats, daily, funnel, regs, allConsultants] = await Promise.all([
     seminarConsultantStats(db, s.id),
+    seminarDaily(db, s.id, s.timezone, s.startsAt),
+    seminarFunnel(db, s.id),
     db
       .select({
         r: registrations,
@@ -40,7 +46,11 @@ export default async function SeminarDetail({ params }: PageProps<"/admin/semina
       })
       .from(registrations)
       .leftJoin(consultants, eq(consultants.id, registrations.consultantId))
-      .where(eq(registrations.seminarId, s.id))
+      .where(
+        q
+          ? and(eq(registrations.seminarId, s.id), sql`(${registrations.firstName} || ' ' || ${registrations.lastName} || ' ' || ${registrations.email} || ' ' || coalesce(${registrations.phone}, '') || ' ' || coalesce(${consultants.name}, '')) ilike ${"%" + q + "%"}`)
+          : eq(registrations.seminarId, s.id),
+      )
       .orderBy(desc(registrations.createdAt))
       .limit(1000),
     db.select({ id: consultants.id, name: consultants.name }).from(consultants).where(eq(consultants.tenantId, tenant.id)).orderBy(consultants.name),
@@ -51,7 +61,11 @@ export default async function SeminarDetail({ params }: PageProps<"/admin/semina
   const phase = getPhase(s);
   const b = phaseBoundaries(s);
   const tz = s.timezone;
-  const total = regs.length;
+  const total = stats.reduce((a, x) => a + x.totalRegs, 0);
+  const sum = (k: "emailsSent" | "emailsDelivered" | "emailsOpened") => stats.reduce((a, x) => a + x[k], 0);
+  const leaders = stats
+    .filter((c) => c.consultantId)
+    .map((c) => ({ id: c.consultantId!, name: c.name ?? "", own: c.ownRegs, pool: c.poolRegs, joins: c.meetingJoins, views: c.linkViews }));
 
   return (
     <div className="space-y-8">
@@ -69,15 +83,33 @@ export default async function SeminarDetail({ params }: PageProps<"/admin/semina
         <div className="flex gap-2">
           <Link href={`/admin/seminars/${s.id}/edit`} className="btn-secondary">Düzenle</Link>
           <a href={`/admin/seminars/${s.id}/export`} className="btn-secondary">CSV indir</a>
+          <form action={duplicateSeminarAction}>
+            <input type="hidden" name="seminarId" value={s.id} />
+            <button className="btn-secondary">Kopyala</button>
+          </form>
+          <a href={`/s/${s.slug}`} target="_blank" className="btn-secondary">Sayfayı aç ↗</a>
         </div>
       </div>
 
-      <section className="grid gap-4 sm:grid-cols-4">
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Toplam kayıt" value={total} />
-        <Stat label="Danışman linkinden" value={regs.filter((x) => x.r.source === "consultant_link").length} />
-        <Stat label="Havuzdan dağıtılan" value={regs.filter((x) => x.r.source === "pool").length} />
-        <Stat label="Toplantıya giriş" value={stats.reduce((a, x) => a + x.meetingJoins, 0)} />
+        <Stat label="Danışman linkinden" value={stats.reduce((a, x) => a + x.ownRegs, 0)} />
+        <Stat label="Havuzdan dağıtılan" value={stats.reduce((a, x) => a + x.poolRegs, 0)} />
+        <Stat label="Toplantıya katılan" value={funnel.joined} />
       </section>
+
+      <section className="grid gap-4 sm:grid-cols-3">
+        <RateTile label="Katılım oranı" value={funnel.joined} of={total} note="Toplantıya giren kişi / kayıt" />
+        <RateTile label="E-posta teslim" value={sum("emailsDelivered")} of={sum("emailsSent")} note="Teslim edilen / gönderilen e-posta" />
+        <RateTile label="E-posta açılma" value={sum("emailsOpened")} of={sum("emailsDelivered")} note="Açılan / teslim edilen (yalnızca izin verenlerde ölçülür)" />
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-5">
+        <div className="lg:col-span-3"><DailyRegistrations data={daily} title="Günlük kayıtlar" /></div>
+        <div className="lg:col-span-2"><FunnelChart f={funnel} /></div>
+      </div>
+
+      <ConsultantLeaderboard rows={leaders} />
 
       <section className="card space-y-2 text-sm">
         <h2 className="text-lg font-semibold">Yönlendirme takvimi ({tz})</h2>
@@ -108,6 +140,7 @@ export default async function SeminarDetail({ params }: PageProps<"/admin/semina
               <th className="p-3 text-right">Havuzdan</th>
               <th className="p-3 text-right">Toplam</th>
               <th className="p-3 text-right">Toplantı</th>
+              <th className="p-3 text-right" title="Toplantıya giren / kayıt">Katılım</th>
               <th className="p-3 text-right">Randevu tıklama</th>
               <th className="p-3 text-right" title="gönderildi / teslim / açıldı">E-posta</th>
               <th className="p-3">Havuz</th>
@@ -132,6 +165,7 @@ export default async function SeminarDetail({ params }: PageProps<"/admin/semina
                   <td className="p-3 text-right">{c.poolRegs}</td>
                   <td className="p-3 text-right font-semibold">{c.totalRegs}</td>
                   <td className="p-3 text-right">{c.meetingJoins}</td>
+                  <td className="p-3 text-right">{c.totalRegs ? `${Math.round((100 * c.meetingJoins) / c.totalRegs)}%` : "–"}</td>
                   <td className="p-3 text-right">{c.bookingClicks}</td>
                   <td className="p-3 text-right whitespace-nowrap">{c.emailsSent} / {c.emailsDelivered} / {c.emailsOpened}</td>
                   <td className="p-3">
@@ -153,7 +187,13 @@ export default async function SeminarDetail({ params }: PageProps<"/admin/semina
       </section>
 
       <section className="card overflow-x-auto p-0">
-        <h2 className="p-4 text-lg font-semibold">Kayıtlar ({total})</h2>
+        <div className="flex flex-wrap items-center gap-3 p-4">
+          <h2 className="text-lg font-semibold">Kayıtlar ({regs.length}{q ? ` / arama` : ""})</h2>
+          <form className="ml-auto flex gap-2">
+            <input name="q" defaultValue={q} placeholder="İsim, e-posta, telefon, danışman…" className="input w-64 py-2 text-sm" />
+            <button className="btn-secondary py-2 text-sm">Ara</button>
+          </form>
+        </div>
         <table className="w-full text-sm">
           <thead className="bg-zinc-50 text-left text-zinc-500">
             <tr>
@@ -209,8 +249,8 @@ export default async function SeminarDetail({ params }: PageProps<"/admin/semina
 function Stat({ label, value }: { label: string; value: number }) {
   return (
     <div className="card">
-      <div className="text-sm text-zinc-500">{label}</div>
-      <div className="text-3xl font-bold">{value}</div>
+      <div className="text-sm text-ink-soft">{label}</div>
+      <div className="font-display text-4xl tabular-nums">{value.toLocaleString("tr-TR")}</div>
     </div>
   );
 }

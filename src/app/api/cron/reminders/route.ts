@@ -45,5 +45,16 @@ export async function GET(req: Request) {
     }
     result[w.kind] = sent;
   }
-  return Response.json({ ok: true, ...result });
+  // DSGVO retention: registrations 12 months after their seminar, link clicks after 90 days.
+  const purged = await db.execute(sql`
+    with old_regs as (
+      delete from registrations r using seminars s
+      where r.seminar_id = s.id and s.starts_at < now() - interval '12 months'
+      returning r.id
+    ), old_clicks as (
+      delete from link_clicks where created_at < now() - interval '90 days' returning id
+    )
+    select (select count(*) from old_regs) regs, (select count(*) from old_clicks) clicks
+  `);
+  return Response.json({ ok: true, ...result, purged: purged[0] });
 }

@@ -1,21 +1,101 @@
 @import "tailwindcss";
 
+@theme {
+  --color-ink: #14213d;
+  --color-ink-soft: #3b4763;
+  --color-cream: #faf6ef;
+  --color-sand: #f1e7d6;
+  --color-terra: #c8553d;
+  --color-terra-dark: #a8432f;
+  --color-gold: #d9a441;
+  --color-sage: #6f8f72;
+  /* chart series (validated: CVD ΔE 17.9, contrast ≥3:1 on white) */
+  --color-series-1: #c8553d;
+  --color-series-2: #2a78b5;
+  --font-display: var(--font-display), ui-serif, Georgia, serif;
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
 body {
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-family: var(--font-sans);
+}
+
+.font-display {
+  font-family: var(--font-display);
+  font-variation-settings: "SOFT" 50, "opsz" 96;
+  letter-spacing: -0.02em;
 }
 
 .input {
-  @apply w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20;
+  @apply w-full rounded-xl border border-ink/15 bg-white px-4 py-3 text-base text-ink outline-none transition placeholder:text-ink/35 focus:border-terra focus:ring-4 focus:ring-terra/15;
 }
 .btn {
-  @apply inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700 disabled:opacity-60;
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-terra px-5 py-3 font-semibold text-white shadow-[0_8px_24px_-8px_rgba(200,85,61,0.7)] transition hover:-translate-y-0.5 hover:bg-terra-dark disabled:translate-y-0 disabled:opacity-60;
 }
 .btn-secondary {
-  @apply inline-flex items-center justify-center rounded-lg border border-zinc-300 bg-white px-4 py-2 font-medium text-zinc-800 hover:bg-zinc-100;
+  @apply inline-flex items-center justify-center gap-2 rounded-xl border border-ink/15 bg-white px-4 py-2.5 font-medium text-ink transition hover:border-ink/30 hover:bg-sand/50;
 }
 .card {
-  @apply rounded-xl border border-zinc-200 bg-white p-6 shadow-sm;
+  @apply rounded-2xl border border-ink/10 bg-white p-6 shadow-[0_1px_2px_rgba(20,33,61,0.04),0_12px_32px_-12px_rgba(20,33,61,0.12)];
 }
 .label {
-  @apply mb-1 block text-sm font-medium text-zinc-700;
+  @apply mb-1.5 block text-sm font-medium text-ink-soft;
+}
+
+/* ---------- motion ---------- */
+@keyframes float {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(0, -18px, 0) scale(1.04); }
+}
+@keyframes drift {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(40px, -30px) rotate(12deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+@keyframes draw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes shimmer {
+  from { background-position: 0% 50%; }
+  to { background-position: 200% 50%; }
+}
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgba(200, 85, 61, 0.45); }
+  100% { box-shadow: 0 0 0 14px rgba(200, 85, 61, 0); }
+}
+@keyframes window-glow {
+  0%, 40% { fill: #f1e7d6; }
+  60%, 100% { fill: #d9a441; }
+}
+
+.animate-float { animation: float 9s ease-in-out infinite; }
+.animate-drift { animation: drift 18s ease-in-out infinite; }
+.animate-fade-up { animation: fade-up 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.draw-path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 2.4s cubic-bezier(0.6, 0, 0.2, 1) forwards; }
+.window-glow { animation: window-glow 3.2s ease-in-out 2.2s forwards; }
+.pulse-ring { animation: pulse-ring 1.8s ease-out infinite; }
+.text-shimmer {
+  background: linear-gradient(90deg, var(--color-terra), var(--color-gold), var(--color-terra));
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 6s linear infinite;
+}
+
+.reveal { opacity: 0; transform: translateY(28px); transition: opacity 0.8s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.reveal.is-visible { opacity: 1; transform: none; }
+
+.grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.05'/%3E%3C/svg%3E");
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .reveal { opacity: 1; transform: none; }
+  .draw-path { stroke-dashoffset: 0; }
 }

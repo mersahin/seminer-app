@@ -42,6 +42,9 @@ export type LegalInfo = {
   dpoContact?: string;
   /** Trade permits (e.g. §34c/§34d/§34f GewO) incl. authority and register number. */
   permits?: string;
+  disputeResolution?: string;
+  /** Competent data protection supervisory authority. */
+  dataAuthority?: string;
 };
 
 export const adminUsers = pgTable("admin_users", {
@@ -50,6 +53,9 @@ export const adminUsers = pgTable("admin_users", {
   email: text("email").notNull().unique(),
   name: text("name"),
   passwordHash: text("password_hash").notNull(),
+  role: text("role").$type<"superadmin" | "admin">().notNull().default("admin"),
+  active: boolean("active").notNull().default(true),
+  lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
 
@@ -100,6 +106,8 @@ export const seminars = pgTable(
     bookingSwitchAfterMin: integer("booking_switch_after_min").notNull().default(45),
     /** Overrides tenant default booking link. */
     defaultBookingUrl: text("default_booking_url"),
+    /** Optional custom share image (WhatsApp/Facebook preview). Fallback: generated image. */
+    ogImageUrl: text("og_image_url"),
     askPhone: boolean("ask_phone").notNull().default(true),
     phoneRequired: boolean("phone_required").notNull().default(false),
     formFields: jsonb("form_fields").$type<FormField[]>().notNull().default([]),

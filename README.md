@@ -20,9 +20,22 @@ Seminer kayıt ve akıllı link yönlendirme uygulaması. Next.js 16 (App Router
 
   Danışmanın randevu linki yoksa seminerin, o da yoksa genel ayarlardaki varsayılan randevu linki kullanılır. Toplantı linki katılımcıya hiçbir zaman doğrudan gösterilmez.
 - **E-posta** (Brevo): onay maili + .ics eki, 24 saat ve 1 saat önce hatırlatma (Worker cron, 15 dk'da bir). Brevo webhook ile teslim/açılma durumları.
-- **Admin**: seminerler, danışman bazında link açılma / kendi kaydı / havuz / toplantıya giriş / randevu tıklaması / e-posta durumları, kayıt listesi, yeniden atama, mail tekrar gönderme, silme (DSGVO), CSV dışa aktarma.
+- **Admin**: seminerler, danışman bazında link açılma / kendi kaydı / havuz / toplantıya giriş / randevu tıklaması / e-posta durumları, kayıt listesi ve arama, yeniden atama, mail tekrar gönderme, silme (DSGVO), CSV dışa aktarma, seminer kopyalama.
+- **Görsel metrikler**: son 30 gün ve seminer bazında günlük kayıt grafiği (danışman linki / havuz), dönüşüm hunisi (sayfa açılma → kayıt → toplantı → randevu), danışman sıralaması, katılım ve e-posta teslim/açılma oranları. Renkler renk körlüğü testinden geçirildi; tüm grafiklerde üzerine gelince ayrıntı ve tablo görünümü var.
+- **Roller**: süper admin (dmn@) admin hesabı açar, kapatır, şifre sıfırlar; her admin kendi şifresini değiştirir.
+- **Kısa kişisel kodlar**: `/j/{kod}` 6 karakter (ör. `bakem4`), ezberlenebilir. Link ve form istekleri Workers rate limit ile korunur.
+- **Paylaşım önizlemesi**: site, seminer ve danışman linkleri için otomatik markalı OG görseli (WhatsApp vb.); seminere özel görsel URL'si girilebilir.
 - **DSGVO temelleri**: zorunlu gizlilik onayı (zaman + versiyon kaydı), isteğe bağlı pazarlama onayı, IP/UA saklanmaz, yalnızca teknik olarak gerekli çerez, Datenschutz ve Impressum taslak sayfaları (hukukçu kontrolü gerekir).
 - **Multi-tenant hazırlığı**: tüm tablolarda `tenant_id`; MVP tek firma (`DEFAULT_TENANT_SLUG`).
+
+## Ortamlar
+
+| Ortam | Adres | Worker | Veritabanı |
+|---|---|---|---|
+| Canlı | https://seminer.almanyada-emlak.com | `seminer-app` | Neon `neondb` (Hyperdrive) |
+| Test (demo verili) | https://test.almanyada-emlak.com | `seminer-app-test` (`--env test`) | Neon `seminer_test` |
+
+`almanyada-emlak.de` her host için `.com`'a 301 yönlendirir (`redirect-de/`). Demo veri: `scripts/seed-demo.ts` (yalnızca test DB'de çalışır). Değişiklikler için `CHANGELOG.md`.
 
 ## Yerel geliştirme
 

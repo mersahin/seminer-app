@@ -1,0 +1,10 @@
+{
+  "name": "almanyada-emlak-de-redirect",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "almanyada-emlak.de/*", "zone_name": "almanyada-emlak.de" },
+    { "pattern": "*.almanyada-emlak.de/*", "zone_name": "almanyada-emlak.de" }
+  ]
+}

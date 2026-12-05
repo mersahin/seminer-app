@@ -26,14 +26,21 @@ export function RegistrationForm({ seminarSlug, refCode, quick, askPhone, phoneR
   if (state.status === "duplicate") {
     return (
       <div className="card text-center">
-        <h2 className="mb-2 text-xl font-bold">{d.alreadyTitle}</h2>
+        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-sage/15 text-2xl text-sage">✓</div>
+        <h2 className="font-display mb-2 text-2xl">{d.alreadyTitle}</h2>
         <p className="text-zinc-700">{state.message}</p>
       </div>
     );
   }
 
   return (
-    <form action={action} className="card space-y-4" noValidate>
+    <form action={action} className="card space-y-4 p-7 sm:p-8" noValidate>
+      {!quick && (
+        <div className="mb-2">
+          <h2 className="font-display text-2xl">{d.register}</h2>
+          <p className="text-sm text-ink-soft">{d.formSubtitle}</p>
+        </div>
+      )}
       <input type="hidden" name="_seminar" value={seminarSlug} />
       <input type="hidden" name="_ref" value={refCode ?? ""} />
       <input type="hidden" name="_mode" value={quick ? "quick" : "full"} />
@@ -116,7 +123,7 @@ export function RegistrationForm({ seminarSlug, refCode, quick, askPhone, phoneR
           <input type="checkbox" name="consent" required className="mt-1" defaultChecked={v.consent === "on"} />
           <span>
             {d.privacyConsent}
-            <Link href="/datenschutz" target="_blank" className="text-blue-600 underline">{d.privacyLink}</Link> *
+            <Link href="/datenschutz" target="_blank" className="text-terra underline">{d.privacyLink}</Link> *
           </span>
         </label>
         <Err msg={err["consent"]} />
@@ -130,7 +137,7 @@ export function RegistrationForm({ seminarSlug, refCode, quick, askPhone, phoneR
 
       {state.status === "error" && state.message && <p className="text-sm text-red-600">{state.message}</p>}
 
-      <button className="btn w-full py-3 text-lg" disabled={pending}>
+      <button className="btn w-full py-4 text-lg" disabled={pending}>
         {pending ? d.submitting : quick ? d.quickSubmit : d.submit}
       </button>
     </form>

@@ -15,7 +15,6 @@ import {
 } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import { decideLink, getPhase, phaseBoundaries } from "@/lib/phase";
-import { PublicShell } from "./PublicShell";
 import { RegistrationForm } from "./RegistrationForm";
 import { SeminarHeader } from "./SeminarHeader";
 
@@ -75,22 +74,44 @@ export async function SeminarEntry({ slug, code }: { slug: string; code?: string
   const { endAt } = phaseBoundaries(seminar);
   const closed = now > endAt;
 
+  const benefits =
+    seminar.locale === "de"
+      ? ["Live-Fragen an Experten", "Persönlicher Teilnahmelink + Kalendereintrag", "Kostenloses Beratungsgespräch danach"]
+      : ["Uzmanlara canlı soru sorma", "Kişisel katılım linki ve takvim daveti", "Sonrasında ücretsiz danışmanlık görüşmesi"];
+
   return (
-    <PublicShell locale={seminar.locale}>
-      <SeminarHeader seminar={seminar} />
-      {closed ? (
-        <div className="card text-center text-zinc-600">{d.noSeminar}</div>
-      ) : (
-        <RegistrationForm
-          seminarSlug={seminar.slug}
-          refCode={refConsultant?.code}
-          quick={quick}
-          askPhone={seminar.askPhone}
-          phoneRequired={seminar.phoneRequired}
-          fields={seminar.formFields}
-          d={d}
-        />
-      )}
-    </PublicShell>
+    <main lang={seminar.locale} className="relative overflow-hidden">
+      <div className="pointer-events-none absolute -right-40 -top-40 h-[480px] w-[480px] rounded-full bg-gold/20 blur-3xl animate-drift" />
+      <div className="relative mx-auto grid max-w-6xl gap-10 px-5 py-10 sm:py-14 lg:grid-cols-[1.15fr_1fr] lg:gap-14">
+        <div className="space-y-8">
+          <SeminarHeader seminar={seminar} consultantName={refConsultant?.name} />
+          <ul className="space-y-3">
+            {benefits.map((b, i) => (
+              <li key={b} className="animate-fade-up flex items-center gap-3 text-ink" style={{ animationDelay: `${0.3 + i * 0.08}s` }}>
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-sage/15 text-sage">✓</span>
+                {b}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="lg:sticky lg:top-24 lg:self-start">
+          <div className="animate-fade-up" style={{ animationDelay: "0.2s" }}>
+            {closed ? (
+              <div className="card text-center text-ink-soft">{d.noSeminar}</div>
+            ) : (
+              <RegistrationForm
+                seminarSlug={seminar.slug}
+                refCode={refConsultant?.code}
+                quick={quick}
+                askPhone={seminar.askPhone}
+                phoneRequired={seminar.phoneRequired}
+                fields={seminar.formFields}
+                d={d}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+    </main>
   );
 }

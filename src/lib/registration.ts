@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { DB } from "@/db";
 import { consultants, registrations, seminarConsultants } from "@/db/schema";
 import { choosePoolConsultant, type PoolCandidate } from "./pool";
-import { normalizeEmail, randomToken } from "./tokens";
+import { normalizeEmail, personalCode } from "./tokens";
 
 export const CONSENT_VERSION = "2026-12-05";
 
@@ -65,6 +65,13 @@ async function pickPoolConsultant(tx: Tx, seminarId: string): Promise<string | n
 
 class DuplicateError extends Error {}
 
+function isConstraint(e: unknown, name: string): boolean {
+  for (let cur = e as { constraint_name?: string; message?: string; cause?: unknown } | undefined, i = 0; cur && i < 4; cur = cur.cause as typeof cur, i++) {
+    if (cur.constraint_name === name || cur.message?.includes(name)) return true;
+  }
+  return false;
+}
+
 export async function findRegistration(db: DB, seminarId: string, email: string) {
   const [existing] = await db
     .select()
@@ -84,6 +91,7 @@ export async function createRegistration(
   const existing = await findRegistration(db, seminarId, emailNormalized);
   if (existing) return { status: "duplicate", registration: existing };
 
+  for (let attempt = 0; ; attempt++) {
   try {
     const registration = await db.transaction(async (tx) => {
       let consultantId = args.consultantId ?? null;
@@ -108,7 +116,7 @@ export async function createRegistration(
           phone: input.phone?.trim() || null,
           answers: input.answers ?? {},
           timezone: input.timezone || null,
-          token: randomToken(),
+          token: personalCode(),
           consentPrivacyAt: new Date(),
           consentVersion: CONSENT_VERSION,
           marketingConsent: input.marketingConsent ?? false,
@@ -124,7 +132,10 @@ export async function createRegistration(
       const dup = await findRegistration(db, seminarId, emailNormalized);
       if (dup) return { status: "duplicate", registration: dup };
     }
+    // Short codes can collide: retry with a fresh one.
+    if (attempt < 6 && isConstraint(e, "registrations_token_unique")) continue;
     throw e;
+  }
   }
 }
 

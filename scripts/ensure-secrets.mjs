@@ -4,8 +4,9 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 
+const envArgs = process.env.WRANGLER_ENV ? ["--env", process.env.WRANGLER_ENV] : [];
 const run = (args, input) =>
-  execFileSync("npx", ["wrangler", ...args], { input, encoding: "utf8", stdio: ["pipe", "pipe", "inherit"] });
+  execFileSync("npx", ["wrangler", ...args, ...envArgs], { input, encoding: "utf8", stdio: ["pipe", "pipe", "inherit"] });
 
 const existing = new Set(JSON.parse(run(["secret", "list", "--format", "json"]) || "[]").map((s) => s.name));
 const put = (name, value) => {

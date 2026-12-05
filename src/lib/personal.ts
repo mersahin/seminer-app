@@ -5,7 +5,7 @@ import type { CalendarEvent } from "./calendar";
 import { personalLink } from "./email";
 
 export async function getRegistrationByToken(token: string) {
-  if (!/^[a-z0-9]{10,40}$/.test(token)) return null;
+  if (!/^[a-z0-9]{5,40}$/.test(token)) return null;
   const [row] = await getDb()
     .select({ registration: registrations, seminar: seminars })
     .from(registrations)

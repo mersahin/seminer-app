@@ -1,16 +1,8 @@
-import Link from "next/link";
-import { t } from "@/lib/i18n";
-
-export function PublicShell({ locale = "tr", children }: { locale?: string; children: React.ReactNode }) {
-  const d = t(locale);
+/** Content width wrapper for simple public pages (header/footer come from the layout). */
+export function PublicShell({ locale = "tr", children, wide = false }: { locale?: string; children: React.ReactNode; wide?: boolean }) {
   return (
-    <div className="flex min-h-screen flex-col" lang={locale}>
-      <main className="mx-auto w-full max-w-xl flex-1 px-4 py-8 sm:py-12">{children}</main>
-      <footer className="py-6 text-center text-xs text-zinc-500">
-        <Link href="/impressum" className="hover:underline">{d.imprint}</Link>
-        <span className="mx-2">·</span>
-        <Link href="/datenschutz" className="hover:underline">{d.privacy}</Link>
-      </footer>
-    </div>
+    <main lang={locale} className={`mx-auto w-full px-5 py-10 sm:py-14 ${wide ? "max-w-6xl" : "max-w-2xl"}`}>
+      {children}
+    </main>
   );
 }

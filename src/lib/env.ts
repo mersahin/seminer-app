@@ -11,6 +11,7 @@ export type AppEnv = {
   DEFAULT_TENANT_SLUG?: string;
   EMAIL_FROM?: string;
   EMAIL_FROM_NAME?: string;
+  TEST_ENV?: string;
 };
 
 export function getEnv(): AppEnv {
@@ -32,5 +33,6 @@ export function getEnv(): AppEnv {
     DEFAULT_TENANT_SLUG: pick("DEFAULT_TENANT_SLUG") ?? "default",
     EMAIL_FROM: pick("EMAIL_FROM"),
     EMAIL_FROM_NAME: pick("EMAIL_FROM_NAME"),
+    TEST_ENV: pick("TEST_ENV"),
   };
 }
