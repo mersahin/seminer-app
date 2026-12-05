@@ -7,7 +7,7 @@ import { neon } from "@neondatabase/serverless";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/neon-http";
 import * as s from "../src/db/schema";
-import { personalCode } from "../src/lib/tokens";
+import { personalCode, slugify } from "../src/lib/tokens";
 
 const url = process.env.DATABASE_URL!;
 if (!/seminer_test|localhost|127\.0\.0\.1/.test(url) && process.env.FORCE !== "1") {
@@ -27,7 +27,7 @@ const tok = () => {
   usedTok.add(t);
   return t;
 };
-const slug = (x: string) => x.toLowerCase().replace(/ç/g, "c").replace(/ğ/g, "g").replace(/ı/g, "i").replace(/ö/g, "o").replace(/ş/g, "s").replace(/ü/g, "u").replace(/[^a-z0-9]+/g, "-");
+const slug = (x: string) => slugify(x.replace(/İ/g, "I").replace(/'/g, ""));
 const DAY = 86400000;
 
 async function main() {

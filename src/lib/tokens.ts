@@ -33,6 +33,8 @@ export function normalizeEmail(email: string): string {
 export function slugify(input: string): string {
   const map: Record<string, string> = { ç: "c", ğ: "g", ı: "i", ö: "o", ş: "s", ü: "u", ä: "ae", ß: "ss" };
   return input
+    .replace(/İ/g, "i")
+    .replace(/['’]/g, "")
     .toLowerCase()
     .replace(/[çğıöşüäß]/g, (c) => map[c] ?? c)
     .normalize("NFKD")

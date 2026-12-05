@@ -17,6 +17,7 @@ export default function NewSeminar() {
           meetingOpensBeforeMin: 15,
           bookingSwitchAfterMin: 45,
           defaultBookingUrl: "",
+          ogImageUrl: "",
           askPhone: true,
           phoneRequired: false,
           formFields: [],

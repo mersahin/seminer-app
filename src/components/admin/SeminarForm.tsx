@@ -17,6 +17,7 @@ export type SeminarFormValues = {
   meetingOpensBeforeMin: number;
   bookingSwitchAfterMin: number;
   defaultBookingUrl: string;
+  ogImageUrl: string;
   askPhone: boolean;
   phoneRequired: boolean;
   formFields: FormField[];
@@ -111,6 +112,16 @@ export function SeminarForm({ initial }: { initial: SeminarFormValues }) {
           <label className="label">Bu seminer için varsayılan randevu linki (boşsa genel ayar)</label>
           <input className="input" type="url" name="defaultBookingUrl" defaultValue={initial.defaultBookingUrl} placeholder="https://…" />
         </div>
+      </section>
+
+      <section className="card space-y-3">
+        <h2 className="text-lg font-semibold">Paylaşım önizlemesi (WhatsApp, Instagram, Facebook)</h2>
+        <p className="text-sm text-ink-soft">Boş bırakırsan başlık ve tarihle otomatik markalı bir görsel üretilir. Kendi görselin için 1200×630 bir resmin linkini gir.</p>
+        <input className="input" type="url" name="ogImageUrl" defaultValue={initial.ogImageUrl} placeholder="https://…/gorsel.jpg" />
+        {initial.id && initial.slug && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={`/s/${initial.slug}/opengraph-image`} alt="Önizleme" className="w-full max-w-md rounded-xl border border-ink/10" />
+        )}
       </section>
 
       <section className="card space-y-4">

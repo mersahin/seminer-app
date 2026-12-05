@@ -7,7 +7,13 @@ import { INSTAGRAM_HANDLE, INSTAGRAM_URL } from "@/lib/site";
 
 export async function generateMetadata(): Promise<Metadata> {
   const tenant = await getTenant();
-  return { title: { default: tenant.name, template: `%s | ${tenant.name}` } };
+  return {
+    metadataBase: new URL(getEnv().APP_URL!),
+    title: { default: tenant.name, template: `%s | ${tenant.name}` },
+    description: "Almanya'da ev sahibi olmak isteyenler için ücretsiz, Türkçe online seminerler.",
+    openGraph: { type: "website", siteName: tenant.name, locale: "tr_TR" },
+    twitter: { card: "summary_large_image" },
+  };
 }
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {

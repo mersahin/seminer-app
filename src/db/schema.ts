@@ -103,6 +103,8 @@ export const seminars = pgTable(
     bookingSwitchAfterMin: integer("booking_switch_after_min").notNull().default(45),
     /** Overrides tenant default booking link. */
     defaultBookingUrl: text("default_booking_url"),
+    /** Optional custom share image (WhatsApp/Facebook preview). Fallback: generated image. */
+    ogImageUrl: text("og_image_url"),
     askPhone: boolean("ask_phone").notNull().default(true),
     phoneRequired: boolean("phone_required").notNull().default(false),
     formFields: jsonb("form_fields").$type<FormField[]>().notNull().default([]),

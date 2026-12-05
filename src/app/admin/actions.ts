@@ -94,6 +94,7 @@ export async function saveSeminarAction(_: FormState, form: FormData): Promise<F
       meetingOpensBeforeMin: int(form, "meetingOpensBeforeMin", 15),
       bookingSwitchAfterMin: int(form, "bookingSwitchAfterMin", 45),
       defaultBookingUrl: optUrl(form, "defaultBookingUrl"),
+      ogImageUrl: optUrl(form, "ogImageUrl"),
       askPhone: form.get("askPhone") === "on",
       phoneRequired: form.get("phoneRequired") === "on",
       formFields: parseFormFields(str(form, "formFields")),
