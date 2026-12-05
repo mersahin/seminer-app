@@ -35,7 +35,7 @@ export default async function Home() {
   const upcoming = await getDb()
     .select()
     .from(seminars)
-    .where(and(eq(seminars.tenantId, tenant.id), eq(seminars.status, "published"), gt(seminars.startsAt, hoursAgo(1))))
+    .where(and(eq(seminars.tenantId, tenant.id), eq(seminars.status, "published"), eq(seminars.listed, true), gt(seminars.startsAt, hoursAgo(1))))
     .orderBy(asc(seminars.startsAt))
     .limit(6);
   const next = upcoming[0];

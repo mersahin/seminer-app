@@ -18,6 +18,7 @@ export type SeminarFormValues = {
   bookingSwitchAfterMin: number;
   defaultBookingUrl: string;
   ogImageUrl: string;
+  listed: boolean;
   askPhone: boolean;
   phoneRequired: boolean;
   formFields: FormField[];
@@ -112,6 +113,16 @@ export function SeminarForm({ initial }: { initial: SeminarFormValues }) {
           <label className="label">Bu seminer için varsayılan randevu linki (boşsa genel ayar)</label>
           <input className="input" type="url" name="defaultBookingUrl" defaultValue={initial.defaultBookingUrl} placeholder="https://…" />
         </div>
+      </section>
+
+      <section className="card space-y-2">
+        <label className="flex items-start gap-3">
+          <input type="checkbox" name="listed" defaultChecked={initial.listed} className="mt-1" />
+          <span>
+            <span className="font-semibold">Ana sayfada duyur</span>
+            <span className="block text-sm text-ink-soft">İşaretlersen seminer, tarihi ve geri sayımıyla ana sayfada görünür. İşaretli değilse yalnızca linki olanlar kayıt olabilir; tarih herkese açık listelenmez.</span>
+          </span>
+        </label>
       </section>
 
       <section className="card space-y-3">

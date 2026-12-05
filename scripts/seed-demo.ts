@@ -87,6 +87,7 @@ async function main() {
           { key: "hedef", label: "Hedefiniz", type: "select", required: true, options: ["Oturmak için ev", "Yatırım", "Henüz araştırıyorum"] },
         ],
         status: def.status ?? "published",
+        listed: (def.status ?? "published") === "published",
       })
       .returning();
     await db.insert(s.seminarConsultants).values(consultants.filter((c) => c.active).map((c) => ({ seminarId: sem.id, consultantId: c.id, capacity: c.weight === 2 ? null : 40 })));

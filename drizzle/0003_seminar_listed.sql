@@ -1,0 +1,1 @@
+ALTER TABLE "seminars" ADD COLUMN IF NOT EXISTS "listed" boolean DEFAULT false NOT NULL;

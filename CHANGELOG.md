@@ -4,6 +4,7 @@ Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
 ## 2026-12-05
 
+- **Seminer tarihi gizli**: seminerler varsayılan olarak ana sayfada listelenmiyor (tarih ve geri sayım görünmez). Admin formunda "Ana sayfada duyur" kutusu; linkler her durumda çalışır.
 - **Görsel metrikler** (admin): günlük kayıt grafiği, dönüşüm hunisi, danışman sıralaması, katılım ve e-posta oran kartları, seminer listesinde kayıt çubukları.
 - **Süper admin rolü**: admin hesabı açma, kapatma, şifre sıfırlama. Seed betikleri mevcut şifreleri artık değiştirmiyor.
 - **Paylaşım önizlemeleri**: markalı OG görselleri, seminere özel görsel.

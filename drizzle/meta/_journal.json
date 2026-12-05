@@ -22,6 +22,13 @@
       "when": 1796440917528,
       "tag": "0002_admin_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796444287373,
+      "tag": "0003_seminar_listed",
+      "breakpoints": true
     }
   ]
 }

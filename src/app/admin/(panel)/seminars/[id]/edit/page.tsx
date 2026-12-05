@@ -29,6 +29,7 @@ export default async function EditSeminar({ params }: PageProps<"/admin/seminars
           bookingSwitchAfterMin: s.bookingSwitchAfterMin,
           defaultBookingUrl: s.defaultBookingUrl ?? "",
           ogImageUrl: s.ogImageUrl ?? "",
+          listed: s.listed,
           askPhone: s.askPhone,
           phoneRequired: s.phoneRequired,
           formFields: s.formFields,

@@ -96,6 +96,7 @@ export async function saveSeminarAction(_: FormState, form: FormData): Promise<F
       bookingSwitchAfterMin: int(form, "bookingSwitchAfterMin", 45),
       defaultBookingUrl: optUrl(form, "defaultBookingUrl"),
       ogImageUrl: optUrl(form, "ogImageUrl"),
+      listed: form.get("listed") === "on",
       askPhone: form.get("askPhone") === "on",
       phoneRequired: form.get("phoneRequired") === "on",
       formFields: parseFormFields(str(form, "formFields")),
@@ -133,7 +134,7 @@ export async function duplicateSeminarAction(form: FormData) {
   void _c;
   const [row] = await db
     .insert(seminars)
-    .values({ ...rest, slug, title: `${s.title} (kopya)`, status: "draft", startsAt: new Date(s.startsAt.getTime() + 7 * 86400000) })
+    .values({ ...rest, slug, title: `${s.title} (kopya)`, status: "draft", listed: false, startsAt: new Date(s.startsAt.getTime() + 7 * 86400000) })
     .returning({ id: seminars.id });
   await syncSeminarConsultants(db, tenant.id, row.id);
   redirect(`/admin/seminars/${row.id}/edit`);

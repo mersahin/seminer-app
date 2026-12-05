@@ -108,6 +108,8 @@ export const seminars = pgTable(
     defaultBookingUrl: text("default_booking_url"),
     /** Optional custom share image (WhatsApp/Facebook preview). Fallback: generated image. */
     ogImageUrl: text("og_image_url"),
+    /** Show on the public home page (date + countdown). Off by default: links work without announcing the date. */
+    listed: boolean("listed").notNull().default(false),
     askPhone: boolean("ask_phone").notNull().default(true),
     phoneRequired: boolean("phone_required").notNull().default(false),
     formFields: jsonb("form_fields").$type<FormField[]>().notNull().default([]),
