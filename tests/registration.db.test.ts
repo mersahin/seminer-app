@@ -3,6 +3,7 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type DB } from "@/db";
 import { consultants, seminars, tenants } from "@/db/schema";
+import { deleteConsultant, restoreConsultant } from "@/lib/consultants";
 import { createRegistration, syncSeminarConsultants } from "@/lib/registration";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -67,5 +68,39 @@ d("createRegistration (Postgres)", () => {
       createRegistration(db, { tenantId, seminarId, input: input("race@x.de") }),
     ]);
     expect([a.status, b.status].sort()).toEqual(["created", "duplicate"]);
+  });
+
+  it("removes a consultant without data for good", async () => {
+    const [x] = await db.insert(consultants).values({ tenantId, name: "X", code: "x" }).returning();
+    await syncSeminarConsultants(db, tenantId, seminarId);
+    expect(await deleteConsultant(db, tenantId, x.id)).toBe("removed");
+    const left = await db.execute(sql`select 1 from consultants where id = ${x.id}`);
+    expect(left.length).toBe(0);
+  });
+
+  it("archives a consultant with registrations, keeps or redistributes them", async () => {
+    const before = await db.execute<{ n: number }>(sql`select count(*)::int n from registrations where consultant_id = ${ids[2]}`);
+    expect(Number(before[0].n)).toBeGreaterThan(0);
+    // Wrong tenant does nothing.
+    expect(await deleteConsultant(db, "00000000-0000-0000-0000-000000000000", ids[2])).toBe("not_found");
+    expect(await deleteConsultant(db, tenantId, ids[2], { redistribute: true })).toBe("archived");
+    const [c] = await db.execute<{ deleted_at: Date | null; active: boolean }>(sql`select deleted_at, active from consultants where id = ${ids[2]}`);
+    expect(c.deleted_at).not.toBeNull();
+    expect(c.active).toBe(false);
+    const after = await db.execute<{ n: number }>(sql`select count(*)::int n from registrations where consultant_id = ${ids[2]}`);
+    expect(Number(after[0].n)).toBe(0);
+    // New pool registrations skip the deleted consultant.
+    const r = await createRegistration(db, { tenantId, seminarId, input: input("after-delete@x.de") });
+    expect(r.status === "created" && r.registration.consultantId).not.toBe(ids[2]);
+    expect(await restoreConsultant(db, tenantId, ids[2])).toBe(true);
+    const [back] = await db.execute<{ deleted_at: Date | null }>(sql`select deleted_at from consultants where id = ${ids[2]}`);
+    expect(back.deleted_at).toBeNull();
+  });
+
+  it("archives without redistributing when asked", async () => {
+    const before = await db.execute<{ n: number }>(sql`select count(*)::int n from registrations where consultant_id = ${ids[1]}`);
+    expect(await deleteConsultant(db, tenantId, ids[1])).toBe("archived");
+    const after = await db.execute<{ n: number }>(sql`select count(*)::int n from registrations where consultant_id = ${ids[1]}`);
+    expect(after[0].n).toBe(before[0].n);
   });
 });

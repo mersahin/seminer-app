@@ -53,7 +53,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
       )
       .orderBy(desc(registrations.createdAt))
       .limit(1000),
-    db.select({ id: consultants.id, name: consultants.name }).from(consultants).where(eq(consultants.tenantId, tenant.id)).orderBy(consultants.name),
+    db.select({ id: consultants.id, name: consultants.name, deletedAt: consultants.deletedAt }).from(consultants).where(eq(consultants.tenantId, tenant.id)).orderBy(consultants.name),
   ]);
 
   const appUrl = getEnv().APP_URL;
@@ -148,7 +148,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
           </thead>
           <tbody>
             {stats.map((c) => {
-              const link = c.code ? `${appUrl}/s/${s.slug}/${c.code}` : null;
+              const link = c.code && !c.deleted ? `${appUrl}/s/${s.slug}/${c.code}` : null;
               return (
                 <tr key={c.consultantId ?? "none"} className="border-t border-zinc-100 align-middle">
                   <td className="p-3 font-medium">{c.name ?? <span className="text-zinc-400">Atanmamış</span>}</td>
@@ -169,7 +169,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
                   <td className="p-3 text-right">{c.bookingClicks}</td>
                   <td className="p-3 text-right whitespace-nowrap">{c.emailsSent} / {c.emailsDelivered} / {c.emailsOpened}</td>
                   <td className="p-3">
-                    {c.consultantId && (
+                    {c.consultantId && !c.deleted && (
                       <form action={updatePoolMemberAction} className="flex items-center gap-2">
                         <input type="hidden" name="seminarId" value={s.id} />
                         <input type="hidden" name="consultantId" value={c.consultantId} />
@@ -219,7 +219,11 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
                     <input type="hidden" name="registrationId" value={r.id} />
                     <select name="consultantId" defaultValue={r.consultantId ?? ""} className="rounded border border-zinc-300 px-1 py-0.5">
                       <option value="">—</option>
-                      {allConsultants.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      {allConsultants
+                        .filter((c) => !c.deletedAt || c.id === r.consultantId)
+                        .map((c) => (
+                          <option key={c.id} value={c.id} disabled={!!c.deletedAt}>{c.name}{c.deletedAt ? " (silindi)" : ""}</option>
+                        ))}
                     </select>
                     <button className="text-xs text-blue-700 hover:underline">Ata</button>
                   </form>

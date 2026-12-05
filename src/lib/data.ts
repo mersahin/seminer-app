@@ -1,4 +1,5 @@
-import { and, asc, eq, gt, ne } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, ne } from "drizzle-orm";
+import { log } from "./log";
 import { connection } from "next/server";
 import { cache } from "react";
 import { getDb } from "@/db";
@@ -28,18 +29,20 @@ export async function getPublicSeminar(tenantId: string, slug: string) {
   return s ?? null;
 }
 
+/** A deleted consultant's code resolves to nothing, so old links behave like the seminar's default link. */
 export async function getConsultantByCode(tenantId: string, code: string) {
   const [c] = await getDb()
     .select()
     .from(consultants)
-    .where(and(eq(consultants.tenantId, tenantId), eq(consultants.code, code.toLowerCase())))
+    .where(and(eq(consultants.tenantId, tenantId), eq(consultants.code, code.toLowerCase()), isNull(consultants.deletedAt)))
     .limit(1);
   return c ?? null;
 }
 
+/** Deleted consultants resolve to null, so their registrants are sent to the default booking link. */
 export async function getConsultant(id: string | null) {
   if (!id) return null;
-  const [c] = await getDb().select().from(consultants).where(eq(consultants.id, id)).limit(1);
+  const [c] = await getDb().select().from(consultants).where(and(eq(consultants.id, id), isNull(consultants.deletedAt))).limit(1);
   return c ?? null;
 }
 
@@ -69,6 +72,6 @@ export async function logClick(row: typeof linkClicks.$inferInsert) {
   try {
     await getDb().insert(linkClicks).values(row);
   } catch (e) {
-    console.error("[click] log failed", e);
+    log.error("click log failed", { error: e });
   }
 }

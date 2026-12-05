@@ -2,6 +2,20 @@
 
 Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
+## 2026-12-06
+
+- **Danışman silme** (admin ve süper admin): listede ve danışman sayfasında "Sil" + onay penceresi. Kaydı/tıklaması olmayan danışman tamamen silinir (kod tekrar kullanılabilir). Kaydı olan danışman arşivlenir: listeden ve havuzdan çıkar, paylaşılmış linkleri genel seminer linki gibi çalışır, kayıtlıların randevu yönlendirmesi varsayılan randevu linkine gider, geçmiş istatistikler "(silindi)" etiketiyle korunur. İsteğe bağlı: bitmemiş seminerlerdeki kayıtları havuzdaki diğer danışmanlara dağıt. "Silinen danışmanlar" bölümünden geri alınabilir. Migration `0004`.
+- **Profesyonel izleme altyapısı** (#15):
+  - **İşlem kaydı (audit log)**: tüm admin hareketleri, yeni/tekrar kayıtlar, bot ve limit engelleri, CSV dışa aktarma, hatalar ve zamanlanmış işler kayıt altında. DSGVO: e-postalar maskeli, IP yerine özet, 12 ay saklama.
+  - **Admin > Kayıtlar** sayfası (süper admin): filtrelenebilir kayıt listesi + canlı sistem durumu (DB, son cron, son yedek, hatalar, e-posta).
+  - **Yapılandırılmış JSON log** (Cloudflare Workers Logs), istek kimliği, sürüm numarası `/api/health`'te.
+  - **Hata takibi**: her sunucu hatası loga ve kayıtlara düşer.
+  - **Alarm e-postaları** (Cloudflare Email Routing, Brevo'dan bağımsız): DB, cron, e-posta hataları, hata patlaması, başarısız giriş saldırısı, toplantı linki eksik seminer. Tekrarsız, düzelince haber.
+  - **Günlük özet e-postası** her sabah.
+  - **Bağımsız uptime Worker'ı** (5 dk'da bir canlı, test ve marka sitesi).
+  - **Gece yedeği** R2'ye (30 gün) + Neon point-in-time restore notları.
+  - Migration `0005` (audit_log, ops_state).
+
 ## 2026-12-05
 
 - **Bot koruması (Cloudflare Turnstile)**: kayıt formu ve sunucu doğrulaması hazır; `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET` tanımlanınca devreye girer (test ortamında test anahtarlarıyla açık). Datenschutz'a not eklendi.

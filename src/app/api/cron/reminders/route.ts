@@ -3,16 +3,16 @@ import { getDb } from "@/db";
 import { registrations, seminars } from "@/db/schema";
 import { getTenant } from "@/lib/data";
 import { sendRegistrationEmail, type EmailKind } from "@/lib/email";
-import { getEnv } from "@/lib/env";
+import { audit } from "@/lib/audit";
+import { isCronRequest } from "@/lib/cron-auth";
+import { log } from "@/lib/log";
+import { setState } from "@/lib/ops";
 
 const MIN = 60_000;
 
 /** Called every 15 minutes by the Worker cron trigger (see worker.ts). */
 export async function GET(req: Request) {
-  const secret = getEnv().CRON_SECRET;
-  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
-    return new Response("Forbidden", { status: 403 });
-  }
+  if (!isCronRequest(req)) return new Response("Forbidden", { status: 403 });
   const db = getDb();
   const tenant = await getTenant();
   const now = Date.now();
@@ -50,7 +50,8 @@ export async function GET(req: Request) {
     }
     result[w.kind] = sent;
   }
-  // DSGVO retention: registrations 12 months after their seminar, link clicks after 90 days.
+  // DSGVO retention: registrations 12 months after their seminar, link clicks after 90 days,
+  // audit log after 12 months (security logs, Art. 32), digests/heartbeats are tiny ops rows.
   const purged = await db.execute(sql`
     with old_regs as (
       delete from registrations r using seminars s
@@ -58,8 +59,17 @@ export async function GET(req: Request) {
       returning r.id
     ), old_clicks as (
       delete from link_clicks where created_at < now() - interval '90 days' returning id
+    ), old_audit as (
+      delete from audit_log where created_at < now() - interval '12 months' returning id
     )
-    select (select count(*) from old_regs) regs, (select count(*) from old_clicks) clicks
+    select (select count(*)::int from old_regs) regs, (select count(*)::int from old_clicks) clicks, (select count(*)::int from old_audit) audit
   `);
-  return Response.json({ ok: true, ...result, purged: purged[0] });
+  const summary = { ...result, purged: purged[0] };
+  await setState(db, "cron.reminders", summary);
+  const p = purged[0] as { regs: number; clicks: number; audit: number };
+  if (Object.values(result).some((n) => n > 0) || p.regs || p.clicks || p.audit) {
+    await audit({ actor: { type: "system", tenantId: tenant.id }, action: "cron.reminders", details: summary });
+  }
+  log.info("cron reminders done", summary);
+  return Response.json({ ok: true, ...summary });
 }
