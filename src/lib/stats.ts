@@ -4,6 +4,7 @@ import type { DB } from "@/db";
 export type ConsultantStats = {
   consultantId: string | null;
   name: string | null;
+  deleted: boolean;
   code: string | null;
   inPool: boolean | null;
   capacity: number | null;
@@ -23,11 +24,11 @@ const num = (v: unknown) => Number(v ?? 0);
 export async function seminarConsultantStats(db: DB, seminarId: string): Promise<ConsultantStats[]> {
   const rows = await db.execute<Record<string, unknown>>(sql`
     with people as (
-      select c.id, c.name, c.code, sc.in_pool, sc.capacity
+      select c.id, c.name, c.code, sc.in_pool, sc.capacity, c.deleted_at is not null deleted
       from seminar_consultants sc join consultants c on c.id = sc.consultant_id
       where sc.seminar_id = ${seminarId}
       union
-      select null, null, null, null, null
+      select null, null, null, null, null, false
     ),
     regs as (
       select consultant_id,
@@ -51,7 +52,7 @@ export async function seminarConsultantStats(db: DB, seminarId: string): Promise
       from email_messages m join registrations r on r.id = m.registration_id
       where r.seminar_id = ${seminarId} group by r.consultant_id
     )
-    select p.id consultant_id, p.name, p.code, p.in_pool, p.capacity,
+    select p.id consultant_id, p.name, p.code, p.in_pool, p.capacity, p.deleted,
       coalesce(regs.own,0) own, coalesce(regs.pool,0) pool, coalesce(regs.total,0) total,
       coalesce(clicks.views,0) views, coalesce(clicks.meeting,0) meeting, coalesce(clicks.booking,0) booking,
       coalesce(mails.sent,0) sent, coalesce(mails.delivered,0) delivered, coalesce(mails.opened,0) opened
@@ -64,7 +65,8 @@ export async function seminarConsultantStats(db: DB, seminarId: string): Promise
   return rows
     .map((r) => ({
       consultantId: (r.consultant_id as string) ?? null,
-      name: (r.name as string) ?? null,
+      name: r.name == null ? null : `${r.name as string}${r.deleted ? " (silindi)" : ""}`,
+      deleted: Boolean(r.deleted),
       code: (r.code as string) ?? null,
       inPool: (r.in_pool as boolean) ?? null,
       capacity: r.capacity == null ? null : num(r.capacity),
@@ -78,7 +80,8 @@ export async function seminarConsultantStats(db: DB, seminarId: string): Promise
       emailsDelivered: num(r.delivered),
       emailsOpened: num(r.opened),
     }))
-    .filter((r) => r.consultantId || r.totalRegs || r.linkViews || r.meetingJoins || r.bookingClicks);
+    // Deleted consultants only show up where they still have numbers.
+    .filter((r) => (r.consultantId && !r.deleted) || r.totalRegs || r.linkViews || r.meetingJoins || r.bookingClicks);
 }
 
 export async function seminarSummary(db: DB, tenantId: string) {
