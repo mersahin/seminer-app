@@ -9,6 +9,9 @@
   --color-terra-dark: #a8432f;
   --color-gold: #d9a441;
   --color-sage: #6f8f72;
+  /* chart series (validated: CVD ΔE 17.9, contrast ≥3:1 on white) */
+  --color-series-1: #c8553d;
+  --color-series-2: #2a78b5;
   --font-display: var(--font-display), ui-serif, Georgia, serif;
   --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
 }

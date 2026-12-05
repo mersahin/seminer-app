@@ -14,7 +14,8 @@ import { consultants, registrations, seminars } from "@/db/schema";
 import { getTenant } from "@/lib/data";
 import { getEnv } from "@/lib/env";
 import { getPhase, phaseBoundaries } from "@/lib/phase";
-import { seminarConsultantStats } from "@/lib/stats";
+import { seminarConsultantStats, seminarDaily, seminarFunnel } from "@/lib/stats";
+import { ConsultantLeaderboard, DailyRegistrations, FunnelChart, RateTile } from "@/components/admin/charts/Charts";
 import { formatInZone } from "@/lib/time";
 
 const phaseLabel = {
@@ -33,8 +34,10 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
   const [s] = await db.select().from(seminars).where(and(eq(seminars.id, id), eq(seminars.tenantId, tenant.id))).limit(1);
   if (!s) notFound();
 
-  const [stats, regs, allConsultants] = await Promise.all([
+  const [stats, daily, funnel, regs, allConsultants] = await Promise.all([
     seminarConsultantStats(db, s.id),
+    seminarDaily(db, s.id, s.timezone, s.startsAt),
+    seminarFunnel(db, s.id),
     db
       .select({
         r: registrations,
@@ -59,6 +62,10 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
   const b = phaseBoundaries(s);
   const tz = s.timezone;
   const total = stats.reduce((a, x) => a + x.totalRegs, 0);
+  const sum = (k: "emailsSent" | "emailsDelivered" | "emailsOpened") => stats.reduce((a, x) => a + x[k], 0);
+  const leaders = stats
+    .filter((c) => c.consultantId)
+    .map((c) => ({ id: c.consultantId!, name: c.name ?? "", own: c.ownRegs, pool: c.poolRegs, joins: c.meetingJoins, views: c.linkViews }));
 
   return (
     <div className="space-y-8">
@@ -84,12 +91,25 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
         </div>
       </div>
 
-      <section className="grid gap-4 sm:grid-cols-4">
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Toplam kayıt" value={total} />
         <Stat label="Danışman linkinden" value={stats.reduce((a, x) => a + x.ownRegs, 0)} />
         <Stat label="Havuzdan dağıtılan" value={stats.reduce((a, x) => a + x.poolRegs, 0)} />
-        <Stat label="Toplantıya giriş" value={stats.reduce((a, x) => a + x.meetingJoins, 0)} />
+        <Stat label="Toplantıya katılan" value={funnel.joined} />
       </section>
+
+      <section className="grid gap-4 sm:grid-cols-3">
+        <RateTile label="Katılım oranı" value={funnel.joined} of={total} note="Toplantıya giren kişi / kayıt" />
+        <RateTile label="E-posta teslim" value={sum("emailsDelivered")} of={sum("emailsSent")} note="Teslim edilen / gönderilen e-posta" />
+        <RateTile label="E-posta açılma" value={sum("emailsOpened")} of={sum("emailsDelivered")} note="Açılan / teslim edilen (yalnızca izin verenlerde ölçülür)" />
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-5">
+        <div className="lg:col-span-3"><DailyRegistrations data={daily} title="Günlük kayıtlar" /></div>
+        <div className="lg:col-span-2"><FunnelChart f={funnel} /></div>
+      </div>
+
+      <ConsultantLeaderboard rows={leaders} />
 
       <section className="card space-y-2 text-sm">
         <h2 className="text-lg font-semibold">Yönlendirme takvimi ({tz})</h2>
@@ -229,8 +249,8 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
 function Stat({ label, value }: { label: string; value: number }) {
   return (
     <div className="card">
-      <div className="text-sm text-zinc-500">{label}</div>
-      <div className="text-3xl font-bold">{value}</div>
+      <div className="text-sm text-ink-soft">{label}</div>
+      <div className="font-display text-4xl tabular-nums">{value.toLocaleString("tr-TR")}</div>
     </div>
   );
 }

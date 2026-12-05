@@ -104,3 +104,68 @@ export async function seminarSummary(db: DB, tenantId: string) {
     joins: num(r.joins),
   }));
 }
+
+export type DailyPoint = { day: string; own: number; pool: number };
+
+/** Registrations per calendar day in `timeZone`, zero-filled between first and last day. */
+function fillDays(rows: Record<string, unknown>[], from: string | null, to: string): DailyPoint[] {
+  const map = new Map(rows.map((r) => [String(r.d).slice(0, 10), { own: num(r.own), pool: num(r.pool) }]));
+  const start = from ?? to;
+  const out: DailyPoint[] = [];
+  const cur = new Date(`${start}T00:00:00Z`);
+  const end = new Date(`${to}T00:00:00Z`);
+  while (cur <= end && out.length < 400) {
+    const key = cur.toISOString().slice(0, 10);
+    out.push({ day: key, ...(map.get(key) ?? { own: 0, pool: 0 }) });
+    cur.setUTCDate(cur.getUTCDate() + 1);
+  }
+  return out;
+}
+
+const todayIn = (timeZone: string) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+
+export async function seminarDaily(db: DB, seminarId: string, timeZone: string, startsAt: Date): Promise<DailyPoint[]> {
+  const rows = await db.execute<Record<string, unknown>>(sql`
+    select (created_at at time zone ${timeZone})::date::text d,
+      count(*) filter (where source <> 'pool') own,
+      count(*) filter (where source = 'pool') pool
+    from registrations where seminar_id = ${seminarId} group by 1 order by 1
+  `);
+  if (rows.length === 0) return [];
+  const seminarDay = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(startsAt);
+  const today = todayIn(timeZone);
+  const last = String(rows[rows.length - 1].d);
+  const to = [last, today < seminarDay ? today : seminarDay].sort().at(-1)!;
+  let days = fillDays(rows, String(rows[0].d), to);
+  if (days.length > 60) days = days.slice(-60);
+  return days;
+}
+
+export async function tenantDaily(db: DB, tenantId: string, timeZone: string, days = 30): Promise<DailyPoint[]> {
+  const rows = await db.execute<Record<string, unknown>>(sql`
+    select (created_at at time zone ${timeZone})::date::text d,
+      count(*) filter (where source <> 'pool') own,
+      count(*) filter (where source = 'pool') pool
+    from registrations
+    where tenant_id = ${tenantId} and created_at > now() - make_interval(days => ${days})
+    group by 1 order by 1
+  `);
+  const today = todayIn(timeZone);
+  const from = new Date(`${today}T00:00:00Z`);
+  from.setUTCDate(from.getUTCDate() - (days - 1));
+  return fillDays(rows, from.toISOString().slice(0, 10), today);
+}
+
+export type Funnel = { views: number; regs: number; joined: number; booked: number };
+
+export async function seminarFunnel(db: DB, seminarId: string): Promise<Funnel> {
+  const [r] = await db.execute<Record<string, unknown>>(sql`
+    select
+      (select count(*) from link_clicks where seminar_id = ${seminarId} and action in ('form','quick_form')) views,
+      (select count(*) from registrations where seminar_id = ${seminarId}) regs,
+      (select count(distinct coalesce(registration_id::text, id::text)) from link_clicks where seminar_id = ${seminarId} and action = 'meeting') joined,
+      (select count(distinct coalesce(registration_id::text, id::text)) from link_clicks where seminar_id = ${seminarId} and action = 'booking') booked
+  `);
+  return { views: num(r?.views), regs: num(r?.regs), joined: num(r?.joined), booked: num(r?.booked) };
+}
