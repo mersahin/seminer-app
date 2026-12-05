@@ -1,0 +1,188 @@
+import { and, eq, sql } from "drizzle-orm";
+import type { DB } from "@/db";
+import { opsState } from "@/db/schema";
+import { getEnv } from "./env";
+import { APP_VERSION } from "./version";
+
+/** Ops state helpers (heartbeats, alert de-dup, last backup). */
+export async function setState(db: DB, key: string, value: Record<string, unknown>) {
+  await db
+    .insert(opsState)
+    .values({ key, value, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: opsState.key, set: { value, updatedAt: new Date() } });
+}
+
+export async function getState(db: DB, key: string) {
+  const [row] = await db.select().from(opsState).where(eq(opsState.key, key)).limit(1);
+  return row ?? null;
+}
+
+export type Check = {
+  id: string;
+  ok: boolean;
+  severity: "critical" | "warning";
+  title: string;
+  detail: string;
+};
+
+const MIN = 60_000;
+
+/** Every check the system knows about. Used by the cron alerting and the admin status panel. */
+export async function runChecks(db: DB, opts: { tenantId: string; now?: Date }): Promise<{ checks: Check[]; metrics: Record<string, unknown> }> {
+  const now = opts.now ?? new Date();
+  const env = getEnv();
+  const checks: Check[] = [];
+  const metrics: Record<string, unknown> = { version: APP_VERSION, testEnv: env.TEST_ENV === "1" };
+
+  // 1. Database
+  const t0 = Date.now();
+  await db.execute(sql`select 1`);
+  const dbMs = Date.now() - t0;
+  metrics.dbMs = dbMs;
+  checks.push({ id: "db.slow", ok: dbMs < 2000, severity: "warning", title: "Veritabanı yavaş", detail: `select 1 ${dbMs} ms sürdü` });
+
+  // 2. Cron heartbeat (reminder emails + retention). Only meaningful where the cron is configured.
+  if (env.CRON_SECRET && env.TEST_ENV !== "1") {
+    const hb = await getState(db, "cron.reminders");
+    const age = hb ? now.getTime() - hb.updatedAt.getTime() : Infinity;
+    metrics.cronLastRun = hb?.updatedAt.toISOString() ?? null;
+    checks.push({
+      id: "cron.stale",
+      ok: age < 40 * MIN,
+      severity: "critical",
+      title: "Hatırlatma cron'u çalışmıyor",
+      detail: hb ? `Son çalışma ${Math.round(age / MIN)} dk önce` : "Hiç çalışmamış",
+    });
+  }
+
+  // 3. Email delivery problems in the last hour
+  const [mail] = await db.execute<{ failed: number; bounced: number; sent: number; skipped: number }>(sql`
+    select
+      count(*) filter (where status = 'failed')::int failed,
+      count(*) filter (where status in ('hard_bounce','blocked','spam','invalid_email','error'))::int bounced,
+      count(*) filter (where status in ('sent','delivered','opened','clicked'))::int sent,
+      count(*) filter (where status = 'skipped')::int skipped
+    from email_messages where tenant_id = ${opts.tenantId} and created_at > ${new Date(now.getTime() - 60 * MIN).toISOString()}::timestamptz
+  `);
+  metrics.emails1h = mail;
+  checks.push({
+    id: "email.failed",
+    ok: mail.failed === 0,
+    severity: "critical",
+    title: "E-posta gönderimi başarısız",
+    detail: `Son 1 saatte ${mail.failed} e-posta gönderilemedi (Brevo API hatası). Admin > Kayıtlar'da ayrıntı.`,
+  });
+  checks.push({
+    id: "email.bounced",
+    ok: mail.bounced < 3,
+    severity: "warning",
+    title: "E-postalar geri dönüyor",
+    detail: `Son 1 saatte ${mail.bounced} bounce/blok/spam bildirimi.`,
+  });
+  if (env.TEST_ENV !== "1") {
+    checks.push({
+      id: "email.not_configured",
+      ok: !!env.BREVO_API_KEY,
+      severity: "critical",
+      title: "E-posta gönderimi kapalı",
+      detail: "BREVO_API_KEY tanımlı değil, kayıt e-postaları gitmiyor.",
+    });
+  }
+
+  // 4. Application errors in the last 15 minutes
+  const errs = await db.execute<{ msg: string; n: number }>(sql`
+    select coalesce(details->>'message', action) msg, count(*)::int n
+    from audit_log where level = 'error' and created_at > ${new Date(now.getTime() - 15 * MIN).toISOString()}::timestamptz
+    group by 1 order by 2 desc limit 5
+  `);
+  const errCount = errs.reduce((a, r) => a + r.n, 0);
+  metrics.errors15m = errCount;
+  checks.push({
+    id: "app.errors",
+    ok: errCount < 3,
+    severity: errCount >= 10 ? "critical" : "warning",
+    title: "Uygulamada hatalar",
+    detail: `Son 15 dakikada ${errCount} hata:\n${errs.map((e) => `  ${e.n}× ${e.msg}`).join("\n")}`,
+  });
+
+  // 5. Brute force on admin login
+  const [lf] = await db.execute<{ n: number }>(sql`
+    select count(*)::int n from audit_log where action = 'auth.login_failed' and created_at > ${new Date(now.getTime() - 15 * MIN).toISOString()}::timestamptz
+  `);
+  checks.push({
+    id: "auth.bruteforce",
+    ok: lf.n < 10,
+    severity: "warning",
+    title: "Çok sayıda başarısız admin girişi",
+    detail: `Son 15 dakikada ${lf.n} başarısız giriş denemesi.`,
+  });
+
+  // 6. Upcoming published seminars (next 24h) must have a meeting link and a booking link
+  const soon = await db.execute<{ id: string; title: string; starts_at: string; meeting_url: string; has_booking: boolean }>(sql`
+    select s.id, s.title, s.starts_at, s.meeting_url,
+      (coalesce(s.default_booking_url, '') <> '' or coalesce(t.default_booking_url, '') <> '') has_booking
+    from seminars s join tenants t on t.id = s.tenant_id
+    where s.tenant_id = ${opts.tenantId} and s.status = 'published'
+      and s.starts_at between ${now.toISOString()}::timestamptz and ${new Date(now.getTime() + 24 * 60 * MIN).toISOString()}::timestamptz
+  `);
+  for (const s of soon) {
+    checks.push({
+      id: `seminar.no_meeting:${s.id}`,
+      ok: !!s.meeting_url,
+      severity: "critical",
+      title: `Seminerde toplantı linki yok: ${s.title}`,
+      detail: `${s.title} 24 saat içinde başlıyor ama toplantı (Zoom/Meet) linki girilmemiş. Linkler katılımcıyı toplantıya yönlendiremez.`,
+    });
+    checks.push({
+      id: `seminar.no_booking:${s.id}`,
+      ok: s.has_booking,
+      severity: "warning",
+      title: `Varsayılan randevu linki yok: ${s.title}`,
+      detail: "Randevu linki olmayan danışmanların katılımcıları seminer sonrası yönlendirilemez.",
+    });
+  }
+
+  // 7. Backups (only where a bucket is bound)
+  const bk = await getState(db, "backup.last");
+  metrics.backupLast = bk?.updatedAt.toISOString() ?? null;
+  if (bk) {
+    const age = now.getTime() - bk.updatedAt.getTime();
+    checks.push({ id: "backup.stale", ok: age < 26 * 60 * MIN, severity: "warning", title: "Yedekleme gecikti", detail: `Son yedek ${Math.round(age / (60 * MIN))} saat önce.` });
+  }
+
+  return { checks, metrics };
+}
+
+export type Alert = { subject: string; text: string };
+
+const REPEAT_MS = 6 * 60 * MIN;
+
+/** Turns failing/recovered checks into alert emails, de-duplicated (repeat at most every 6 hours). */
+export async function alertsFor(db: DB, checks: Check[], now = new Date()): Promise<Alert[]> {
+  const prefix = getEnv().TEST_ENV === "1" ? "[TEST] " : "";
+  const app = getEnv().APP_URL;
+  const alerts: Alert[] = [];
+  const active = await db.select().from(opsState).where(sql`${opsState.key} like 'alert:%'`);
+  const activeIds = new Set(active.map((a) => a.key.slice(6)));
+  for (const c of checks) {
+    const key = `alert:${c.id}`;
+    const prev = active.find((a) => a.key === key);
+    if (!c.ok) {
+      const last = prev ? Number(prev.value.lastSentAt ?? 0) : 0;
+      if (now.getTime() - last >= REPEAT_MS) {
+        alerts.push({
+          subject: `${prefix}${c.severity === "critical" ? "🔴" : "🟠"} ${c.title}`,
+          text: `${c.detail}\n\nOrtam: ${app}\nZaman: ${now.toISOString()}\nDurum paneli: ${app}/admin/logs\n\nSorun sürerse 6 saatte bir tekrar hatırlatılır; düzelince ayrıca haber verilir.`,
+        });
+        await setState(db, key, { firstAt: prev?.value.firstAt ?? now.getTime(), lastSentAt: now.getTime(), title: c.title });
+      }
+    } else if (prev) {
+      alerts.push({ subject: `${prefix}✅ Düzeldi: ${String(prev.value.title ?? c.title)}`, text: `Sorun giderildi.\n\nOrtam: ${app}\nZaman: ${now.toISOString()}` });
+      await db.delete(opsState).where(and(eq(opsState.key, key)));
+    }
+    activeIds.delete(c.id);
+  }
+  // Checks that disappeared (e.g. seminar no longer in the 24h window) count as resolved, silently.
+  for (const id of activeIds) await db.delete(opsState).where(eq(opsState.key, `alert:${id}`));
+  return alerts;
+}

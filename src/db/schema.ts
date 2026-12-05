@@ -210,3 +210,42 @@ export const emailMessages = pgTable(
       .where(sql`kind like 'reminder_%'`),
   ],
 );
+
+/**
+ * Audit trail: who did what, when. DSGVO: no plain personal data here.
+ * Emails are masked, IPs are stored only as a keyed hash; rows are purged after 12 months.
+ */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    tenantId: uuid("tenant_id"),
+    /** admin | public | system | webhook */
+    actorType: text("actor_type").$type<"admin" | "public" | "system" | "webhook">().notNull(),
+    actorId: uuid("actor_id"),
+    /** Admin email for staff accounts (not a data subject of the seminar), otherwise empty. */
+    actorLabel: text("actor_label"),
+    /** e.g. auth.login, seminar.update, registration.delete, export.csv, system.error */
+    action: text("action").notNull(),
+    level: text("level").$type<"info" | "warn" | "error">().notNull().default("info"),
+    entityType: text("entity_type"),
+    entityId: text("entity_id"),
+    details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
+    ipHash: text("ip_hash"),
+    country: text("country"),
+    requestId: text("request_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("audit_log_created_idx").on(t.createdAt),
+    index("audit_log_action_idx").on(t.action, t.createdAt),
+    index("audit_log_entity_idx").on(t.entityType, t.entityId),
+  ],
+);
+
+/** Small key/value store for ops state: alert de-duplication, cron heartbeats, last backup. */
+export const opsState = pgTable("ops_state", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").$type<Record<string, unknown>>().notNull().default({}),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

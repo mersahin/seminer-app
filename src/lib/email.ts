@@ -3,6 +3,8 @@ import type { DB } from "@/db";
 import { emailMessages, registrations, type seminars, type tenants } from "@/db/schema";
 import { buildIcs } from "./calendar";
 import { getEnv } from "./env";
+import { log } from "./log";
+import { maskEmail } from "./privacy";
 import { fill, t } from "./i18n";
 import type { Registration } from "./registration";
 import { formatInZone, isValidTimeZone, sameOffset } from "./time";
@@ -119,11 +121,12 @@ export async function sendRegistrationEmail(
       : undefined;
 
   if (!env.BREVO_API_KEY || !senderEmail) {
-    console.log(`[email:dry-run] to=${r.email} subject="${subject}" link=${link}`);
+    log.info("email dry-run (no Brevo key)", { kind, to: maskEmail(r.email), subject, registrationId: r.id });
     await db.update(emailMessages).set({ status: "skipped", error: "BREVO_API_KEY or sender missing" }).where(eq(emailMessages.id, msg.id));
     return { ok: false, status: "skipped" };
   }
 
+  const t0 = Date.now();
   try {
     const res = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
@@ -147,10 +150,11 @@ export async function sendRegistrationEmail(
       .set({ status: "sent", providerMessageId: body.messageId ?? null, sentAt: new Date() })
       .where(eq(emailMessages.id, msg.id));
     await db.update(registrations).set({ lastEmailSentAt: new Date() }).where(eq(registrations.id, r.id));
+    log.info("email sent", { kind, registrationId: r.id, ms: Date.now() - t0 });
     return { ok: true, status: "sent" };
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
-    console.error("[email] send failed", error);
+    log.error("email send failed", { kind, to: maskEmail(r.email), registrationId: r.id, error: e });
     await db.update(emailMessages).set({ status: "failed", error }).where(eq(emailMessages.id, msg.id));
     return { ok: false, status: "failed" };
   }

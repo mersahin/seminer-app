@@ -1,4 +1,5 @@
 import { and, asc, eq, gt, isNull, ne } from "drizzle-orm";
+import { log } from "./log";
 import { connection } from "next/server";
 import { cache } from "react";
 import { getDb } from "@/db";
@@ -71,6 +72,6 @@ export async function logClick(row: typeof linkClicks.$inferInsert) {
   try {
     await getDb().insert(linkClicks).values(row);
   } catch (e) {
-    console.error("[click] log failed", e);
+    log.error("click log failed", { error: e });
   }
 }
