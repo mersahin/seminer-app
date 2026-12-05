@@ -92,31 +92,44 @@ async function handleContact(request, env) {
   const text = rows.map(([k, v]) => `${k}: ${v}`).join("\n") + `\n\n${f.message}`;
 
   const subject = `İletişim: ${f.name} – ${topicLabel}`;
+  const viaBrevo = async () => {
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({
+        sender: { email: env.MAIL_FROM, name: env.MAIL_FROM_NAME },
+        to: env.CONTACT_TO.split(",").map((e) => ({ email: e.trim() })),
+        replyTo: { email: f.email, name: f.name },
+        subject,
+        htmlContent: html,
+        textContent: text,
+        tags: ["site-contact"],
+      }),
+    });
+    if (!res.ok) throw new Error(`brevo ${res.status} ${await res.text()}`);
+  };
+  // Cloudflare Email Routing: only verified destination addresses.
+  const viaCloudflare = async () => {
+    for (const to of env.CONTACT_TO.split(",").map((e) => e.trim())) {
+      const raw = buildMime({ from: env.CF_MAIL_FROM, fromName: env.MAIL_FROM_NAME, to, replyTo: f.email, subject, text, html });
+      await env.MAILER.send(new EmailMessage(env.CF_MAIL_FROM, to, raw));
+    }
+  };
+  if (!env.BREVO_API_KEY && !env.MAILER) {
+    console.log("contact (dry-run, no mailer)", { ...f, message: `${f.message.length} chars` });
+    return json({ ok: true, dryRun: true });
+  }
   try {
     if (env.BREVO_API_KEY) {
-      const res = await fetch("https://api.brevo.com/v3/smtp/email", {
-        method: "POST",
-        headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({
-          sender: { email: env.MAIL_FROM, name: env.MAIL_FROM_NAME },
-          to: env.CONTACT_TO.split(",").map((e) => ({ email: e.trim() })),
-          replyTo: { email: f.email, name: f.name },
-          subject,
-          htmlContent: html,
-          textContent: text,
-          tags: ["site-contact"],
-        }),
-      });
-      if (!res.ok) throw new Error(`brevo ${res.status} ${await res.text()}`);
-    } else if (env.MAILER) {
-      // Cloudflare Email Routing: only verified destination addresses.
-      for (const to of env.CONTACT_TO.split(",").map((e) => e.trim())) {
-        const raw = buildMime({ from: env.CF_MAIL_FROM, fromName: env.MAIL_FROM_NAME, to, replyTo: f.email, subject, text, html });
-        await env.MAILER.send(new EmailMessage(env.CF_MAIL_FROM, to, raw));
+      try {
+        await viaBrevo();
+      } catch (err) {
+        console.error("brevo failed, falling back to Cloudflare", String(err));
+        if (!env.MAILER) throw err;
+        await viaCloudflare();
       }
     } else {
-      console.log("contact (dry-run, no mailer)", { ...f, message: `${f.message.length} chars` });
-      return json({ ok: true, dryRun: true });
+      await viaCloudflare();
     }
   } catch (err) {
     console.error("send failed", String(err));
