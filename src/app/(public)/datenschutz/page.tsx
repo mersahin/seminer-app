@@ -68,7 +68,7 @@ export default async function Datenschutz() {
           Sie haben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und
           Widerspruch (Art. 15–21 DSGVO) sowie das Recht, eine Einwilligung jederzeit mit Wirkung für die Zukunft zu
           widerrufen. Eine formlose E-Mail an {l.email ?? "[E-Mail]"} genügt. Sie können sich außerdem bei einer
-          Datenschutz-Aufsichtsbehörde beschweren.
+          Datenschutz-Aufsichtsbehörde beschweren{l.dataAuthority ? `, für uns zuständig: ${l.dataAuthority}` : ""}.
         </p>
 
         <H>Türkçe özet</H>

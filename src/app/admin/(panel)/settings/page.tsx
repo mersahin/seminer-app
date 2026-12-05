@@ -23,6 +23,8 @@ export default async function SettingsPage() {
           vatId: l.vatId ?? "",
           dpoContact: l.dpoContact ?? "",
           permits: l.permits ?? "",
+          disputeResolution: l.disputeResolution ?? "",
+          dataAuthority: l.dataAuthority ?? "",
         }}
       />
     </div>

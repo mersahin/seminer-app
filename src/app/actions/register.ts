@@ -11,6 +11,7 @@ import { getPhase } from "@/lib/phase";
 import { createRegistration } from "@/lib/registration";
 import { isValidTimeZone } from "@/lib/time";
 import { regCookieName } from "@/lib/cookies";
+import { allowRequest } from "@/lib/ratelimit";
 
 export type RegisterState = {
   status: "idle" | "error" | "duplicate";
@@ -33,6 +34,7 @@ export async function registerAction(_prev: RegisterState, form: FormData): Prom
   const seminar = await getPublicSeminar(tenant.id, slug);
   if (!seminar) return { status: "error", message: "Seminar not found" };
   const d = t(seminar.locale);
+  if (!(await allowRequest("FORM_LIMITER"))) return { status: "error", message: d.errorGeneric, values };
 
   const fieldErrors: Record<string, string> = {};
   const req = (k: string) => {

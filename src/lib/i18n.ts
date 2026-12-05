@@ -2,6 +2,7 @@ export type Locale = "tr" | "de";
 
 const tr = {
   register: "Ücretsiz kayıt ol",
+  formSubtitle: "1 dakika sürer. Yeriniz hemen ayrılır.",
   firstName: "Ad",
   lastName: "Soyad",
   email: "E-posta",
@@ -50,6 +51,7 @@ const tr = {
 
 const de: typeof tr = {
   register: "Kostenlos anmelden",
+  formSubtitle: "Dauert 1 Minute. Ihr Platz ist sofort reserviert.",
   firstName: "Vorname",
   lastName: "Nachname",
   email: "E-Mail",

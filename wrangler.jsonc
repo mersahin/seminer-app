@@ -7,6 +7,12 @@
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "seminer-app" }],
   "observability": { "enabled": true },
+  "ratelimits": [
+    { "name": "LINK_LIMITER", "namespace_id": "1001", "simple": { "limit": 40, "period": 60 } },
+    { "name": "FORM_LIMITER", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } }
+  ],
+
+  "routes": [{ "pattern": "seminer.almanyada-emlak.com", "custom_domain": true }],
   "triggers": { "crons": ["*/15 * * * *"] },
   // Neon Frankfurt via Hyperdrive (pooling + edge connection setup).
   "hyperdrive": [
@@ -19,5 +25,26 @@
   // APP_URL, AUTH_SECRET, DATABASE_URL, CRON_SECRET, BREVO_* are Worker secrets (set by the deploy workflow).
   "vars": {
     "DEFAULT_TENANT_SLUG": "default"
+  },
+  // Test environment: test.almanyada-emlak.com, separate database, no emails, no cron.
+  "env": {
+    "test": {
+      "name": "seminer-app-test",
+      "routes": [{ "pattern": "test.almanyada-emlak.com", "custom_domain": true }],
+      "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "seminer-app-test" }],
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "8295cda0813441768380e3f81d027a96",
+          "localConnectionString": "postgres://postgres@127.0.0.1:5432/seminer_test"
+        }
+      ],
+      "triggers": { "crons": [] },
+      "ratelimits": [
+        { "name": "LINK_LIMITER", "namespace_id": "2001", "simple": { "limit": 40, "period": 60 } },
+        { "name": "FORM_LIMITER", "namespace_id": "2002", "simple": { "limit": 10, "period": 60 } }
+      ],
+      "vars": { "DEFAULT_TENANT_SLUG": "default", "TEST_ENV": "1" }
+    }
   }
 }

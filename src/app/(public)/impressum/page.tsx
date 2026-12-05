@@ -30,9 +30,9 @@ export default async function Impressum() {
           </>
         )}
         <p className="pt-2 font-semibold">Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV</p>
-        <p>{l.representative ?? l.companyName ?? tenant.name}</p>
+        <p>{(l.representative ?? l.companyName ?? tenant.name).replace(/\s*\(.*\)$/, "")}, Anschrift wie oben</p>
         <p className="pt-2 font-semibold">Verbraucherstreitbeilegung</p>
-        <p>Wir sind nicht bereit und nicht verpflichtet, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen.</p>
+        <p className="whitespace-pre-line">{l.disputeResolution ?? "Wir sind nicht bereit und nicht verpflichtet, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen."}</p>
       </article>
     </PublicShell>
   );

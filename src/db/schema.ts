@@ -42,6 +42,9 @@ export type LegalInfo = {
   dpoContact?: string;
   /** Trade permits (e.g. §34c/§34d/§34f GewO) incl. authority and register number. */
   permits?: string;
+  disputeResolution?: string;
+  /** Competent data protection supervisory authority. */
+  dataAuthority?: string;
 };
 
 export const adminUsers = pgTable("admin_users", {
