@@ -8,8 +8,14 @@
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "seminer-app" }],
   "observability": { "enabled": true },
   "triggers": { "crons": ["*/15 * * * *"] },
-  // Fill in after `wrangler hyperdrive create seminer-db --connection-string=...`
-  // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<HYPERDRIVE_ID>" }],
+  // Neon Frankfurt via Hyperdrive (pooling + edge connection setup).
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "a2c4793ca7cb4c97861004eff74b00ed",
+      "localConnectionString": "postgres://postgres@127.0.0.1:5432/seminer"
+    }
+  ],
   // APP_URL, AUTH_SECRET, DATABASE_URL, CRON_SECRET, BREVO_* are Worker secrets (set by the deploy workflow).
   "vars": {
     "DEFAULT_TENANT_SLUG": "default"

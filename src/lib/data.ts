@@ -1,4 +1,5 @@
 import { and, asc, eq, gt, ne } from "drizzle-orm";
+import { connection } from "next/server";
 import { cache } from "react";
 import { getDb } from "@/db";
 import { consultants, linkClicks, seminars, tenants } from "@/db/schema";
@@ -10,6 +11,7 @@ export type Consultant = typeof consultants.$inferSelect;
 
 /** MVP: single tenant resolved from env. Later: resolve by request hostname. */
 export const getTenant = cache(async (): Promise<Tenant> => {
+  await connection(); // tenant data is request-time only; never prerender at build
   const db = getDb();
   const slug = getEnv().DEFAULT_TENANT_SLUG!;
   const [tenant] = await db.select().from(tenants).where(eq(tenants.slug, slug)).limit(1);
