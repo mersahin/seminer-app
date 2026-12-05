@@ -1,0 +1,27 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  // Brand website "Almanya'da Emlak" (coming-soon page + contact form).
+  // Separate from the seminar app (Worker "seminer-app" on seminer.almanyada-emlak.com).
+  "name": "almanyada-emlak-site",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "html_handling": "drop-trailing-slash",
+    "run_worker_first": ["/api/*"]
+  },
+  "routes": [
+    { "pattern": "almanyada-emlak.com", "custom_domain": true },
+    { "pattern": "www.almanyada-emlak.com", "custom_domain": true }
+  ],
+  "observability": { "enabled": true },
+  // Secrets: BREVO_API_KEY (send-only key, same as the seminar app).
+  "vars": {
+    "CONTACT_TO": "dmn@ersah.in",
+    "MAIL_FROM": "dmn@ersah.in",
+    "MAIL_FROM_NAME": "Almanya'da Emlak",
+    "CANONICAL_HOST": "almanyada-emlak.com"
+  }
+}
