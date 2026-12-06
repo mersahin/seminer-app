@@ -71,6 +71,49 @@ export async function GET(req: Request) {
     }
     result[kind] = sent;
   }
+  // Attendance follow-ups: "attended" = a meeting click by this registrant (personal link, or own link while registered).
+  const notJoined = sql`not exists (select 1 from link_clicks l where l.registration_id = ${registrations.id} and l.action = 'meeting')`;
+  const followUps: { kind: EmailKind; due: ReturnType<typeof sql> }[] = [
+    {
+      // "We're waiting for you": X min after start, while the meeting is still open (max 30 min late).
+      kind: "reminder_waiting",
+      due: sql`${seminars.waitingEmailAfterMin} is not null
+        and now() >= ${seminars.startsAt} + make_interval(mins => ${seminars.waitingEmailAfterMin})
+        and now() < ${seminars.startsAt} + make_interval(mins => least(${seminars.waitingEmailAfterMin} + 30, ${seminars.bookingSwitchAfterMin}))
+        and ${registrations.createdAt} < ${seminars.startsAt} + make_interval(mins => ${seminars.waitingEmailAfterMin})`,
+    },
+    {
+      // "We missed you": after the seminar ends (up to 24 h later), with the booking link via the personal link.
+      kind: "reminder_missed",
+      due: sql`${seminars.missedEmailEnabled}
+        and now() >= ${seminars.startsAt} + make_interval(mins => greatest(${seminars.durationMinutes}, ${seminars.bookingSwitchAfterMin}))
+        and now() < ${seminars.startsAt} + make_interval(mins => greatest(${seminars.durationMinutes}, ${seminars.bookingSwitchAfterMin})) + interval '24 hours'`,
+    },
+  ];
+  for (const f of followUps) {
+    const rows = await db
+      .select({ r: registrations, s: seminars })
+      .from(registrations)
+      .innerJoin(seminars, eq(seminars.id, registrations.seminarId))
+      .where(
+        and(
+          eq(seminars.tenantId, tenant.id),
+          eq(seminars.status, "published"),
+          lte(seminars.startsAt, new Date(now)),
+          gt(seminars.startsAt, new Date(now - 2 * 24 * 60 * MIN)),
+          f.due,
+          notJoined,
+          sql`not exists (select 1 from email_messages m where m.registration_id = ${registrations.id} and m.kind = ${f.kind})`,
+        ),
+      )
+      .limit(300);
+    let sent = 0;
+    for (const { r, s } of rows) {
+      const res = await sendRegistrationEmail(db, { tenant, seminar: s, registration: r, kind: f.kind });
+      if (res.ok) sent++;
+    }
+    result[f.kind] = sent;
+  }
   // DSGVO retention: registrations 12 months after their seminar, link clicks after 90 days,
   // audit log after 12 months (security logs, Art. 32), digests/heartbeats are tiny ops rows.
   const purged = await db.execute(sql`

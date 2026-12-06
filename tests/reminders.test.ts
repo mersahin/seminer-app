@@ -41,7 +41,7 @@ describe("email copy per kind", () => {
   const seminar = { title: "Ev Almak", slug: "ev-almak", locale: "tr", timezone: "Europe/Berlin", startsAt: start, meetingOpensBeforeMin: 15, whatsappChannelUrl: "https://whatsapp.com/channel/abc" } as Seminar;
   const reg = { firstName: "Ayşe", token: "bakem4", timezone: "Europe/Berlin" } as Registration;
   it("every reminder has a distinct subject and body", () => {
-    const kinds = ["confirmation", "reminder_5d", "reminder_3d", "reminder_24h", "reminder_1h", "starting_now"] as const;
+    const kinds = ["confirmation", "reminder_5d", "reminder_3d", "reminder_24h", "reminder_1h", "starting_now", "reminder_waiting", "reminder_missed"] as const;
     const mails = kinds.map((kind) => renderEmail({ tenant, seminar, registration: reg, kind }));
     expect(new Set(mails.map((m) => m.subject)).size).toBe(kinds.length);
     expect(new Set(mails.map((m) => m.text)).size).toBe(kinds.length);
@@ -57,5 +57,23 @@ describe("email copy per kind", () => {
   it("German copy", () => {
     const m = renderEmail({ tenant, seminar: { ...seminar, locale: "de" }, registration: reg, kind: "reminder_5d" });
     expect(m.subject).toBe("Noch 5 Tage: Ev Almak");
+  });
+});
+
+describe("attendance follow-ups", () => {
+  const tenant = { name: "Almanya'da Emlak" } as Tenant;
+  const seminar = { title: "Ev Almak", slug: "ev-almak", locale: "tr", timezone: "Europe/Berlin", startsAt: start, meetingOpensBeforeMin: 15 } as Seminar;
+  const reg = { firstName: "Ayşe", token: "bakem4", timezone: "Europe/Berlin" } as Registration;
+  it("waiting email has a join button and the personal link, no date block", () => {
+    const m = renderEmail({ tenant, seminar, registration: reg, kind: "reminder_waiting" });
+    expect(m.subject).toBe("Sizi bekliyoruz: Ev Almak başladı");
+    expect(m.html).toContain("Hemen katıl");
+    expect(m.html).toContain("/j/bakem4");
+    expect(m.html).not.toContain("Tarih ve saat");
+  });
+  it("missed email offers a free appointment", () => {
+    const m = renderEmail({ tenant, seminar, registration: reg, kind: "reminder_missed" });
+    expect(m.subject).toContain("göremedik");
+    expect(m.html).toContain("Ücretsiz randevu al");
   });
 });

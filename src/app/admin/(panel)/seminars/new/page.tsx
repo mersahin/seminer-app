@@ -20,6 +20,8 @@ export default function NewSeminar() {
           distributionMode: "auto",
           poolFallbackUrl: "",
           whatsappChannelUrl: "",
+          waitingEmailAfterMin: 10,
+          missedEmailEnabled: true,
           ogImageUrl: "",
           listed: false,
           askPhone: true,

@@ -113,6 +113,8 @@ export async function saveSeminarAction(_: FormState, form: FormData): Promise<F
       distributionMode: (str(form, "distributionMode") === "manual" ? "manual" : "auto") as "auto" | "manual",
       poolFallbackUrl: optUrl(form, "poolFallbackUrl"),
       whatsappChannelUrl: optUrl(form, "whatsappChannelUrl"),
+      waitingEmailAfterMin: form.get("waitingEmailOn") === "on" ? Math.min(120, Math.max(1, int(form, "waitingEmailAfterMin", 10))) : null,
+      missedEmailEnabled: form.get("missedEmailEnabled") === "on",
       ogImageUrl: optUrl(form, "ogImageUrl"),
       listed: form.get("listed") === "on",
       askPhone: form.get("askPhone") === "on",

@@ -20,6 +20,8 @@ export type SeminarFormValues = {
   distributionMode: "auto" | "manual";
   poolFallbackUrl: string;
   whatsappChannelUrl: string;
+  waitingEmailAfterMin: number | null;
+  missedEmailEnabled: boolean;
   ogImageUrl: string;
   listed: boolean;
   askPhone: boolean;
@@ -142,6 +144,21 @@ export function SeminarForm({ initial }: { initial: SeminarFormValues }) {
           <input className="input" type="url" name="poolFallbackUrl" defaultValue={initial.poolFallbackUrl} placeholder="https://wa.me/49…" />
           <p className="mt-1 text-xs text-zinc-500">Atanmamış kayıtlılar ve genel link, randevu aşamasında buraya yönlenir. Boşsa yukarıdaki varsayılan randevu linki kullanılır.</p>
         </div>
+      </section>
+
+      <section className="card space-y-3">
+        <h2 className="text-lg font-semibold">Katılmayanlara e-posta</h2>
+        <p className="text-sm text-ink-soft">Kayıtlı olup toplantıya girmeyenlere (kişisel linkine o anda tıklamayanlara) otomatik gider.</p>
+        <label className="flex flex-wrap items-center gap-2 text-sm">
+          <input type="checkbox" name="waitingEmailOn" defaultChecked={initial.waitingEmailAfterMin != null} />
+          <span className="font-semibold">&quot;Sizi bekliyoruz&quot;</span> e-postası, başlangıçtan
+          <input className="input py-1" style={{ width: "5rem" }} type="number" name="waitingEmailAfterMin" min={1} max={120} defaultValue={initial.waitingEmailAfterMin ?? 10} />
+          dk sonra (katılma linkiyle)
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="missedEmailEnabled" defaultChecked={initial.missedEmailEnabled} />
+          <span><span className="font-semibold">&quot;Sizi göremedik&quot;</span> e-postası seminer bitince (ücretsiz randevu linkiyle)</span>
+        </label>
       </section>
 
       <section className="card space-y-2">

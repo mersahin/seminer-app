@@ -116,6 +116,10 @@ export const seminars = pgTable(
     distributionMode: text("distribution_mode").$type<"auto" | "manual">().notNull().default("auto"),
     /** Booking redirect for registrants without a consultant (e.g. a coordinator's WhatsApp link). */
     poolFallbackUrl: text("pool_fallback_url"),
+    /** "We're waiting for you" email this many minutes after start to registrants who have not joined. null = off. */
+    waitingEmailAfterMin: integer("waiting_email_after_min").default(10),
+    /** After the seminar: "you missed it" email with the booking link to registrants who never joined. */
+    missedEmailEnabled: boolean("missed_email_enabled").notNull().default(true),
     /** WhatsApp channel promoted in the confirmation email. */
     whatsappChannelUrl: text("whatsapp_channel_url"),
     askPhone: boolean("ask_phone").notNull().default(true),
@@ -201,7 +205,7 @@ export const emailMessages = pgTable(
     registrationId: uuid("registration_id")
       .notNull()
       .references(() => registrations.id, { onDelete: "cascade" }),
-    kind: text("kind").$type<"confirmation" | "resend" | "reminder_5d" | "reminder_3d" | "reminder_24h" | "reminder_1h" | "starting_now">().notNull(),
+    kind: text("kind").$type<"confirmation" | "resend" | "reminder_5d" | "reminder_3d" | "reminder_24h" | "reminder_1h" | "starting_now" | "reminder_waiting" | "reminder_missed">().notNull(),
     providerMessageId: text("provider_message_id"),
     status: text("status").notNull().default("queued"),
     error: text("error"),

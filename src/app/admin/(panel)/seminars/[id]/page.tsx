@@ -32,7 +32,9 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
   const { id } = await params;
   const qRaw = (await searchParams).q;
   const q = (Array.isArray(qRaw) ? qRaw[0] : qRaw)?.trim() ?? "";
-  const unassignedOnly = (await searchParams).f === "unassigned";
+  const f = (await searchParams).f;
+  const unassignedOnly = f === "unassigned";
+  const absentOnly = f === "absent";
   const tenant = await getTenant();
   const db = getDb();
   const [s] = await db.select().from(seminars).where(and(eq(seminars.id, id), eq(seminars.tenantId, tenant.id))).limit(1);
@@ -46,6 +48,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
       .select({
         r: registrations,
         consultantName: consultants.name,
+        joined: sql<boolean>`exists (select 1 from link_clicks l where l.registration_id = ${registrations.id} and l.action = 'meeting')`,
         emailStatus: sql<string | null>`(select status from email_messages m where m.registration_id = ${registrations.id} order by m.created_at desc limit 1)`,
       })
       .from(registrations)
@@ -55,6 +58,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
           eq(registrations.seminarId, s.id),
           q ? sql`(${registrations.firstName} || ' ' || ${registrations.lastName} || ' ' || ${registrations.email} || ' ' || coalesce(${registrations.phone}, '') || ' ' || coalesce(${consultants.name}, '')) ilike ${"%" + q + "%"}` : undefined,
           unassignedOnly ? sql`(${registrations.consultantId} is null or ${consultants.deletedAt} is not null)` : undefined,
+          absentOnly ? sql`not exists (select 1 from link_clicks l where l.registration_id = ${registrations.id} and l.action = 'meeting')` : undefined,
         ),
       )
       .orderBy(desc(registrations.createdAt))
@@ -149,6 +153,10 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
             </li>
           ))}
           <li><b>Başlarken</b>: {formatInZone(b.openAt, tz)} (&quot;Şimdi katıl&quot;)</li>
+          {s.waitingEmailAfterMin != null && (
+            <li><b>Sizi bekliyoruz</b> (katılmayanlara): {formatInZone(new Date(s.startsAt.getTime() + s.waitingEmailAfterMin * 60_000), tz)}</li>
+          )}
+          {s.missedEmailEnabled && <li><b>Sizi göremedik</b> (katılmayanlara, randevu linkiyle): {formatInZone(b.endAt, tz)}</li>}
         </ul>
         <p className="text-xs text-zinc-500">Bir hatırlatma zamanından sonra kayıt olanlar o hatırlatmayı almaz (onay e-postası yeterli). Brevo anahtarı yoksa e-postalar gönderilmez, &quot;skipped&quot; görünür.</p>
       </section>
@@ -237,13 +245,16 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
 
       <section className="card overflow-x-auto p-0">
         <div id="kayitlar" className="flex flex-wrap items-center gap-3 p-4">
-          <h2 className="text-lg font-semibold">Kayıtlar ({regs.length}{q || unassignedOnly ? ` / filtre` : ""})</h2>
+          <h2 className="text-lg font-semibold">Kayıtlar ({regs.length}{q || f ? ` / filtre` : ""})</h2>
           <div className="flex gap-1 text-sm">
-            <Link href={`/admin/seminars/${s.id}#kayitlar`} className={`rounded px-2 py-1 ${!unassignedOnly ? "bg-ink text-cream" : "hover:bg-zinc-100"}`}>Tümü</Link>
+            <Link href={`/admin/seminars/${s.id}#kayitlar`} className={`rounded px-2 py-1 ${!unassignedOnly && !absentOnly ? "bg-ink text-cream" : "hover:bg-zinc-100"}`}>Tümü</Link>
             <Link href={`/admin/seminars/${s.id}?f=unassigned#kayitlar`} className={`rounded px-2 py-1 ${unassignedOnly ? "bg-ink text-cream" : "hover:bg-zinc-100"}`}>Atanmamış ({unassignedCount})</Link>
+            {phase !== "before" && (
+              <Link href={`/admin/seminars/${s.id}?f=absent#kayitlar`} className={`rounded px-2 py-1 ${absentOnly ? "bg-ink text-cream" : "hover:bg-zinc-100"}`}>Katılmayanlar</Link>
+            )}
           </div>
           <form className="ml-auto flex gap-2">
-            {unassignedOnly && <input type="hidden" name="f" value="unassigned" />}
+            {f && typeof f === "string" && <input type="hidden" name="f" value={f} />}
             <input name="q" defaultValue={q} placeholder="İsim, e-posta, telefon, danışman…" className="input w-64 py-2 text-sm" />
             <button className="btn-secondary py-2 text-sm">Ara</button>
           </form>
@@ -275,10 +286,13 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
             </tr>
           </thead>
           <tbody>
-            {regs.map(({ r, emailStatus }) => (
+            {regs.map(({ r, joined, emailStatus }) => (
               <tr key={r.id} className="border-t border-zinc-100">
                 <td className="p-3"><input type="checkbox" name="ids" value={r.id} form="bulk-assign" aria-label={`${r.firstName} ${r.lastName} seç`} /></td>
-                <td className="p-3 font-medium">{r.firstName} {r.lastName}</td>
+                <td className="p-3 font-medium">
+                  {r.firstName} {r.lastName}
+                  {joined && <span className="ml-1 rounded bg-sage/20 px-1 text-[10px] font-semibold text-ink" title="Toplantıya girdi">katıldı</span>}
+                </td>
                 <td className="p-3">
                   <div>{r.email}</div>
                   {r.phone && <div className="text-zinc-500">{r.phone}{r.whatsappConsent && <span className="ml-1 rounded bg-green-100 px-1 text-[10px] font-semibold text-green-800" title="WhatsApp hatırlatma onayı var">WA</span>}</div>}

@@ -31,6 +31,8 @@ export default async function EditSeminar({ params }: PageProps<"/admin/seminars
           distributionMode: s.distributionMode,
           poolFallbackUrl: s.poolFallbackUrl ?? "",
           whatsappChannelUrl: s.whatsappChannelUrl ?? "",
+          waitingEmailAfterMin: s.waitingEmailAfterMin,
+          missedEmailEnabled: s.missedEmailEnabled,
           ogImageUrl: s.ogImageUrl ?? "",
           listed: s.listed,
           askPhone: s.askPhone,

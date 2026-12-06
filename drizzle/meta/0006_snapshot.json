@@ -1,5 +1,5 @@
 {
-  "id": "f7818dd2-0c07-44b5-871f-faa76de20e72",
+  "id": "8f831287-7cbe-4853-a54d-200d3da4e084",
   "prevId": "ba84ea00-274d-4653-b336-c4481dbbb771",
   "version": "7",
   "dialect": "postgresql",
@@ -1094,6 +1094,20 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "waiting_email_after_min": {
+          "name": "waiting_email_after_min",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "default": 10
+        },
+        "missed_email_enabled": {
+          "name": "missed_email_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "whatsapp_channel_url": {
           "name": "whatsapp_channel_url",
