@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { DB } from "@/db";
-import { consultants, registrations, seminarConsultants } from "@/db/schema";
+import { consultants, registrations, seminarConsultants, seminars } from "@/db/schema";
 import { choosePoolConsultant, type PoolCandidate } from "./pool";
 import { normalizeEmail, personalCode } from "./tokens";
 
@@ -14,6 +14,7 @@ export type RegistrationInput = {
   answers?: Record<string, string | boolean>;
   timezone?: string | null;
   marketingConsent?: boolean;
+  whatsappConsent?: boolean;
 };
 
 export type Registration = typeof registrations.$inferSelect;
@@ -25,6 +26,9 @@ export type CreateResult =
 export type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 
 export async function pickPoolConsultant(tx: Tx, seminarId: string): Promise<string | null> {
+  // Manual distribution: pool registrants stay unassigned until an admin assigns them.
+  const [mode] = await tx.select({ m: seminars.distributionMode }).from(seminars).where(eq(seminars.id, seminarId)).limit(1);
+  if (mode?.m === "manual") return null;
   // Lock the seminar's pool rows so concurrent registrations are serialised.
   const rows = await tx.execute<{
     consultant_id: string;
@@ -120,6 +124,7 @@ export async function createRegistration(
           consentPrivacyAt: new Date(),
           consentVersion: CONSENT_VERSION,
           marketingConsent: input.marketingConsent ?? false,
+          whatsappConsent: !!(input.whatsappConsent && input.phone?.trim()),
         })
         .onConflictDoNothing({ target: [registrations.seminarId, registrations.emailNormalized] })
         .returning();

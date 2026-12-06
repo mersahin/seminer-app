@@ -5,7 +5,7 @@ import { buildIcs } from "./calendar";
 import { getEnv } from "./env";
 import { log } from "./log";
 import { maskEmail } from "./privacy";
-import { fill, t } from "./i18n";
+import { fill, t, type Dict } from "./i18n";
 import type { Registration } from "./registration";
 import { formatInZone, isValidTimeZone, sameOffset } from "./time";
 
@@ -20,6 +20,25 @@ export function personalLink(token: string) {
   return `${getEnv().APP_URL}/j/${token}`;
 }
 
+/** Subject and copy per email kind: every reminder has its own angle so the sequence does not repeat itself. */
+export function emailCopy(kind: EmailKind, d: Dict, title: string) {
+  const v = { title };
+  switch (kind) {
+    case "reminder_5d":
+      return { subject: fill(d.reminderSubject5, v), intro: fill(d.reminderBody5, v), extra: d.reminderExtra5, button: d.emailButton };
+    case "reminder_3d":
+      return { subject: fill(d.reminderSubject3, v), intro: fill(d.reminderBody3, v), extra: d.reminderExtra3, button: d.emailButton };
+    case "reminder_24h":
+      return { subject: fill(d.reminderSubject24, v), intro: fill(d.reminderBody24, v), extra: d.reminderExtra24, button: d.emailButton };
+    case "reminder_1h":
+      return { subject: fill(d.reminderSubject1, v), intro: fill(d.reminderBody1, v), extra: d.reminderExtra1, button: d.emailButton };
+    case "starting_now":
+      return { subject: fill(d.startingSubject, v), intro: fill(d.startingBody, v), extra: null, button: d.startingButton };
+    default:
+      return { subject: fill(d.emailSubject, v), intro: fill(d.emailBody, v), extra: null, button: d.emailButton };
+  }
+}
+
 export function renderEmail(args: { tenant: Tenant; seminar: Seminar; registration: Registration; kind: EmailKind }) {
   const { tenant, seminar, registration: r, kind } = args;
   const d = t(seminar.locale);
@@ -32,21 +51,10 @@ export function renderEmail(args: { tenant: Tenant; seminar: Seminar; registrati
       ? `${formatInZone(seminar.startsAt, tz, seminar.locale)} (${d.whenLocal}, ${tz})`
       : null;
 
-  const subject =
-    kind === "reminder_24h"
-      ? fill(d.reminderSubject24, { title: seminar.title })
-      : kind === "reminder_1h"
-        ? fill(d.reminderSubject1, { title: seminar.title })
-        : kind === "starting_now"
-          ? fill(d.startingSubject, { title: seminar.title })
-          : fill(d.emailSubject, { title: seminar.title });
-  const intro =
-    kind === "starting_now"
-      ? fill(d.startingBody, { title: seminar.title })
-      : kind.startsWith("reminder")
-        ? fill(d.reminderBody, { title: seminar.title })
-        : fill(d.emailBody, { title: seminar.title });
-  const button = kind === "starting_now" ? d.startingButton : d.emailButton;
+  const c = emailCopy(kind, d, seminar.title);
+  const { subject, intro, extra, button } = c;
+  const shareUrl = kind === "reminder_3d" ? `${appUrl}/s/${seminar.slug}` : null;
+  const wa = (kind === "confirmation" || kind === "resend") && seminar.whatsappChannelUrl ? seminar.whatsappChannelUrl : null;
 
   const html = `<!doctype html><html><body style="margin:0;background:#f4f4f5;font-family:Arial,Helvetica,sans-serif;color:#18181b">
 <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px">
@@ -54,6 +62,7 @@ export function renderEmail(args: { tenant: Tenant; seminar: Seminar; registrati
 <tr><td>
 <p style="font-size:16px">${esc(fill(d.emailHello, { name: r.firstName }))}</p>
 <p style="font-size:16px">${esc(intro)}</p>
+${extra ? `<p style="font-size:16px">${esc(extra)}${shareUrl ? ` <a href="${esc(shareUrl)}" style="color:#c8553d">${esc(shareUrl.replace(/^https?:\/\//, ""))}</a>` : ""}</p>` : ""}
 <p style="font-size:14px;color:#52525b;margin:24px 0 4px">${esc(d.emailWhen)}</p>
 <p style="font-size:16px;font-weight:bold;margin:0">${esc(whenBase)}</p>
 ${whenLocal ? `<p style="font-size:15px;margin:4px 0 0">${esc(whenLocal)}</p>` : ""}
@@ -61,6 +70,11 @@ ${kind === "starting_now" ? "" : `<p style="font-size:15px;margin-top:24px">${es
 <p style="margin:24px 0"><a href="${esc(link)}" style="background:#c8553d;color:#fff;text-decoration:none;padding:14px 24px;border-radius:8px;font-weight:bold;display:inline-block">${esc(button)}</a></p>
 <p style="font-size:13px;color:#52525b;word-break:break-all">${esc(link)}</p>
 ${kind === "confirmation" || kind === "resend" ? `<p style="font-size:14px">${esc(d.emailCalendar)}</p>` : ""}
+${wa ? `<table width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0;background:#f0faf3;border-radius:10px"><tr><td style="padding:18px 20px">
+<p style="font-size:15px;font-weight:bold;margin:0 0 6px">${esc(d.whatsappChannelTitle)}</p>
+<p style="font-size:14px;margin:0 0 14px;color:#3f3f46">${esc(d.whatsappChannelText)}</p>
+<a href="${esc(wa)}" style="background:#25d366;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:bold;display:inline-block;font-size:14px">${esc(d.whatsappChannelButton)}</a>
+</td></tr></table>` : ""}
 <hr style="border:none;border-top:1px solid #e4e4e7;margin:24px 0">
 <p style="font-size:12px;color:#71717a">${esc(d.emailFooter)} ${esc(tenant.name)}<br>
 <a href="${appUrl}/impressum" style="color:#71717a">Impressum</a> · <a href="${appUrl}/datenschutz" style="color:#71717a">Datenschutz</a></p>
@@ -70,12 +84,14 @@ ${kind === "confirmation" || kind === "resend" ? `<p style="font-size:14px">${es
     fill(d.emailHello, { name: r.firstName }),
     "",
     intro,
+    ...(extra ? ["", shareUrl ? `${extra} ${shareUrl}` : extra] : []),
     "",
     `${d.emailWhen}: ${whenBase}`,
     whenLocal ?? "",
     "",
     fill(d.emailLinkIntro, { min: seminar.meetingOpensBeforeMin }),
     link,
+    ...(wa ? ["", `${d.whatsappChannelTitle}: ${wa}`] : []),
   ].join("\n");
 
   return { subject, html, text, link };

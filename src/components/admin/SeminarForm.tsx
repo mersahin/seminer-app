@@ -17,6 +17,9 @@ export type SeminarFormValues = {
   meetingOpensBeforeMin: number;
   bookingSwitchAfterMin: number;
   defaultBookingUrl: string;
+  distributionMode: "auto" | "manual";
+  poolFallbackUrl: string;
+  whatsappChannelUrl: string;
   ogImageUrl: string;
   listed: boolean;
   askPhone: boolean;
@@ -113,6 +116,38 @@ export function SeminarForm({ initial }: { initial: SeminarFormValues }) {
           <label className="label">Bu seminer için varsayılan randevu linki (boşsa genel ayar)</label>
           <input className="input" type="url" name="defaultBookingUrl" defaultValue={initial.defaultBookingUrl} placeholder="https://…" />
         </div>
+      </section>
+
+      <section className="card grid gap-4 sm:grid-cols-2">
+        <h2 className="text-lg font-semibold sm:col-span-2">Havuz dağıtımı</h2>
+        <p className="text-sm text-ink-soft sm:col-span-2">Genel linkten (danışman kodu olmadan) gelen kayıtlar ne olsun? Danışman linkinden gelenler her durumda o danışmana yazılır.</p>
+        <div className="sm:col-span-2 grid gap-2 sm:grid-cols-2">
+          <label className="flex items-start gap-3 rounded-lg border border-ink/10 p-3">
+            <input type="radio" name="distributionMode" value="auto" defaultChecked={initial.distributionMode !== "manual"} className="mt-1" />
+            <span>
+              <span className="font-semibold">Otomatik (adil dağıtım)</span>
+              <span className="block text-sm text-ink-soft">Havuzdaki danışmanlara yük ve limit dikkate alınarak anında dağıtılır.</span>
+            </span>
+          </label>
+          <label className="flex items-start gap-3 rounded-lg border border-ink/10 p-3">
+            <input type="radio" name="distributionMode" value="manual" defaultChecked={initial.distributionMode === "manual"} className="mt-1" />
+            <span>
+              <span className="font-semibold">Manuel</span>
+              <span className="block text-sm text-ink-soft">Kayıtlar atanmamış kalır; seminer sayfasında seçip istediğin danışmana toplu atarsın.</span>
+            </span>
+          </label>
+        </div>
+        <div className="sm:col-span-2">
+          <label className="label">Danışmanı olmayanların randevu linki (ör. koordinatörün WhatsApp linki)</label>
+          <input className="input" type="url" name="poolFallbackUrl" defaultValue={initial.poolFallbackUrl} placeholder="https://wa.me/49…" />
+          <p className="mt-1 text-xs text-zinc-500">Atanmamış kayıtlılar ve genel link, randevu aşamasında buraya yönlenir. Boşsa yukarıdaki varsayılan randevu linki kullanılır.</p>
+        </div>
+      </section>
+
+      <section className="card space-y-2">
+        <h2 className="text-lg font-semibold">WhatsApp kanalı</h2>
+        <p className="text-sm text-ink-soft">Doluysa onay e-postasında &quot;WhatsApp kanalına katıl&quot; kutusu görünür.</p>
+        <input className="input" type="url" name="whatsappChannelUrl" defaultValue={initial.whatsappChannelUrl} placeholder="https://whatsapp.com/channel/…" />
       </section>
 
       <section className="card space-y-2">

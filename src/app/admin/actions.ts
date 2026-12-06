@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -110,6 +110,9 @@ export async function saveSeminarAction(_: FormState, form: FormData): Promise<F
       meetingOpensBeforeMin: int(form, "meetingOpensBeforeMin", 15),
       bookingSwitchAfterMin: int(form, "bookingSwitchAfterMin", 45),
       defaultBookingUrl: optUrl(form, "defaultBookingUrl"),
+      distributionMode: (str(form, "distributionMode") === "manual" ? "manual" : "auto") as "auto" | "manual",
+      poolFallbackUrl: optUrl(form, "poolFallbackUrl"),
+      whatsappChannelUrl: optUrl(form, "whatsappChannelUrl"),
       ogImageUrl: optUrl(form, "ogImageUrl"),
       listed: form.get("listed") === "on",
       askPhone: form.get("askPhone") === "on",
@@ -132,7 +135,7 @@ export async function saveSeminarAction(_: FormState, form: FormData): Promise<F
       action: id ? "seminar.update" : "seminar.create",
       entityType: "seminar",
       entityId: savedId,
-      details: { title, slug, status: values.status, startsAt: values.startsAt.toISOString(), listed: values.listed },
+      details: { title, slug, status: values.status, startsAt: values.startsAt.toISOString(), listed: values.listed, distributionMode: values.distributionMode },
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -196,6 +199,34 @@ export async function reassignRegistrationAction(form: FormData) {
     .returning({ seminarId: registrations.seminarId });
   await audit({ actor: adminActor(me), action: "registration.reassign", entityType: "registration", entityId: id, details: { consultantId, seminarId: r?.seminarId } });
   if (r) revalidatePath(`/admin/seminars/${r.seminarId}`);
+}
+
+/** Manual distribution: assign many registrations of one seminar to a consultant (or back to unassigned). */
+export async function bulkAssignAction(form: FormData) {
+  const me = await requireAdmin();
+  const tenant = await getTenant();
+  const db = getDb();
+  const seminarId = str(form, "seminarId");
+  const ids = form.getAll("ids").map(String).filter(Boolean).slice(0, 2000);
+  const target = str(form, "consultantId");
+  const consultantId = target === "none" ? null : target;
+  if (!seminarId || ids.length === 0 || !target) return;
+  if (consultantId) {
+    const [c] = await db
+      .select({ id: consultants.id })
+      .from(consultants)
+      .where(and(eq(consultants.id, consultantId), eq(consultants.tenantId, tenant.id), isNull(consultants.deletedAt)))
+      .limit(1);
+    if (!c) return;
+    await db.insert(seminarConsultants).values({ seminarId, consultantId }).onConflictDoNothing();
+  }
+  const updated = await db
+    .update(registrations)
+    .set({ consultantId })
+    .where(and(eq(registrations.tenantId, tenant.id), eq(registrations.seminarId, seminarId), inArray(registrations.id, ids)))
+    .returning({ id: registrations.id });
+  await audit({ actor: adminActor(me), action: "registration.bulk_assign", entityType: "seminar", entityId: seminarId, details: { consultantId, count: updated.length } });
+  revalidatePath(`/admin/seminars/${seminarId}`);
 }
 
 export async function deleteRegistrationAction(form: FormData) {

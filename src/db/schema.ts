@@ -112,6 +112,12 @@ export const seminars = pgTable(
     ogImageUrl: text("og_image_url"),
     /** Show on the public home page (date + countdown). Off by default: links work without announcing the date. */
     listed: boolean("listed").notNull().default(false),
+    /** auto: pool registrations are spread fairly; manual: they stay unassigned until an admin assigns them. */
+    distributionMode: text("distribution_mode").$type<"auto" | "manual">().notNull().default("auto"),
+    /** Booking redirect for registrants without a consultant (e.g. a coordinator's WhatsApp link). */
+    poolFallbackUrl: text("pool_fallback_url"),
+    /** WhatsApp channel promoted in the confirmation email. */
+    whatsappChannelUrl: text("whatsapp_channel_url"),
     askPhone: boolean("ask_phone").notNull().default(true),
     phoneRequired: boolean("phone_required").notNull().default(false),
     formFields: jsonb("form_fields").$type<FormField[]>().notNull().default([]),
@@ -159,6 +165,8 @@ export const registrations = pgTable(
     consentPrivacyAt: timestamp("consent_privacy_at", { withTimezone: true }).notNull(),
     consentVersion: text("consent_version").notNull(),
     marketingConsent: boolean("marketing_consent").notNull().default(false),
+    /** Opt-in for reminders via WhatsApp to the given phone number (DSGVO: separate, optional consent). */
+    whatsappConsent: boolean("whatsapp_consent").notNull().default(false),
     lastEmailSentAt: timestamp("last_email_sent_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
@@ -193,7 +201,7 @@ export const emailMessages = pgTable(
     registrationId: uuid("registration_id")
       .notNull()
       .references(() => registrations.id, { onDelete: "cascade" }),
-    kind: text("kind").$type<"confirmation" | "resend" | "reminder_24h" | "reminder_1h" | "starting_now">().notNull(),
+    kind: text("kind").$type<"confirmation" | "resend" | "reminder_5d" | "reminder_3d" | "reminder_24h" | "reminder_1h" | "starting_now">().notNull(),
     providerMessageId: text("provider_message_id"),
     status: text("status").notNull().default("queued"),
     error: text("error"),

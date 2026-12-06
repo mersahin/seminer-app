@@ -64,8 +64,14 @@ export async function getNextSeminar(tenantId: string, after: Date, excludeId: s
   return s ?? null;
 }
 
+/**
+ * Always read at redirect time, so a booking link changed in the admin panel applies to every link already shared.
+ * Without a consultant (unassigned pool registrant, deleted consultant, general link) the seminar's
+ * pool fallback (e.g. a coordinator's WhatsApp) wins over the default booking link.
+ */
 export function bookingUrlFor(tenant: Tenant, seminar: Seminar, consultant: Consultant | null): string | null {
-  return consultant?.bookingUrl || seminar.defaultBookingUrl || tenant.defaultBookingUrl || null;
+  if (consultant) return consultant.bookingUrl || seminar.defaultBookingUrl || tenant.defaultBookingUrl || null;
+  return seminar.poolFallbackUrl || seminar.defaultBookingUrl || tenant.defaultBookingUrl || null;
 }
 
 export async function logClick(row: typeof linkClicks.$inferInsert) {

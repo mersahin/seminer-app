@@ -103,4 +103,21 @@ d("createRegistration (Postgres)", () => {
     const after = await db.execute<{ n: number }>(sql`select count(*)::int n from registrations where consultant_id = ${ids[1]}`);
     expect(after[0].n).toBe(before[0].n);
   });
+
+  it("manual distribution leaves pool registrations unassigned; consultant links still attribute", async () => {
+    const [{ id: manualId }] = await db
+      .insert(seminars)
+      .values({ tenantId, slug: "manual", title: "M", startsAt: new Date(Date.now() + 86400000), status: "published", distributionMode: "manual" })
+      .returning();
+    await syncSeminarConsultants(db, tenantId, manualId);
+    const pool = await createRegistration(db, { tenantId, seminarId: manualId, input: { ...input("pool@x.de"), phone: "0176 1", whatsappConsent: true } });
+    expect(pool.registration.consultantId).toBeNull();
+    expect(pool.registration.source).toBe("pool");
+    expect(pool.registration.whatsappConsent).toBe(true);
+    const own = await createRegistration(db, { tenantId, seminarId: manualId, consultantId: ids[0], input: input("own@x.de") });
+    expect(own.registration.consultantId).toBe(ids[0]);
+    // WhatsApp consent without a phone number is not stored.
+    const noPhone = await createRegistration(db, { tenantId, seminarId: manualId, input: { ...input("nophone@x.de"), whatsappConsent: true } });
+    expect(noPhone.registration.whatsappConsent).toBe(false);
+  });
 });
