@@ -28,11 +28,11 @@ export async function GET(_req: Request, ctx: RouteContext<"/admin/seminars/[id]
   // Exporting personal data is a sensitive operation: always on the audit trail.
   await audit({ actor: adminActor(me), action: "export.csv", level: "warn", entityType: "seminar", entityId: s.id, details: { rows: rows.length } });
   const fieldKeys = s.formFields.map((f) => f.key);
-  const header = ["Vorname", "Nachname", "E-Mail", "Telefon", "Berater", "Quelle", "Zeitzone", "Angemeldet", "Marketing", ...s.formFields.map((f) => f.label)];
+  const header = ["Vorname", "Nachname", "E-Mail", "Telefon", "Berater", "Quelle", "Zeitzone", "Angemeldet", "Marketing", "WhatsApp", ...s.formFields.map((f) => f.label)];
   const lines = [header.map(cell).join(";")];
   for (const { r, consultant } of rows) {
     lines.push(
-      [r.firstName, r.lastName, r.email, r.phone, consultant, r.source, r.timezone, r.createdAt.toISOString(), r.marketingConsent ? "ja" : "nein", ...fieldKeys.map((k) => r.answers[k])]
+      [r.firstName, r.lastName, r.email, r.phone, consultant, r.source, r.timezone, r.createdAt.toISOString(), r.marketingConsent ? "ja" : "nein", r.whatsappConsent ? "ja" : "nein", ...fieldKeys.map((k) => r.answers[k])]
         .map(cell)
         .join(";"),
     );

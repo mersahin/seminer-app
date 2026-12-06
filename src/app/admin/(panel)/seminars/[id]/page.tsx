@@ -2,6 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
+  bulkAssignAction,
   deleteRegistrationAction,
   duplicateSeminarAction,
   reassignRegistrationAction,
@@ -9,6 +10,8 @@ import {
   updatePoolMemberAction,
 } from "@/app/admin/actions";
 import { CopyButton } from "@/components/CopyButton";
+import { SelectAll } from "@/components/admin/SelectAll";
+import { reminderSchedule } from "@/lib/reminders";
 import { getDb } from "@/db";
 import { consultants, registrations, seminars } from "@/db/schema";
 import { getTenant } from "@/lib/data";
@@ -29,12 +32,15 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
   const { id } = await params;
   const qRaw = (await searchParams).q;
   const q = (Array.isArray(qRaw) ? qRaw[0] : qRaw)?.trim() ?? "";
+  const f = (await searchParams).f;
+  const unassignedOnly = f === "unassigned";
+  const absentOnly = f === "absent";
   const tenant = await getTenant();
   const db = getDb();
   const [s] = await db.select().from(seminars).where(and(eq(seminars.id, id), eq(seminars.tenantId, tenant.id))).limit(1);
   if (!s) notFound();
 
-  const [stats, daily, funnel, regs, allConsultants] = await Promise.all([
+  const [stats, daily, funnel, regs, allConsultants, unassignedRows, waRows] = await Promise.all([
     seminarConsultantStats(db, s.id),
     seminarDaily(db, s.id, s.timezone, s.startsAt),
     seminarFunnel(db, s.id),
@@ -42,19 +48,36 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
       .select({
         r: registrations,
         consultantName: consultants.name,
+        joined: sql<boolean>`exists (select 1 from link_clicks l where l.registration_id = ${registrations.id} and l.action = 'meeting')`,
         emailStatus: sql<string | null>`(select status from email_messages m where m.registration_id = ${registrations.id} order by m.created_at desc limit 1)`,
       })
       .from(registrations)
       .leftJoin(consultants, eq(consultants.id, registrations.consultantId))
       .where(
-        q
-          ? and(eq(registrations.seminarId, s.id), sql`(${registrations.firstName} || ' ' || ${registrations.lastName} || ' ' || ${registrations.email} || ' ' || coalesce(${registrations.phone}, '') || ' ' || coalesce(${consultants.name}, '')) ilike ${"%" + q + "%"}`)
-          : eq(registrations.seminarId, s.id),
+        and(
+          eq(registrations.seminarId, s.id),
+          q ? sql`(${registrations.firstName} || ' ' || ${registrations.lastName} || ' ' || ${registrations.email} || ' ' || coalesce(${registrations.phone}, '') || ' ' || coalesce(${consultants.name}, '')) ilike ${"%" + q + "%"}` : undefined,
+          unassignedOnly ? sql`(${registrations.consultantId} is null or ${consultants.deletedAt} is not null)` : undefined,
+          absentOnly ? sql`not exists (select 1 from link_clicks l where l.registration_id = ${registrations.id} and l.action = 'meeting')` : undefined,
+        ),
       )
       .orderBy(desc(registrations.createdAt))
       .limit(1000),
     db.select({ id: consultants.id, name: consultants.name, deletedAt: consultants.deletedAt }).from(consultants).where(eq(consultants.tenantId, tenant.id)).orderBy(consultants.name),
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(registrations)
+      .leftJoin(consultants, eq(consultants.id, registrations.consultantId))
+      .where(and(eq(registrations.seminarId, s.id), sql`(${registrations.consultantId} is null or ${consultants.deletedAt} is not null)`)),
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(registrations)
+      .where(and(eq(registrations.seminarId, s.id), eq(registrations.whatsappConsent, true))),
   ]);
+  const unassignedCount = Number(unassignedRows[0]?.n ?? 0);
+  const waCount = Number(waRows[0]?.n ?? 0);
+  const manual = s.distributionMode === "manual";
+  const activeConsultants = allConsultants.filter((c) => !c.deletedAt);
 
   const appUrl = getEnv().APP_URL;
   const defaultLink = `${appUrl}/s/${s.slug}`;
@@ -83,6 +106,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
         <div className="flex gap-2">
           <Link href={`/admin/seminars/${s.id}/edit`} className="btn-secondary">Düzenle</Link>
           <a href={`/admin/seminars/${s.id}/export`} className="btn-secondary">CSV indir</a>
+          <Link href={`/admin/seminars/${s.id}/whatsapp`} className="btn-secondary">WhatsApp listesi ({waCount})</Link>
           <form action={duplicateSeminarAction}>
             <input type="hidden" name="seminarId" value={s.id} />
             <button className="btn-secondary">Kopyala</button>
@@ -119,13 +143,46 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
         {!s.meetingUrl && <p className="text-amber-700">⚠ Toplantı linki girilmemiş.</p>}
       </section>
 
+      <section className="card space-y-2 text-sm">
+        <h2 className="text-lg font-semibold">E-posta serisi</h2>
+        <p className="text-ink-soft">Kayıtta onay e-postası (takvim dosyası{s.whatsappChannelUrl ? " ve WhatsApp kanal linki" : ""} ile), ardından:</p>
+        <ul className="grid gap-1 sm:grid-cols-2">
+          {reminderSchedule(s.startsAt).map((r) => (
+            <li key={r.kind}>
+              <b>{r.label}</b>: {formatInZone(r.at, tz)}
+            </li>
+          ))}
+          <li><b>Başlarken</b>: {formatInZone(b.openAt, tz)} (&quot;Şimdi katıl&quot;)</li>
+          {s.waitingEmailAfterMin != null && (
+            <li><b>Sizi bekliyoruz</b> (katılmayanlara): {formatInZone(new Date(s.startsAt.getTime() + s.waitingEmailAfterMin * 60_000), tz)}</li>
+          )}
+          {s.missedEmailEnabled && <li><b>Sizi göremedik</b> (katılmayanlara, randevu linkiyle): {formatInZone(b.endAt, tz)}</li>}
+        </ul>
+        <p className="text-xs text-zinc-500">Bir hatırlatma zamanından sonra kayıt olanlar o hatırlatmayı almaz (onay e-postası yeterli). Brevo anahtarı yoksa e-postalar gönderilmez, &quot;skipped&quot; görünür.</p>
+      </section>
+
       <section className="card space-y-3">
-        <h2 className="text-lg font-semibold">Genel link (havuz)</h2>
-        <p className="text-sm text-zinc-600">Bu linkten gelen kayıtlar danışmanlara otomatik ve adil dağıtılır.</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-lg font-semibold">Genel link (havuz)</h2>
+          <span className={`rounded px-2 py-0.5 text-xs font-semibold ${manual ? "bg-gold/20 text-ink" : "bg-sage/20 text-ink"}`}>{manual ? "Manuel dağıtım" : "Otomatik dağıtım"}</span>
+        </div>
+        <p className="text-sm text-zinc-600">
+          {manual
+            ? "Bu linkten gelen kayıtlar atanmamış kalır. Aşağıdaki listede seçip istediğin danışmana toplu ata."
+            : "Bu linkten gelen kayıtlar danışmanlara otomatik ve adil dağıtılır."}{" "}
+          Danışmanı olmayanlar randevu aşamasında {s.poolFallbackUrl ? <>şuraya yönlenir: <code className="text-xs">{s.poolFallbackUrl}</code></> : "varsayılan randevu linkine yönlenir."}{" "}
+          <Link href={`/admin/seminars/${s.id}/edit`} className="text-blue-700 hover:underline">Değiştir</Link>
+        </p>
         <div className="flex gap-2">
           <input readOnly value={defaultLink} className="input font-mono text-sm" />
           <CopyButton value={defaultLink} />
         </div>
+        {unassignedCount > 0 && (
+          <p className="text-sm">
+            <span className="font-semibold text-amber-700">{unassignedCount} kayıt atanmamış.</span>{" "}
+            <Link href={`/admin/seminars/${s.id}?f=unassigned#kayitlar`} className="text-blue-700 hover:underline">Atanmamışları göster ve ata</Link>
+          </p>
+        )}
       </section>
 
       <section className="card overflow-x-auto p-0">
@@ -187,16 +244,38 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
       </section>
 
       <section className="card overflow-x-auto p-0">
-        <div className="flex flex-wrap items-center gap-3 p-4">
-          <h2 className="text-lg font-semibold">Kayıtlar ({regs.length}{q ? ` / arama` : ""})</h2>
+        <div id="kayitlar" className="flex flex-wrap items-center gap-3 p-4">
+          <h2 className="text-lg font-semibold">Kayıtlar ({regs.length}{q || f ? ` / filtre` : ""})</h2>
+          <div className="flex gap-1 text-sm">
+            <Link href={`/admin/seminars/${s.id}#kayitlar`} className={`rounded px-2 py-1 ${!unassignedOnly && !absentOnly ? "bg-ink text-cream" : "hover:bg-zinc-100"}`}>Tümü</Link>
+            <Link href={`/admin/seminars/${s.id}?f=unassigned#kayitlar`} className={`rounded px-2 py-1 ${unassignedOnly ? "bg-ink text-cream" : "hover:bg-zinc-100"}`}>Atanmamış ({unassignedCount})</Link>
+            {phase !== "before" && (
+              <Link href={`/admin/seminars/${s.id}?f=absent#kayitlar`} className={`rounded px-2 py-1 ${absentOnly ? "bg-ink text-cream" : "hover:bg-zinc-100"}`}>Katılmayanlar</Link>
+            )}
+          </div>
           <form className="ml-auto flex gap-2">
+            {f && typeof f === "string" && <input type="hidden" name="f" value={f} />}
             <input name="q" defaultValue={q} placeholder="İsim, e-posta, telefon, danışman…" className="input w-64 py-2 text-sm" />
             <button className="btn-secondary py-2 text-sm">Ara</button>
           </form>
         </div>
+        <form id="bulk-assign" action={bulkAssignAction} className="flex flex-wrap items-center gap-2 border-t border-zinc-100 bg-sand/40 px-4 py-3 text-sm">
+          <input type="hidden" name="seminarId" value={s.id} />
+          <span className="font-medium">Seçilenleri ata:</span>
+          <select name="consultantId" required defaultValue="" className="rounded border border-zinc-300 px-2 py-1">
+            <option value="" disabled>Danışman seç…</option>
+            {activeConsultants.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+            <option value="none">— Atamayı kaldır (havuza geri)</option>
+          </select>
+          <button className="btn py-1.5 text-sm">Ata</button>
+          <span className="text-xs text-ink-soft">Soldaki kutularla seç. Atanan kişinin randevu yönlendirmesi o danışmanın linkine gider.</span>
+        </form>
         <table className="w-full text-sm">
           <thead className="bg-zinc-50 text-left text-zinc-500">
             <tr>
+              <th className="w-8 p-3"><SelectAll form="bulk-assign" /></th>
               <th className="p-3">Ad Soyad</th>
               <th className="p-3">İletişim</th>
               <th className="p-3">Danışman</th>
@@ -207,12 +286,16 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
             </tr>
           </thead>
           <tbody>
-            {regs.map(({ r, emailStatus }) => (
+            {regs.map(({ r, joined, emailStatus }) => (
               <tr key={r.id} className="border-t border-zinc-100">
-                <td className="p-3 font-medium">{r.firstName} {r.lastName}</td>
+                <td className="p-3"><input type="checkbox" name="ids" value={r.id} form="bulk-assign" aria-label={`${r.firstName} ${r.lastName} seç`} /></td>
+                <td className="p-3 font-medium">
+                  {r.firstName} {r.lastName}
+                  {joined && <span className="ml-1 rounded bg-sage/20 px-1 text-[10px] font-semibold text-ink" title="Toplantıya girdi">katıldı</span>}
+                </td>
                 <td className="p-3">
                   <div>{r.email}</div>
-                  {r.phone && <div className="text-zinc-500">{r.phone}</div>}
+                  {r.phone && <div className="text-zinc-500">{r.phone}{r.whatsappConsent && <span className="ml-1 rounded bg-green-100 px-1 text-[10px] font-semibold text-green-800" title="WhatsApp hatırlatma onayı var">WA</span>}</div>}
                 </td>
                 <td className="p-3">
                   <form action={reassignRegistrationAction} className="flex gap-1">

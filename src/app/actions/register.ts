@@ -93,6 +93,7 @@ export async function registerAction(_prev: RegisterState, form: FormData): Prom
       answers,
       timezone: isValidTimeZone(tz) ? tz : null,
       marketingConsent: form.get("marketing") === "on",
+      whatsappConsent: form.get("whatsapp") === "on",
     },
   });
 
