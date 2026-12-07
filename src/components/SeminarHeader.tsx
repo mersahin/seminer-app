@@ -4,7 +4,7 @@ import { formatInZone } from "@/lib/time";
 import { Countdown } from "./Countdown";
 import { LocalTime } from "./LocalTime";
 
-export function SeminarHeader({ seminar, consultantName, showDescription = true }: { seminar: Seminar; consultantName?: string; showDescription?: boolean }) {
+export function SeminarHeader({ seminar, consultantName, showDescription = true, showCountdown = true }: { seminar: Seminar; consultantName?: string; showDescription?: boolean; showCountdown?: boolean }) {
   const d = t(seminar.locale);
   return (
     <header className="space-y-5">
@@ -23,9 +23,11 @@ export function SeminarHeader({ seminar, consultantName, showDescription = true 
         <div className="mt-1 pl-7">
           <LocalTime iso={seminar.startsAt.toISOString()} seminarZone={seminar.timezone} locale={seminar.locale} label={d.whenLocal} />
         </div>
-        <div className="mt-4">
-          <Countdown iso={seminar.startsAt.toISOString()} locale={seminar.locale} />
-        </div>
+        {showCountdown && (
+          <div className="mt-4">
+            <Countdown iso={seminar.startsAt.toISOString()} locale={seminar.locale} />
+          </div>
+        )}
       </div>
       {consultantName && (
         <p className="animate-fade-up text-sm text-ink-soft" style={{ animationDelay: "0.2s" }}>

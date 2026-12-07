@@ -1,23 +1,26 @@
 import { notFound, redirect } from "next/navigation";
 import { CopyButton } from "@/components/CopyButton";
+import { EntryCountdown } from "@/components/EntryCountdown";
 import { PublicShell } from "@/components/PublicShell";
 import { SeminarHeader } from "@/components/SeminarHeader";
 import { googleCalendarUrl, outlookCalendarUrl } from "@/lib/calendar";
 import { bookingUrlFor, getConsultant, getTenant, logClick } from "@/lib/data";
 import { fill, t } from "@/lib/i18n";
 import { calendarEventFor, getRegistrationByToken } from "@/lib/personal";
-import { decideLink, getPhase } from "@/lib/phase";
+import { decideLink, getPhase, phaseBoundaries } from "@/lib/phase";
 import { allowRequest } from "@/lib/ratelimit";
+import { formatInZone } from "@/lib/time";
 
 export default async function PersonalLinkPage({ params, searchParams }: PageProps<"/j/[token]">) {
   const { token } = await params;
-  const { welcome } = await searchParams;
+  const { welcome, auto } = await searchParams;
   if (!(await allowRequest("LINK_LIMITER"))) notFound();
   const row = await getRegistrationByToken(token);
   if (!row) notFound();
   const { registration: r, seminar: s } = row;
   const tenant = await getTenant();
-  const phase = getPhase(s);
+  const now = new Date();
+  const phase = getPhase(s, now);
   const decision = decideLink("personal", phase, { registered: true });
   const base = { tenantId: tenant.id, seminarId: s.id, consultantId: r.consultantId, registrationId: r.id, linkType: "personal", phase } as const;
 
@@ -32,11 +35,15 @@ export default async function PersonalLinkPage({ params, searchParams }: PagePro
       redirect(url);
     }
   }
-  if (!welcome) await logClick({ ...base, action: "info" });
+  // auto=1: the countdown page re-checking on its own, not a visitor click.
+  if (!welcome && !auto) await logClick({ ...base, action: "info" });
 
   const d = t(s.locale);
   const ev = calendarEventFor(r, s);
   const shortUrl = ev.url.replace(/^https?:\/\//, "");
+  // Before the meeting opens (or live without a meeting URL yet): countdown + auto-redirect.
+  const waiting = phase === "before" || (phase === "live" && !s.meetingUrl);
+  const { openAt } = phaseBoundaries(s);
   return (
     <PublicShell locale={s.locale} wide>
       <div className="grid gap-10 lg:grid-cols-[1fr_1fr] lg:items-start">
@@ -50,12 +57,27 @@ export default async function PersonalLinkPage({ params, searchParams }: PagePro
               </div>
             </div>
           )}
-          <SeminarHeader seminar={s} showDescription={false} />
+          <SeminarHeader seminar={s} showDescription={false} showCountdown={!waiting} />
         </div>
 
         <section className="animate-fade-up relative" style={{ animationDelay: "0.2s" }}>
           {/* ticket */}
           <div className="overflow-hidden rounded-3xl bg-ink text-cream shadow-2xl">
+            {waiting && (
+              <div className="relative border-b border-cream/10 p-7">
+                <EntryCountdown
+                  token={r.token}
+                  openAtIso={openAt.toISOString()}
+                  startsLabel={`${formatInZone(s.startsAt, s.timezone, s.locale)} · ${d.whenGermany}`}
+                  title={s.title}
+                  serverNow={now.getTime()}
+                  hasMeeting={!!s.meetingUrl}
+                  live={phase === "live"}
+                  locale={s.locale}
+                  d={{ title: d.countdownTitle, hint: fill(d.countdownHint, { min: s.meetingOpensBeforeMin }), startsAt: d.countdownStartsAt, opening: d.countdownOpening, waiting: d.countdownWaiting, join: d.countdownJoin }}
+                />
+              </div>
+            )}
             <div className="relative p-7">
               <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-gold/30 blur-2xl" />
               <p className="text-xs uppercase tracking-[0.25em] text-gold">{d.yourLink}</p>

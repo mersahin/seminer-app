@@ -2,6 +2,10 @@
 
 Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
+## 2026-12-07
+
+- **Kişisel linkte geri sayım ve otomatik yönlendirme**: kayıtlı kişi linkine seminerden önce tıklarsa büyük bir geri sayım görür (gün/saat/dakika/saniye, sekme başlığında da). Giriş açıldığında (seminere özel "X dk önce" ayarı) sayfa kendiliğinden toplantı linkine geçer; tıklama yine kayda düşer. Saat, cihaz saati yanlış olsa da sunucu saatine göre sayar; izleyicinin kendi saat dilimi de gösterilir. Toplantı linki henüz girilmemişse sayfa dakikada bir kontrol eder.
+
 ## 2026-12-05
 
 - **Bot koruması (Cloudflare Turnstile)**: kayıt formu ve sunucu doğrulaması hazır; `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET` tanımlanınca devreye girer (test ortamında test anahtarlarıyla açık). Datenschutz'a not eklendi.
