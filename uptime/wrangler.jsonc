@@ -9,7 +9,7 @@
   "workers_dev": false,
   "observability": { "enabled": true },
   "triggers": { "crons": ["*/5 * * * *"] },
-  "kv_namespaces": [{ "binding": "STATE", "id": "REPLACE_WITH_KV_ID" }],
+  "kv_namespaces": [{ "binding": "STATE", "id": "8d8cdb071ef9476281a4772ddf291622" }],
   "send_email": [{ "name": "ALERTS" }],
   "vars": {
     "ALERT_FROM": "monitor@almanyada-emlak.com",

@@ -21,9 +21,11 @@
   // Recipients = active superadmins; they must be verified destination addresses in Email Routing.
   "send_email": [{ "name": "ALERTS" }],
   // Shared with the seminer-uptime Worker (uptime/): we publish alert recipients there.
-  "kv_namespaces": [{ "binding": "UPTIME_STATE", "id": "REPLACE_WITH_KV_ID" }],
+  "kv_namespaces": [{ "binding": "UPTIME_STATE", "id": "8d8cdb071ef9476281a4772ddf291622" }],
   // Nightly JSON backups, 30 days retention (worker.ts). Private bucket.
-  "r2_buckets": [{ "binding": "BACKUP_BUCKET", "bucket_name": "seminer-backups" }],
+  // Disabled until R2 is enabled on the Cloudflare account (dashboard > R2, accept plan), then:
+  //   npx wrangler r2 bucket create seminer-backups  and restore the line below.
+  // "r2_buckets": [{ "binding": "BACKUP_BUCKET", "bucket_name": "seminer-backups" }],
   // Neon Frankfurt via Hyperdrive (pooling + edge connection setup).
   "hyperdrive": [
     {
