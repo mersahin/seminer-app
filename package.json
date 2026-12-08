@@ -12,9 +12,16 @@
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx scripts/seed.ts",
     "typecheck": "tsc --noEmit",
-    "cf:build": "opennextjs-cloudflare build",
-    "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
+    "cf:build": "node scripts/write-version.mjs && opennextjs-cloudflare build",
+    "cf:preview": "npm run cf:build && opennextjs-cloudflare preview",
+    "cf:deploy": "npm run cf:build && opennextjs-cloudflare deploy",
+    "postinstall": "node scripts/write-version.mjs",
+    "changelog": "node scripts/gen-changelog.mjs",
+    "predev": "node scripts/gen-changelog.mjs",
+    "prebuild": "node scripts/gen-changelog.mjs",
+    "pretypecheck": "node scripts/gen-changelog.mjs",
+    "pretest": "node scripts/gen-changelog.mjs",
+    "prelint": "node scripts/gen-changelog.mjs"
   },
   "dependencies": {
     "@opennextjs/cloudflare": "^1.20.20",

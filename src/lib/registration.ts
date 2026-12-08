@@ -1,6 +1,6 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { DB } from "@/db";
-import { consultants, registrations, seminarConsultants } from "@/db/schema";
+import { consultants, registrations, seminarConsultants, seminars } from "@/db/schema";
 import { choosePoolConsultant, type PoolCandidate } from "./pool";
 import { normalizeEmail, personalCode } from "./tokens";
 
@@ -14,6 +14,7 @@ export type RegistrationInput = {
   answers?: Record<string, string | boolean>;
   timezone?: string | null;
   marketingConsent?: boolean;
+  whatsappConsent?: boolean;
 };
 
 export type Registration = typeof registrations.$inferSelect;
@@ -22,9 +23,12 @@ export type CreateResult =
   | { status: "created"; registration: Registration }
   | { status: "duplicate"; registration: Registration };
 
-type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
+export type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 
-async function pickPoolConsultant(tx: Tx, seminarId: string): Promise<string | null> {
+export async function pickPoolConsultant(tx: Tx, seminarId: string): Promise<string | null> {
+  // Manual distribution: pool registrants stay unassigned until an admin assigns them.
+  const [mode] = await tx.select({ m: seminars.distributionMode }).from(seminars).where(eq(seminars.id, seminarId)).limit(1);
+  if (mode?.m === "manual") return null;
   // Lock the seminar's pool rows so concurrent registrations are serialised.
   const rows = await tx.execute<{
     consultant_id: string;
@@ -35,7 +39,7 @@ async function pickPoolConsultant(tx: Tx, seminarId: string): Promise<string | n
     select sc.consultant_id, c.weight, sc.capacity, sc.last_pool_assigned_at
     from seminar_consultants sc
     join consultants c on c.id = sc.consultant_id
-    where sc.seminar_id = ${seminarId} and sc.in_pool = true and c.active = true
+    where sc.seminar_id = ${seminarId} and sc.in_pool = true and c.active = true and c.deleted_at is null
     order by sc.consultant_id
     for update of sc
   `);
@@ -120,6 +124,7 @@ export async function createRegistration(
           consentPrivacyAt: new Date(),
           consentVersion: CONSENT_VERSION,
           marketingConsent: input.marketingConsent ?? false,
+          whatsappConsent: !!(input.whatsappConsent && input.phone?.trim()),
         })
         .onConflictDoNothing({ target: [registrations.seminarId, registrations.emailNormalized] })
         .returning();
@@ -144,7 +149,7 @@ export async function syncSeminarConsultants(db: DB, tenantId: string, seminarId
   const list = await db
     .select({ id: consultants.id })
     .from(consultants)
-    .where(and(eq(consultants.tenantId, tenantId), eq(consultants.active, true)));
+    .where(and(eq(consultants.tenantId, tenantId), eq(consultants.active, true), isNull(consultants.deletedAt)));
   if (list.length === 0) return;
   await db
     .insert(seminarConsultants)

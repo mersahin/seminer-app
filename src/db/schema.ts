@@ -73,6 +73,8 @@ export const consultants = pgTable(
     active: boolean("active").notNull().default(true),
     /** Relative share of pool registrations (1 = normal, 2 = twice as many). */
     weight: integer("weight").notNull().default(1),
+    /** Soft delete: hidden from the panel and links, kept for past registrations and stats. */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("consultants_tenant_code_uq").on(t.tenantId, t.code)],
@@ -110,6 +112,16 @@ export const seminars = pgTable(
     ogImageUrl: text("og_image_url"),
     /** Show on the public home page (date + countdown). Off by default: links work without announcing the date. */
     listed: boolean("listed").notNull().default(false),
+    /** auto: pool registrations are spread fairly; manual: they stay unassigned until an admin assigns them. */
+    distributionMode: text("distribution_mode").$type<"auto" | "manual">().notNull().default("auto"),
+    /** Booking redirect for registrants without a consultant (e.g. a coordinator's WhatsApp link). */
+    poolFallbackUrl: text("pool_fallback_url"),
+    /** "We're waiting for you" email this many minutes after start to registrants who have not joined. null = off. */
+    waitingEmailAfterMin: integer("waiting_email_after_min").default(10),
+    /** After the seminar: "you missed it" email with the booking link to registrants who never joined. */
+    missedEmailEnabled: boolean("missed_email_enabled").notNull().default(true),
+    /** WhatsApp channel promoted in the confirmation email. */
+    whatsappChannelUrl: text("whatsapp_channel_url"),
     askPhone: boolean("ask_phone").notNull().default(true),
     phoneRequired: boolean("phone_required").notNull().default(false),
     formFields: jsonb("form_fields").$type<FormField[]>().notNull().default([]),
@@ -157,6 +169,8 @@ export const registrations = pgTable(
     consentPrivacyAt: timestamp("consent_privacy_at", { withTimezone: true }).notNull(),
     consentVersion: text("consent_version").notNull(),
     marketingConsent: boolean("marketing_consent").notNull().default(false),
+    /** Opt-in for reminders via WhatsApp to the given phone number (DSGVO: separate, optional consent). */
+    whatsappConsent: boolean("whatsapp_consent").notNull().default(false),
     lastEmailSentAt: timestamp("last_email_sent_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
@@ -191,7 +205,7 @@ export const emailMessages = pgTable(
     registrationId: uuid("registration_id")
       .notNull()
       .references(() => registrations.id, { onDelete: "cascade" }),
-    kind: text("kind").$type<"confirmation" | "resend" | "reminder_24h" | "reminder_1h" | "starting_now">().notNull(),
+    kind: text("kind").$type<"confirmation" | "resend" | "reminder_5d" | "reminder_3d" | "reminder_24h" | "reminder_1h" | "starting_now" | "reminder_waiting" | "reminder_missed">().notNull(),
     providerMessageId: text("provider_message_id"),
     status: text("status").notNull().default("queued"),
     error: text("error"),
@@ -208,3 +222,42 @@ export const emailMessages = pgTable(
       .where(sql`kind like 'reminder_%'`),
   ],
 );
+
+/**
+ * Audit trail: who did what, when. DSGVO: no plain personal data here.
+ * Emails are masked, IPs are stored only as a keyed hash; rows are purged after 12 months.
+ */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    tenantId: uuid("tenant_id"),
+    /** admin | public | system | webhook */
+    actorType: text("actor_type").$type<"admin" | "public" | "system" | "webhook">().notNull(),
+    actorId: uuid("actor_id"),
+    /** Admin email for staff accounts (not a data subject of the seminar), otherwise empty. */
+    actorLabel: text("actor_label"),
+    /** e.g. auth.login, seminar.update, registration.delete, export.csv, system.error */
+    action: text("action").notNull(),
+    level: text("level").$type<"info" | "warn" | "error">().notNull().default("info"),
+    entityType: text("entity_type"),
+    entityId: text("entity_id"),
+    details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
+    ipHash: text("ip_hash"),
+    country: text("country"),
+    requestId: text("request_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("audit_log_created_idx").on(t.createdAt),
+    index("audit_log_action_idx").on(t.action, t.createdAt),
+    index("audit_log_entity_idx").on(t.entityType, t.entityId),
+  ],
+);
+
+/** Small key/value store for ops state: alert de-duplication, cron heartbeats, last backup. */
+export const opsState = pgTable("ops_state", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").$type<Record<string, unknown>>().notNull().default({}),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

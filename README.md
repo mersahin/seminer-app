@@ -7,6 +7,8 @@ Seminer kayıt ve akıllı link yönlendirme uygulaması. Next.js 16 (App Router
 - **Seminer**: başlık, açıklama, slug, dil (TR/DE), Almanya saatine göre başlangıç, süre, toplantı linki, yönlendirme zamanları, seminere özel form alanları.
 - **Danışman linkleri** `/s/{seminer}/{kod}`: kayıt o danışmana yazılır. **Genel link** `/s/{seminer}`: kayıt havuza düşer ve adil dağıtılır.
 - **Havuz algoritması**: kapasitesi dolmamış danışmanlar arasında en düşük `toplam kayıt / ağırlık` kazanır (kendi linkinden gelenler de sayılır), eşitlikte en uzun süredir havuzdan kayıt almamış olan. Satır kilidiyle eşzamanlı kayıtlarda da adil.
+- **Dağıtım modu (seminer bazında)**: *Otomatik* (yukarıdaki adil dağıtım) veya *Manuel*: genel linkten gelenler atanmamış kalır, admin seminer sayfasında "Atanmamış" filtresiyle seçip istediği danışmana toplu atar (veya havuza geri alır).
+- **Havuz yedek linki** (`seminars.pool_fallback_url`): danışmanı olmayanlar (atanmamış, silinmiş danışman, genel link) randevu aşamasında buraya yönlenir, ör. koordinatörün WhatsApp linki. Boşsa seminerin / genel varsayılan randevu linki.
 - **Çift kayıt yok**: aynı e-posta (büyük/küçük harf duyarsız) ikinci kez kayıt olamaz; "zaten kayıtlısınız" denir ve kişisel link yeniden gönderilir.
 - **Kişisel link** `/j/{token}`: takvime ekleme (Google, Outlook, .ics) ve link kopyalama.
 - **Aşamalı yönlendirme** (`src/lib/phase.ts`):
@@ -18,14 +20,18 @@ Seminer kayıt ve akıllı link yönlendirme uygulaması. Next.js 16 (App Router
 | 45. dk → seminer sonu | Danışmanın randevu linki | Danışmanın randevu linki (genel link: varsayılan) |
 | Seminer bitti | Danışmanın randevu linki | Bir sonraki yayındaki seminer, yoksa randevu linki |
 
-  Danışmanın randevu linki yoksa seminerin, o da yoksa genel ayarlardaki varsayılan randevu linki kullanılır. Toplantı linki katılımcıya hiçbir zaman doğrudan gösterilmez.
-- **E-posta** (Brevo): onay maili + .ics eki, 24 saat ve 1 saat önce hatırlatma (Worker cron, 15 dk'da bir). Brevo webhook ile teslim/açılma durumları.
+  Danışmanın randevu linki yoksa seminerin, o da yoksa genel ayarlardaki varsayılan randevu linki kullanılır. Randevu linki her tıklamada veritabanından okunur: panelde değiştirilen link, daha önce paylaşılmış tüm linklerde hemen geçerli olur. Toplantı linki katılımcıya hiçbir zaman doğrudan gösterilmez.
+- **E-posta serisi** (Brevo, Worker cron 15 dk'da bir, `src/lib/reminders.ts`): onay maili (.ics eki, seminerde WhatsApp kanal linki girildiyse "kanala katıl" kutusu), sonra **5 gün, 3 gün, 1 gün, 1 saat önce** her biri farklı konu ve içerikle hatırlatma, toplantı açılınca "Başlıyoruz". Katılmayanlara (toplantı tıklaması olmayan kayıtlılar): başlangıçtan X dk sonra "Sizi bekliyoruz" (`seminars.waiting_email_after_min`, null = kapalı) ve seminer bitince randevu linkli "Sizi göremedik" (`seminars.missed_email_enabled`). Hatırlatma zamanından sonra kayıt olan o hatırlatmayı almaz; geç kalan cron/deploy için tolerans penceresi var. Brevo webhook ile teslim/açılma durumları.
+- **WhatsApp hatırlatma** (şimdilik yarı otomatik): kayıt formunda ayrı, isteğe bağlı WhatsApp onayı (`registrations.whatsapp_consent`). Seminer > **WhatsApp listesi**: yalnızca onay verenler, aşama seçimi (kayıt sonrası, 5g, 3g, 1g, 1s, başlıyor), "WhatsApp'ta aç" butonu hazır mesaj + kişisel linkle açılır; CSV dışa aktarma. Otomatik gönderim (WhatsApp Business API) sonraki adım.
+- **Yenilikler sayfası** (`/admin/changelog`): `CHANGELOG.md` build sırasında gömülür (`scripts/gen-changelog.mjs`, npm pre-script'leri) ve panelde Türkçe tarihlerle gösterilir.
 - **Admin**: seminerler, danışman bazında link açılma / kendi kaydı / havuz / toplantıya giriş / randevu tıklaması / e-posta durumları, kayıt listesi ve arama, yeniden atama, mail tekrar gönderme, silme (DSGVO), CSV dışa aktarma, seminer kopyalama.
+- **Danışman silme**: admin ve süper admin silebilir (onay penceresiyle). Kaydı olmayan danışman tamamen silinir; kaydı olan arşivlenir (`consultants.deleted_at`): linkleri genel link gibi çalışır, kayıtlıları varsayılan randevu linkine gider, istatistikler korunur, istenirse bitmemiş seminerlerdeki kayıtları havuza dağıtılır, geri alınabilir.
 - **Görsel metrikler**: son 30 gün ve seminer bazında günlük kayıt grafiği (danışman linki / havuz), dönüşüm hunisi (sayfa açılma → kayıt → toplantı → randevu), danışman sıralaması, katılım ve e-posta teslim/açılma oranları. Renkler renk körlüğü testinden geçirildi; tüm grafiklerde üzerine gelince ayrıntı ve tablo görünümü var.
 - **Roller**: süper admin (dmn@) admin hesabı açar, kapatır, şifre sıfırlar; her admin kendi şifresini değiştirir.
 - **Kısa kişisel kodlar**: `/j/{kod}` 6 karakter (ör. `bakem4`), ezberlenebilir. Link ve form istekleri Workers rate limit ile korunur.
 - **Paylaşım önizlemesi**: site, seminer ve danışman linkleri için otomatik markalı OG görseli (WhatsApp vb.); seminere özel görsel URL'si girilebilir.
 - **DSGVO temelleri**: zorunlu gizlilik onayı (zaman + versiyon kaydı), isteğe bağlı pazarlama onayı, IP/UA saklanmaz, yalnızca teknik olarak gerekli çerez, Datenschutz ve Impressum taslak sayfaları (hukukçu kontrolü gerekir).
+- **İşlem kaydı (audit log) ve sistem durumu**: tüm admin hareketleri (giriş/başarısız giriş, seminer/danışman/ayar değişikliği, kayıt silme/taşıma, CSV dışa aktarma, admin hesapları), yeni kayıtlar, bot/limit engelleri, uygulama hataları ve zamanlanmış işler `audit_log` tablosunda; süper admin için **Admin > Kayıtlar** sayfası (filtreler + canlı sağlık paneli). Ayrıntı için aşağıdaki "İzleme ve operasyon".
 - **Multi-tenant hazırlığı**: tüm tablolarda `tenant_id`; MVP tek firma (`DEFAULT_TENANT_SLUG`).
 
 ## Ortamlar
@@ -36,6 +42,24 @@ Seminer kayıt ve akıllı link yönlendirme uygulaması. Next.js 16 (App Router
 | Test (demo verili) | https://test.almanyada-emlak.com | `seminer-app-test` (`--env test`) | Neon `seminer_test` |
 
 `almanyada-emlak.de` her host için `.com`'a 301 yönlendirir (`redirect-de/`). Demo veri: `scripts/seed-demo.ts` (yalnızca test DB'de çalışır). Değişiklikler için `CHANGELOG.md`.
+
+## İzleme ve operasyon
+
+| Parça | Nerede | Ne yapar |
+|---|---|---|
+| Yapılandırılmış log | `src/lib/log.ts`, Cloudflare > Workers > Logs | Her satır JSON (`level`, `msg`, `requestId` = cf-ray, ...). E-postalar maskelenir, kişisel link token'ı loglanmaz. |
+| Hata takibi | `src/instrumentation.ts` | Next.js'in yakaladığı her sunucu hatası → log + `audit_log` (`system.error`). |
+| İşlem kaydı | `src/lib/audit.ts`, `audit_log` | Kim, ne, ne zaman. IP yerine aylık değişen anahtarla HMAC özeti, ülke kodu. 12 ay sonra silinir. |
+| Sağlık uç noktası | `GET /api/health` | `{ ok, db.ms, version }`, DB yoksa 503. |
+| Ops kontrolleri | `src/lib/ops.ts`, cron `*/15` | DB gecikmesi, cron nabzı, başarısız/geri dönen e-postalar, 15 dk'daki hatalar, başarısız giriş patlaması, 24 saat içinde başlayan seminerde toplantı/randevu linki eksikliği, yedek gecikmesi. |
+| Alarm e-postası | `worker.ts` (`ALERTS` send_email) | Cloudflare Email Routing üzerinden (Brevo'dan bağımsız). Alıcı: aktif süper adminler (Email Routing'de doğrulanmış adres olmalı). Aynı sorun 6 saatte bir tekrar, düzelince "Düzeldi" e-postası. |
+| Günlük özet | cron `0 5 * * *` | Son 24 saat: kayıt, tıklama, e-posta, hata, giriş, dışa aktarma. |
+| Uptime | `uptime/` (Worker `seminer-uptime`, 5 dk) | Uygulamadan bağımsız; canlı, test ve marka sitesini yoklar, 2 ardışık hatada alarm + düzelince haber. Alıcıları uygulamanın yazdığı KV anahtarından (`alert_to`) okur. |
+| Yedek | cron `0 5 * * *` → R2 `seminer-backups/db/YYYY-MM-DD.json` | İş tablolarının gece JSON kopyası, 30 gün saklanır. Ek olarak Neon point-in-time restore (Neon konsolu > Branches > Restore). |
+
+**Geri yükleme**: (1) Son dakikalara dönmek için Neon konsolunda *Restore* ile yeni branch açıp Hyperdrive'ı ona çevir. (2) Mantıksal kopya için R2'deki JSON dosyasını indir; `data.<tablo>` dizileri `counts` sırasıyla (`tenants` → `email_messages`) tablolara eklenir.
+
+**Uptime Worker kurulumu** (bir kez): `npx wrangler kv namespace create seminer-uptime-state` → id'yi hem `wrangler.jsonc` (`UPTIME_STATE`) hem `uptime/wrangler.jsonc` (`STATE`) içine yaz; `npx wrangler r2 bucket create seminer-backups`; `cd uptime && npx wrangler deploy`.
 
 ## Yerel geliştirme
 

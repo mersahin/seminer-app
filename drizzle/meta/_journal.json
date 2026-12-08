@@ -29,6 +29,27 @@
       "when": 1796444287373,
       "tag": "0003_seminar_listed",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796514791085,
+      "tag": "0004_consultant_soft_delete",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796515010171,
+      "tag": "0005_audit_ops",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796567178854,
+      "tag": "0006_seminar_distribution_reminders",
+      "breakpoints": true
     }
   ]
 }

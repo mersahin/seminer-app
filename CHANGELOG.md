@@ -6,6 +6,27 @@ Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
 - **Kişisel linkte geri sayım ve otomatik yönlendirme**: kayıtlı kişi linkine seminerden önce tıklarsa büyük bir geri sayım görür (gün/saat/dakika/saniye, sekme başlığında da). Giriş açıldığında (seminere özel "X dk önce" ayarı) sayfa kendiliğinden toplantı linkine geçer; tıklama yine kayda düşer. Saat, cihaz saati yanlış olsa da sunucu saatine göre sayar; izleyicinin kendi saat dilimi de gösterilir. Toplantı linki henüz girilmemişse sayfa dakikada bir kontrol eder.
 
+## 2026-12-06
+
+- **Yenilikler sayfası**: admin menüsünde "Yenilikler". Bu değişiklik listesi artık panelde de görünüyor.
+- **Manuel havuz dağıtımı** (seminer bazında): seminer formunda "Otomatik / Manuel" seçimi. Manuelde genel linkten gelen kayıtlar atanmamış kalır; seminer sayfasında "Atanmamış" filtresi, kutularla seçip istediğin danışmana **toplu atama** ya da havuza geri alma.
+- **Havuz yedek linki**: danışmanı olmayanlar (atanmamış kayıtlar, genel link) randevu aşamasında seminerde girilen linke gider, ör. Betül'ün WhatsApp linki.
+- **Randevu linkleri her an değiştirilebilir**: yönlendirme her tıklamada güncel linki okur, daha önce dağıtılmış linkler de yeni adrese gider (doğrulandı, README'ye yazıldı).
+- **E-posta serisi**: onay e-postası (takvim dosyası + WhatsApp kanal linki), ardından **5 gün, 3 gün, 1 gün ve 1 saat önce** her biri farklı konu ve içerikle hatırlatma, başlarken "Şimdi katıl". Seminer sayfasında gönderim takvimi görünür.
+- **Katılmayanlara otomatik e-posta**: seminer başladıktan X dk sonra (varsayılan 10, seminer bazında açılıp kapatılabilir) toplantıya girmemiş kayıtlılara **"Sizi bekliyoruz"** e-postası, katılma butonuyla. Seminer bitince hâlâ katılmamış olanlara **"Sizi göremedik"** e-postası, ücretsiz randevu butonuyla. Kayıt listesinde "Katılmayanlar" filtresi ve "katıldı" etiketi.
+- **WhatsApp hatırlatma listesi**: kayıt formunda isteğe bağlı "WhatsApp ile hatırlatma" onayı (Datenschutz güncellendi). Seminer > WhatsApp listesi: yalnızca onay verenler, aşamaya göre hazır mesajlı "WhatsApp'ta aç" butonu ve CSV. Migration `0006`.
+- **Danışman silme** (admin ve süper admin): listede ve danışman sayfasında "Sil" + onay penceresi. Kaydı/tıklaması olmayan danışman tamamen silinir (kod tekrar kullanılabilir). Kaydı olan danışman arşivlenir: listeden ve havuzdan çıkar, paylaşılmış linkleri genel seminer linki gibi çalışır, kayıtlıların randevu yönlendirmesi varsayılan randevu linkine gider, geçmiş istatistikler "(silindi)" etiketiyle korunur. İsteğe bağlı: bitmemiş seminerlerdeki kayıtları havuzdaki diğer danışmanlara dağıt. "Silinen danışmanlar" bölümünden geri alınabilir. Migration `0004`.
+- **Profesyonel izleme altyapısı** (#15):
+  - **İşlem kaydı (audit log)**: tüm admin hareketleri, yeni/tekrar kayıtlar, bot ve limit engelleri, CSV dışa aktarma, hatalar ve zamanlanmış işler kayıt altında. DSGVO: e-postalar maskeli, IP yerine özet, 12 ay saklama.
+  - **Admin > Kayıtlar** sayfası (süper admin): filtrelenebilir kayıt listesi + canlı sistem durumu (DB, son cron, son yedek, hatalar, e-posta).
+  - **Yapılandırılmış JSON log** (Cloudflare Workers Logs), istek kimliği, sürüm numarası `/api/health`'te.
+  - **Hata takibi**: her sunucu hatası loga ve kayıtlara düşer.
+  - **Alarm e-postaları** (Cloudflare Email Routing, Brevo'dan bağımsız): DB, cron, e-posta hataları, hata patlaması, başarısız giriş saldırısı, toplantı linki eksik seminer. Tekrarsız, düzelince haber.
+  - **Günlük özet e-postası** her sabah.
+  - **Bağımsız uptime Worker'ı** (5 dk'da bir canlı, test ve marka sitesi).
+  - **Gece yedeği** R2'ye (30 gün) + Neon point-in-time restore notları.
+  - Migration `0005` (audit_log, ops_state).
+
 ## 2026-12-05
 
 - **Bot koruması (Cloudflare Turnstile)**: kayıt formu ve sunucu doğrulaması hazır; `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET` tanımlanınca devreye girer (test ortamında test anahtarlarıyla açık). Datenschutz'a not eklendi.

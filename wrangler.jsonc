@@ -6,14 +6,24 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "seminer-app" }],
-  "observability": { "enabled": true },
+  // Workers Logs: every console line (structured JSON from src/lib/log.ts) is stored and searchable
+  // in Cloudflare > Workers > seminer-app > Logs.
+  "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "enabled": true, "invocation_logs": true } },
   "ratelimits": [
     { "name": "LINK_LIMITER", "namespace_id": "1001", "simple": { "limit": 40, "period": 60 } },
     { "name": "FORM_LIMITER", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } }
   ],
 
   "routes": [{ "pattern": "seminer.almanyada-emlak.com", "custom_domain": true }],
-  "triggers": { "crons": ["*/15 * * * *"] },
+  // */15: reminders + retention + ops checks/alerts. 0 5: nightly backup + daily digest (06/07 Berlin).
+  "triggers": { "crons": ["*/15 * * * *", "0 5 * * *"] },
+  // Alert emails via Cloudflare Email Routing (works even when Brevo is down).
+  // Recipients = active superadmins; they must be verified destination addresses in Email Routing.
+  "send_email": [{ "name": "ALERTS" }],
+  // Shared with the seminer-uptime Worker (uptime/): we publish alert recipients there.
+  "kv_namespaces": [{ "binding": "UPTIME_STATE", "id": "REPLACE_WITH_KV_ID" }],
+  // Nightly JSON backups, 30 days retention (worker.ts). Private bucket.
+  "r2_buckets": [{ "binding": "BACKUP_BUCKET", "bucket_name": "seminer-backups" }],
   // Neon Frankfurt via Hyperdrive (pooling + edge connection setup).
   "hyperdrive": [
     {
@@ -24,7 +34,8 @@
   ],
   // APP_URL, AUTH_SECRET, DATABASE_URL, CRON_SECRET, BREVO_* are Worker secrets (set by the deploy workflow).
   "vars": {
-    "DEFAULT_TENANT_SLUG": "default"
+    "DEFAULT_TENANT_SLUG": "default",
+    "ALERT_FROM": "monitor@almanyada-emlak.com"
   },
   // Test environment: test.almanyada-emlak.com, separate database, no emails, no cron.
   "env": {
@@ -44,7 +55,10 @@
         { "name": "LINK_LIMITER", "namespace_id": "2001", "simple": { "limit": 40, "period": 60 } },
         { "name": "FORM_LIMITER", "namespace_id": "2002", "simple": { "limit": 10, "period": 60 } }
       ],
-      "vars": { "DEFAULT_TENANT_SLUG": "default", "TEST_ENV": "1" }
+      "vars": { "DEFAULT_TENANT_SLUG": "default", "TEST_ENV": "1", "ALERT_FROM": "monitor@almanyada-emlak.com" },
+      "send_email": [],
+      "kv_namespaces": [],
+      "r2_buckets": []
     }
   }
 }

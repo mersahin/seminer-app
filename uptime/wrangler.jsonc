@@ -1,0 +1,18 @@
+{
+  // Independent uptime monitor: runs even if the app Worker is broken or mis-deployed.
+  // Deploy: cd uptime && npx wrangler deploy
+  // Alert recipients are not configured here: the app's ops cron writes the active superadmin
+  // addresses into the shared KV key "alert_to" (so no personal address lives in this public repo).
+  "name": "seminer-uptime",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "observability": { "enabled": true },
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "kv_namespaces": [{ "binding": "STATE", "id": "REPLACE_WITH_KV_ID" }],
+  "send_email": [{ "name": "ALERTS" }],
+  "vars": {
+    "ALERT_FROM": "monitor@almanyada-emlak.com",
+    "TARGETS": "[{\"name\":\"Seminer (canlı)\",\"url\":\"https://seminer.almanyada-emlak.com/api/health\",\"json\":true},{\"name\":\"Seminer (test)\",\"url\":\"https://test.almanyada-emlak.com/api/health\",\"json\":true},{\"name\":\"Marka sitesi\",\"url\":\"https://almanyada-emlak.com/\"}]"
+  }
+}

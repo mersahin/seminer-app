@@ -130,6 +130,12 @@ export function RegistrationForm({ seminarSlug, refCode, quick, askPhone, phoneR
           </span>
         </label>
         <Err msg={err["consent"]} />
+        {!quick && askPhone && (
+          <label className="flex items-start gap-2 text-zinc-600">
+            <input type="checkbox" name="whatsapp" className="mt-1" defaultChecked={v.whatsapp === "on"} />
+            <span>{d.whatsappConsent}</span>
+          </label>
+        )}
         {!quick && (
           <label className="flex items-start gap-2 text-zinc-600">
             <input type="checkbox" name="marketing" className="mt-1" defaultChecked={v.marketing === "on"} />

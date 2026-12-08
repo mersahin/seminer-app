@@ -40,6 +40,10 @@ export default async function Datenschutz() {
           Einwilligung nach Art. 6 Abs. 1 lit. a DSGVO). Die Zuordnung zu Beratern und die anonyme Link-Statistik dienen
           unserem berechtigten Interesse an der Organisation und Auswertung unserer Seminare (Art. 6 Abs. 1 lit. f DSGVO).
           E-Mails zu künftigen Seminaren erhalten Sie nur, wenn Sie dies gesondert angekreuzt haben (Art. 6 Abs. 1 lit. a DSGVO).
+          Erinnerungen per WhatsApp an Ihre Telefonnummer erhalten Sie nur, wenn Sie dies bei der Anmeldung gesondert
+          angekreuzt haben (Art. 6 Abs. 1 lit. a DSGVO); die Einwilligung können Sie jederzeit widerrufen, z. B. per Antwort
+          „STOP“ oder per E-Mail. Für den Versand nutzen wir WhatsApp (WhatsApp Ireland Ltd. / Meta Platforms Ireland Ltd.),
+          dabei kann eine Übermittlung in die USA stattfinden (EU-US Data Privacy Framework).
         </p>
 
         <H>4. Empfänger und Auftragsverarbeiter</H>
