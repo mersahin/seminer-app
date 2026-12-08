@@ -27,6 +27,7 @@ Seminer kayıt ve akıllı link yönlendirme uygulaması. Next.js 16 (App Router
 - **Kısa kişisel kodlar**: `/j/{kod}` 6 karakter (ör. `bakem4`), ezberlenebilir. Link ve form istekleri Workers rate limit ile korunur.
 - **Paylaşım önizlemesi**: site, seminer ve danışman linkleri için otomatik markalı OG görseli (WhatsApp vb.); seminere özel görsel URL'si girilebilir.
 - **DSGVO temelleri**: zorunlu gizlilik onayı (zaman + versiyon kaydı), isteğe bağlı pazarlama onayı, IP/UA saklanmaz, yalnızca teknik olarak gerekli çerez, Datenschutz ve Impressum taslak sayfaları (hukukçu kontrolü gerekir).
+- **İşlem kaydı (audit log) ve sistem durumu**: tüm admin hareketleri (giriş/başarısız giriş, seminer/danışman/ayar değişikliği, kayıt silme/taşıma, CSV dışa aktarma, admin hesapları), yeni kayıtlar, bot/limit engelleri, uygulama hataları ve zamanlanmış işler `audit_log` tablosunda; süper admin için **Admin > Kayıtlar** sayfası (filtreler + canlı sağlık paneli). Ayrıntı için aşağıdaki "İzleme ve operasyon".
 - **Multi-tenant hazırlığı**: tüm tablolarda `tenant_id`; MVP tek firma (`DEFAULT_TENANT_SLUG`).
 
 ## Ortamlar
@@ -37,6 +38,24 @@ Seminer kayıt ve akıllı link yönlendirme uygulaması. Next.js 16 (App Router
 | Test (demo verili) | https://test.almanyada-emlak.com | `seminer-app-test` (`--env test`) | Neon `seminer_test` |
 
 `almanyada-emlak.de` her host için `.com`'a 301 yönlendirir (`redirect-de/`). Demo veri: `scripts/seed-demo.ts` (yalnızca test DB'de çalışır). Değişiklikler için `CHANGELOG.md`.
+
+## İzleme ve operasyon
+
+| Parça | Nerede | Ne yapar |
+|---|---|---|
+| Yapılandırılmış log | `src/lib/log.ts`, Cloudflare > Workers > Logs | Her satır JSON (`level`, `msg`, `requestId` = cf-ray, ...). E-postalar maskelenir, kişisel link token'ı loglanmaz. |
+| Hata takibi | `src/instrumentation.ts` | Next.js'in yakaladığı her sunucu hatası → log + `audit_log` (`system.error`). |
+| İşlem kaydı | `src/lib/audit.ts`, `audit_log` | Kim, ne, ne zaman. IP yerine aylık değişen anahtarla HMAC özeti, ülke kodu. 12 ay sonra silinir. |
+| Sağlık uç noktası | `GET /api/health` | `{ ok, db.ms, version }`, DB yoksa 503. |
+| Ops kontrolleri | `src/lib/ops.ts`, cron `*/15` | DB gecikmesi, cron nabzı, başarısız/geri dönen e-postalar, 15 dk'daki hatalar, başarısız giriş patlaması, 24 saat içinde başlayan seminerde toplantı/randevu linki eksikliği, yedek gecikmesi. |
+| Alarm e-postası | `worker.ts` (`ALERTS` send_email) | Cloudflare Email Routing üzerinden (Brevo'dan bağımsız). Alıcı: aktif süper adminler (Email Routing'de doğrulanmış adres olmalı). Aynı sorun 6 saatte bir tekrar, düzelince "Düzeldi" e-postası. |
+| Günlük özet | cron `0 5 * * *` | Son 24 saat: kayıt, tıklama, e-posta, hata, giriş, dışa aktarma. |
+| Uptime | `uptime/` (Worker `seminer-uptime`, 5 dk) | Uygulamadan bağımsız; canlı, test ve marka sitesini yoklar, 2 ardışık hatada alarm + düzelince haber. Alıcıları uygulamanın yazdığı KV anahtarından (`alert_to`) okur. |
+| Yedek | cron `0 5 * * *` → R2 `seminer-backups/db/YYYY-MM-DD.json` | İş tablolarının gece JSON kopyası, 30 gün saklanır. Ek olarak Neon point-in-time restore (Neon konsolu > Branches > Restore). |
+
+**Geri yükleme**: (1) Son dakikalara dönmek için Neon konsolunda *Restore* ile yeni branch açıp Hyperdrive'ı ona çevir. (2) Mantıksal kopya için R2'deki JSON dosyasını indir; `data.<tablo>` dizileri `counts` sırasıyla (`tenants` → `email_messages`) tablolara eklenir.
+
+**Uptime Worker kurulumu** (bir kez): `npx wrangler kv namespace create seminer-uptime-state` → id'yi hem `wrangler.jsonc` (`UPTIME_STATE`) hem `uptime/wrangler.jsonc` (`STATE`) içine yaz; `npx wrangler r2 bucket create seminer-backups`; `cd uptime && npx wrangler deploy`.
 
 ## Yerel geliştirme
 

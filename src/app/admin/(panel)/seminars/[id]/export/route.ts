@@ -1,6 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { consultants, registrations, seminars } from "@/db/schema";
+import { adminActor, audit } from "@/lib/audit";
 import { getAdmin } from "@/lib/auth";
 import { getTenant } from "@/lib/data";
 
@@ -11,7 +12,8 @@ const cell = (v: unknown) => {
 };
 
 export async function GET(_req: Request, ctx: RouteContext<"/admin/seminars/[id]/export">) {
-  if (!(await getAdmin())) return new Response("Unauthorized", { status: 401 });
+  const me = await getAdmin();
+  if (!me) return new Response("Unauthorized", { status: 401 });
   const { id } = await ctx.params;
   const tenant = await getTenant();
   const db = getDb();
@@ -23,6 +25,8 @@ export async function GET(_req: Request, ctx: RouteContext<"/admin/seminars/[id]
     .leftJoin(consultants, eq(consultants.id, registrations.consultantId))
     .where(eq(registrations.seminarId, s.id))
     .orderBy(asc(registrations.createdAt));
+  // Exporting personal data is a sensitive operation: always on the audit trail.
+  await audit({ actor: adminActor(me), action: "export.csv", level: "warn", entityType: "seminar", entityId: s.id, details: { rows: rows.length } });
   const fieldKeys = s.formFields.map((f) => f.key);
   const header = ["Vorname", "Nachname", "E-Mail", "Telefon", "Berater", "Quelle", "Zeitzone", "Angemeldet", "Marketing", ...s.formFields.map((f) => f.label)];
   const lines = [header.map(cell).join(";")];
