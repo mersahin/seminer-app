@@ -73,6 +73,8 @@ export const consultants = pgTable(
     active: boolean("active").notNull().default(true),
     /** Relative share of pool registrations (1 = normal, 2 = twice as many). */
     weight: integer("weight").notNull().default(1),
+    /** Soft delete: hidden from the panel and links, kept for past registrations and stats. */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("consultants_tenant_code_uq").on(t.tenantId, t.code)],

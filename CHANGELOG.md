@@ -2,6 +2,10 @@
 
 Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
+## 2026-12-06
+
+- **Danışman silme** (admin ve süper admin): listede ve danışman sayfasında "Sil" + onay penceresi. Kaydı/tıklaması olmayan danışman tamamen silinir (kod tekrar kullanılabilir). Kaydı olan danışman arşivlenir: listeden ve havuzdan çıkar, paylaşılmış linkleri genel seminer linki gibi çalışır, kayıtlıların randevu yönlendirmesi varsayılan randevu linkine gider, geçmiş istatistikler "(silindi)" etiketiyle korunur. İsteğe bağlı: bitmemiş seminerlerdeki kayıtları havuzdaki diğer danışmanlara dağıt. "Silinen danışmanlar" bölümünden geri alınabilir. Migration `0004`.
+
 ## 2026-12-05
 
 - **Bot koruması (Cloudflare Turnstile)**: kayıt formu ve sunucu doğrulaması hazır; `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET` tanımlanınca devreye girer (test ortamında test anahtarlarıyla açık). Datenschutz'a not eklendi.

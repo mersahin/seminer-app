@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -10,6 +10,7 @@ import { createSession, destroySession, hashPassword, requireAdmin, requireSuper
 import { getTenant } from "@/lib/data";
 import { sendRegistrationEmail } from "@/lib/email";
 import { syncSeminarConsultants } from "@/lib/registration";
+import { deleteConsultant, restoreConsultant } from "@/lib/consultants";
 import { isValidTimeZone, zonedLocalToUtc } from "@/lib/time";
 import { slugify } from "@/lib/tokens";
 
@@ -157,6 +158,14 @@ export async function reassignRegistrationAction(form: FormData) {
   const tenant = await getTenant();
   const id = str(form, "registrationId");
   const consultantId = str(form, "consultantId") || null;
+  if (consultantId) {
+    const [c] = await getDb()
+      .select({ id: consultants.id })
+      .from(consultants)
+      .where(and(eq(consultants.id, consultantId), eq(consultants.tenantId, tenant.id), isNull(consultants.deletedAt)))
+      .limit(1);
+    if (!c) return;
+  }
   const [r] = await getDb()
     .update(registrations)
     .set({ consultantId })
@@ -213,7 +222,10 @@ export async function saveConsultantAction(_: FormState, form: FormData): Promis
       active: id ? form.get("active") === "on" : true,
     };
     if (id) {
-      await db.update(consultants).set(values).where(and(eq(consultants.id, id), eq(consultants.tenantId, tenant.id)));
+      await db
+        .update(consultants)
+        .set(values)
+        .where(and(eq(consultants.id, id), eq(consultants.tenantId, tenant.id), isNull(consultants.deletedAt)));
     } else {
       await db.insert(consultants).values({ ...values, tenantId: tenant.id });
     }
@@ -222,12 +234,29 @@ export async function saveConsultantAction(_: FormState, form: FormData): Promis
     for (const s of list) await syncSeminarConsultants(db, tenant.id, s.id);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    if (msg.includes("consultants_tenant_code_uq")) return { error: "Bu kod başka bir danışmanda kullanılıyor" };
+    if (msg.includes("consultants_tenant_code_uq"))
+      return { error: "Bu kod başka bir danışmanda (silinmişler dahil) kullanılıyor. Silinen danışmanı geri alabilir ya da başka kod seçebilirsin." };
     return { error: msg };
   }
   revalidatePath("/admin/consultants");
   if (id) redirect("/admin/consultants");
   return { ok: "Kaydedildi" };
+}
+
+export async function deleteConsultantAction(form: FormData) {
+  await requireAdmin();
+  const tenant = await getTenant();
+  await deleteConsultant(getDb(), tenant.id, str(form, "id"), { redistribute: form.get("redistribute") === "on" });
+  revalidatePath("/admin/consultants");
+  revalidatePath("/admin");
+  redirect("/admin/consultants");
+}
+
+export async function restoreConsultantAction(form: FormData) {
+  await requireAdmin();
+  const tenant = await getTenant();
+  await restoreConsultant(getDb(), tenant.id, str(form, "id"));
+  revalidatePath("/admin/consultants");
 }
 
 // ---------- account ----------
