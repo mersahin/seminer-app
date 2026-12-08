@@ -15,7 +15,13 @@
     "cf:build": "node scripts/write-version.mjs && opennextjs-cloudflare build",
     "cf:preview": "npm run cf:build && opennextjs-cloudflare preview",
     "cf:deploy": "npm run cf:build && opennextjs-cloudflare deploy",
-    "postinstall": "node scripts/write-version.mjs"
+    "postinstall": "node scripts/write-version.mjs",
+    "changelog": "node scripts/gen-changelog.mjs",
+    "predev": "node scripts/gen-changelog.mjs",
+    "prebuild": "node scripts/gen-changelog.mjs",
+    "pretypecheck": "node scripts/gen-changelog.mjs",
+    "pretest": "node scripts/gen-changelog.mjs",
+    "prelint": "node scripts/gen-changelog.mjs"
   },
   "dependencies": {
     "@opennextjs/cloudflare": "^1.20.20",

@@ -43,6 +43,13 @@
       "when": 1796515010171,
       "tag": "0005_audit_ops",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796567178854,
+      "tag": "0006_seminar_distribution_reminders",
+      "breakpoints": true
     }
   ]
 }
