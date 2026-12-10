@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -86,6 +86,41 @@ function parseFormFields(raw: string): FormField[] {
     });
 }
 
+/** Is this slug free in the tenant (ignoring the seminar being edited)? Plus the next free "-N" variant. One query. */
+async function slugAvailability(db: ReturnType<typeof getDb>, tenantId: string, slug: string, excludeId?: string) {
+  const rows = await db
+    .select({ id: seminars.id, title: seminars.title, status: seminars.status, slug: seminars.slug })
+    .from(seminars)
+    .where(and(eq(seminars.tenantId, tenantId), sql`(${seminars.slug} = ${slug} or ${seminars.slug} like ${slug.replace(/[%_\\]/g, "\\$&") + "-%"})`));
+  const used = new Set(rows.filter((r) => r.id !== excludeId).map((r) => r.slug));
+  const clash = rows.find((r) => r.slug === slug && r.id !== excludeId);
+  let free = "";
+  for (let i = 2; i < 1000 && !free; i++) if (!used.has(`${slug}-${i}`)) free = `${slug}-${i}`;
+  return { clash: clash ? { title: clash.title, status: clash.status } : undefined, free };
+}
+
+export type SlugCheck = { slug: string; auto: boolean; ok: boolean; takenBy?: string; archived?: boolean; willUse?: string; suggestion?: string };
+
+/** Live check for the seminar form: which link will this seminar get? */
+export async function checkSlugAction(input: { slug: string; title: string; id?: string }): Promise<SlugCheck> {
+  await requireAdmin();
+  const tenant = await getTenant();
+  const typed = slugify(input.slug ?? "");
+  const slug = typed || slugify(input.title ?? "");
+  if (!slug) return { slug: "", auto: !typed, ok: false };
+  const { clash, free } = await slugAvailability(getDb(), tenant.id, slug, input.id || undefined);
+  if (!clash) return { slug, auto: !typed, ok: true, willUse: slug };
+  return {
+    slug,
+    auto: !typed,
+    ok: !typed,
+    takenBy: clash.title,
+    archived: clash.status === "archived",
+    willUse: typed ? undefined : free,
+    suggestion: free,
+  };
+}
+
 export async function saveSeminarAction(_: FormState, form: FormData): Promise<FormState> {
   const me = await requireAdmin();
   const tenant = await getTenant();
@@ -104,18 +139,8 @@ export async function saveSeminarAction(_: FormState, form: FormData): Promise<F
     if (!slug) return { error: "Başlıktan bir bağlantı adresi (slug) üretilemedi; lütfen Slug alanını doldurun." };
     // Check the slug up front instead of relying on the DB constraint: clearer message, and an
     // auto-generated slug (field left empty) simply gets the next free suffix.
-    const taken = async (candidate: string) => {
-      const rows = await db
-        .select({ id: seminars.id, title: seminars.title, status: seminars.status })
-        .from(seminars)
-        .where(and(eq(seminars.tenantId, tenant.id), eq(seminars.slug, candidate)))
-        .limit(1);
-      return rows.find((r) => r.id !== id);
-    };
-    const clash = await taken(slug);
+    const { clash, free } = await slugAvailability(db, tenant.id, slug, id);
     if (clash) {
-      let free = "";
-      for (let i = 2; i < 50; i++) if (!(await taken(`${slug}-${i}`))) { free = `${slug}-${i}`; break; }
       if (!typedSlug && free) slug = free;
       else
         return {
@@ -141,7 +166,7 @@ export async function saveSeminarAction(_: FormState, form: FormData): Promise<F
       missedEmailEnabled: form.get("missedEmailEnabled") === "on",
       ogImageUrl: optUrl(form, "ogImageUrl"),
       listed: form.get("listed") === "on",
-      askPhone: form.get("askPhone") === "on",
+      askPhone: form.get("askPhone") === "on" || form.get("phoneRequired") === "on",
       phoneRequired: form.get("phoneRequired") === "on",
       formFields: parseFormFields(str(form, "formFields")),
       status: (["draft", "published", "archived"].includes(str(form, "status")) ? str(form, "status") : "draft") as
