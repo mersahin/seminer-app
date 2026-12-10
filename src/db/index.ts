@@ -7,11 +7,13 @@ import { getEnv } from "@/lib/env";
 
 export type DB = PostgresJsDatabase<typeof schema>;
 
-export function createDb(connectionString: string): DB {
+export function createDb(connectionString: string, opts: { max?: number } = {}): DB {
   const client = postgres(connectionString, {
-    max: 5,
+    max: opts.max ?? 5,
     // Hyperdrive does its own pooling; prepared statements are fine with it.
     fetch_types: false,
+    // Fail instead of hanging forever if a connection cannot be opened.
+    connect_timeout: 10,
   });
   return drizzle(client, { schema });
 }
@@ -34,9 +36,14 @@ export const getDb = cache((): DB => {
     try {
       key = getCloudflareContext().ctx as unknown as object;
     } catch {}
-    if (!key) return createDb(url);
+    // One socket per request (postgres.js pipelines queries on it; Hyperdrive pools behind it).
+    // Workers allow only 6 simultaneous outgoing connections per request and queue the rest until
+    // one closes. Pool sockets never close during the request, so a page running 7 queries in
+    // parallel (seminar detail) opened 5+ sockets and the next connect waited forever: the page
+    // and every "save" that redirects to it hung (live incident 10 Dec).
+    if (!key) return createDb(url, { max: 1 });
     let db = perRequest.get(key);
-    if (!db) perRequest.set(key, (db = createDb(url)));
+    if (!db) perRequest.set(key, (db = createDb(url, { max: 1 })));
     return db;
   }
   // Node (dev, tests, scripts): one shared pool for the process.
