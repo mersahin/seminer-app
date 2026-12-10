@@ -4,12 +4,12 @@ import { notFound } from "next/navigation";
 import {
   bulkAssignAction,
   deleteRegistrationAction,
-  duplicateSeminarAction,
   reassignRegistrationAction,
   resendEmailAction,
   updatePoolMemberAction,
 } from "@/app/admin/actions";
 import { CopyButton } from "@/components/CopyButton";
+import { ClearFormDrafts } from "@/components/formDraft";
 import { SelectAll } from "@/components/admin/SelectAll";
 import { reminderSchedule } from "@/lib/reminders";
 import { getDb } from "@/db";
@@ -90,8 +90,12 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
     .filter((c) => c.consultantId)
     .map((c) => ({ id: c.consultantId!, name: c.name ?? "", own: c.ownRegs, pool: c.poolRegs, joins: c.meetingJoins, views: c.linkViews }));
 
+  const savedRaw = (await searchParams).saved;
+  const savedDraft = typeof savedRaw === "string" && savedRaw.startsWith("seminar:") ? savedRaw : null;
+
   return (
     <div className="space-y-8">
+      {savedDraft && <ClearFormDrafts keys={[savedDraft]} />}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">{s.title}</h1>
@@ -107,10 +111,9 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
           <Link href={`/admin/seminars/${s.id}/edit`} className="btn-secondary">Düzenle</Link>
           <a href={`/admin/seminars/${s.id}/export`} className="btn-secondary">CSV indir</a>
           <Link href={`/admin/seminars/${s.id}/whatsapp`} className="btn-secondary">WhatsApp listesi ({waCount})</Link>
-          <form action={duplicateSeminarAction}>
-            <input type="hidden" name="seminarId" value={s.id} />
-            <button className="btn-secondary">Kopyala</button>
-          </form>
+          <Link href={`/admin/seminars/new?from=${s.id}`} className="btn-secondary" title="Bu seminerin tüm ayarlarıyla yeni seminer formu açılır">
+            Kopyala (şablon)
+          </Link>
           <a href={`/s/${s.slug}`} target="_blank" className="btn-secondary">Sayfayı aç ↗</a>
         </div>
       </div>

@@ -56,10 +56,10 @@ test.describe("Admin paneli", () => {
     await page.locator('input[name="meetingOpensBeforeMin"]').fill("20");
     await page.locator('input[name="bookingSwitchAfterMin"]').fill("50");
     await page.getByRole("button", { name: "Kaydet" }).click();
-    await expect(page).toHaveURL(/\/admin\/seminars\/[0-9a-f-]{36}$/);
+    await expect(page).toHaveURL(/\/admin\/seminars\/[0-9a-f-]{36}(\?saved=.*)?$/);
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
 
-    const id = page.url().split("/").pop()!;
+    const id = new URL(page.url()).pathname.split("/").pop()!;
     const [s] = await db.select().from(seminars).where(eq(seminars.id, id));
     expect(s.startsAt.toISOString()).toBe("2027-07-15T18:00:00.000Z"); // CEST = UTC+2
     expect(s.meetingOpensBeforeMin).toBe(20);
@@ -78,8 +78,6 @@ test.describe("Admin paneli", () => {
     await page.getByRole("button", { name: "Kaydet" }).click();
     await expect(page.getByRole("heading", { name: `${s.title} (güncel)` })).toBeVisible();
 
-    await page.getByRole("button", { name: "Kopyala" }).first().click(); // header "duplicate seminar" button
-    await expect.poll(async () => (await db.select().from(seminars).where(eq(seminars.slug, `${s.slug}-kopya`))).length).toBe(1);
 
     await page.goto("/admin/seminars/new");
     await page.locator('input[name="title"]').fill("Çakışan slug");
@@ -386,5 +384,109 @@ test.describe("Seminer kaydetme hatası (10 Aralık canlı olayı)", () => {
     } finally {
       await db.execute(sql`alter table seminars drop constraint if exists e2e_no_boom`);
     }
+  });
+});
+
+test.describe("Seminer şablonu ve form taslakları (hiçbir girdi kaybolmaz)", () => {
+  test.beforeEach(async ({ page }) => adminLogin(page));
+
+  test("eski seminer şablon olarak kopyalanır: tüm bilgiler gelir, bir iki alan değişir, kaydedilir", async ({ page }) => {
+    const src = await createSeminar({
+      title: `Şablon Seminer ${uid()}`,
+      description: "Şablondan gelecek açıklama",
+      distributionMode: "manual",
+      whatsappChannelUrl: "https://example.org/kanal",
+      poolFallbackUrl: "https://example.org/yedek",
+      meetingOpensBeforeMin: 7,
+      bookingSwitchAfterMin: 50,
+      waitingEmailAfterMin: null,
+      missedEmailEnabled: false,
+      listed: true,
+      formFields: [{ key: "sehir", label: "Şehir", type: "text", required: false }],
+    });
+    await page.goto(`/admin/seminars/${src.id}`);
+    await page.getByRole("link", { name: "Kopyala (şablon)" }).click();
+    await expect(page).toHaveURL(new RegExp(`/admin/seminars/new\\?from=${src.id}`));
+    await expect(page.getByText("seminerinin tüm bilgileri kopyalandı")).toBeVisible();
+    await expect(page.locator('input[name="title"]')).toHaveValue(src.title);
+    await expect(page.locator('input[name="slug"]')).toHaveValue("");
+    await expect(page.locator('textarea[name="description"]')).toHaveValue("Şablondan gelecek açıklama");
+    await expect(page.locator('input[name="distributionMode"][value="manual"]')).toBeChecked();
+    await expect(page.locator('input[name="whatsappChannelUrl"]')).toHaveValue("https://example.org/kanal");
+    await expect(page.locator('input[name="meetingOpensBeforeMin"]')).toHaveValue("7");
+    await expect(page.getByPlaceholder("Soru / alan adı")).toHaveValue("Şehir");
+
+    const title = `Ocak Semineri ${uid()}`;
+    await page.locator('input[name="title"]').fill(title);
+    await page.locator('input[name="startsAt"]').fill("2027-01-14T20:00");
+    await page.getByRole("button", { name: "Kaydet" }).click();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    const [copy] = await db.select().from(seminars).where(eq(seminars.title, title));
+    expect(copy).toMatchObject({
+      description: "Şablondan gelecek açıklama",
+      distributionMode: "manual",
+      whatsappChannelUrl: "https://example.org/kanal",
+      poolFallbackUrl: "https://example.org/yedek",
+      meetingOpensBeforeMin: 7,
+      bookingSwitchAfterMin: 50,
+      waitingEmailAfterMin: null,
+      missedEmailEnabled: false,
+      listed: true,
+      status: "draft",
+    });
+    expect(copy.formFields).toEqual([{ key: "sehir", label: "Şehir", type: "text", required: false }]);
+    expect(copy.slug).not.toBe(src.slug);
+    // the template itself is untouched
+    const [orig] = await db.select().from(seminars).where(eq(seminars.id, src.id));
+    expect(orig.title).toBe(src.title);
+  });
+
+  test("listede her seminerin yanında 'kopyala' bağlantısı şablon formunu açar", async ({ page }) => {
+    const src = await createSeminar({ title: `Listeden Şablon ${uid()}` });
+    await page.goto("/admin");
+    await page.locator("tr", { hasText: src.title }).getByRole("link", { name: "kopyala" }).click();
+    await expect(page.locator('input[name="title"]')).toHaveValue(src.title);
+  });
+
+  test("seminer formu: sayfa çökse/yenilense de girilenler geri gelir; başarılı kayıttan sonra taslak silinir", async ({ page }) => {
+    const title = `Taslak Seminer ${uid()}`;
+    await page.goto("/admin/seminars/new");
+    await page.locator('input[name="title"]').fill(title);
+    await page.locator('textarea[name="description"]').fill("Uzun uzun yazılmış açıklama");
+    await page.locator('input[name="startsAt"]').fill("2027-03-01T20:00");
+    await page.locator('input[name="distributionMode"][value="manual"]').check();
+    await page.getByRole("button", { name: "+ Alan ekle" }).click();
+    await page.getByPlaceholder("Soru / alan adı").fill("Bütçeniz");
+
+    // the server is down / crashes on save: nothing typed may be lost
+    await page.route("**/admin/seminars/new", (r) => (r.request().method() === "POST" ? r.fulfill({ status: 500, body: "boom" }) : r.continue()));
+    await page.getByRole("button", { name: "Kaydet" }).click();
+    await page.waitForTimeout(500);
+    await page.unroute("**/admin/seminars/new");
+    await page.goto("/admin/seminars/new"); // e.g. after a crash page and reload
+    await expect(page.getByText("Kaydedilmemiş son girdileriniz geri yüklendi")).toBeVisible();
+    await expect(page.locator('input[name="title"]')).toHaveValue(title);
+    await expect(page.locator('textarea[name="description"]')).toHaveValue("Uzun uzun yazılmış açıklama");
+    await expect(page.locator('input[name="startsAt"]')).toHaveValue("2027-03-01T20:00");
+    await expect(page.locator('input[name="distributionMode"][value="manual"]')).toBeChecked();
+    await expect(page.getByPlaceholder("Soru / alan adı")).toHaveValue("Bütçeniz");
+
+    await page.getByRole("button", { name: "Kaydet" }).click();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    const [saved] = await db.select().from(seminars).where(eq(seminars.title, title));
+    expect(saved.formFields.map((f) => f.label)).toEqual(["Bütçeniz"]);
+    await page.goto("/admin/seminars/new");
+    await expect(page.locator('input[name="title"]')).toHaveValue("");
+    await expect(page.getByText("Kaydedilmemiş son girdileriniz geri yüklendi")).toHaveCount(0);
+  });
+
+  test("taslak 'Taslağı sil' ile atılabilir", async ({ page }) => {
+    await page.goto("/admin/seminars/new");
+    await page.locator('input[name="title"]').fill("Atılacak taslak");
+    await page.waitForTimeout(100);
+    await page.reload();
+    await expect(page.locator('input[name="title"]')).toHaveValue("Atılacak taslak");
+    await page.getByRole("button", { name: "Taslağı sil" }).click();
+    await expect(page.locator('input[name="title"]')).toHaveValue("");
   });
 });

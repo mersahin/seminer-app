@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
+import { keepValuesOnSubmit } from "@/components/admin/keepValues";
+import { DraftBanner, useFormDraft } from "./formDraft";
 import { registerAction, type RegisterState } from "@/app/actions/register";
 import type { FormField } from "@/db/schema";
 import type { Dict } from "@/lib/i18n";
@@ -25,6 +27,9 @@ export function RegistrationForm({ seminarSlug, refCode, quick, askPhone, phoneR
   const tz = useTimeZone();
   const v = state.values ?? {};
   const err = state.fieldErrors ?? {};
+  const ref = useRef<HTMLFormElement>(null);
+  // Never lose what the visitor typed: values survive server errors, crashes and reloads (this tab only).
+  const { restored, discard } = useFormDraft(ref, `reg:${seminarSlug}`, "session");
 
   if (state.status === "duplicate") {
     return (
@@ -37,7 +42,8 @@ export function RegistrationForm({ seminarSlug, refCode, quick, askPhone, phoneR
   }
 
   return (
-    <form action={action} className="card space-y-4 p-7 sm:p-8" noValidate>
+    <form ref={ref} action={action} onSubmit={keepValuesOnSubmit(action)} className="card space-y-4 p-7 sm:p-8" noValidate>
+      <DraftBanner show={!!restored} onDiscard={discard} lang={lang === "de" ? "de" : "tr"} />
       {!quick && (
         <div className="mb-2">
           <h2 className="font-display text-2xl">{d.register}</h2>

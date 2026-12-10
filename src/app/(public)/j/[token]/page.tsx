@@ -10,6 +10,7 @@ import { calendarEventFor, getRegistrationByToken } from "@/lib/personal";
 import { decideLink, getPhase, phaseBoundaries } from "@/lib/phase";
 import { allowRequest } from "@/lib/ratelimit";
 import { formatInZone } from "@/lib/time";
+import { ClearFormDrafts } from "@/components/formDraft";
 
 export default async function PersonalLinkPage({ params, searchParams }: PageProps<"/j/[token]">) {
   const { token } = await params;
@@ -48,6 +49,7 @@ export default async function PersonalLinkPage({ params, searchParams }: PagePro
     <PublicShell locale={s.locale} wide>
       <div className="grid gap-10 lg:grid-cols-[1fr_1fr] lg:items-start">
         <div className="space-y-6">
+          <ClearFormDrafts prefix="reg:" kind="session" />
           {welcome && (
             <div className="animate-fade-up flex items-start gap-4 rounded-2xl border border-sage/30 bg-sage/10 p-5">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sage text-xl text-white">✓</span>
