@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { saveSeminarAction, type FormState } from "@/app/admin/actions";
+import { keepValuesOnSubmit } from "./keepValues";
 import type { FormField } from "@/db/schema";
 
 export type SeminarFormValues = {
@@ -45,7 +46,7 @@ export function SeminarForm({ initial }: { initial: SeminarFormValues }) {
   const update = (i: number, patch: Partial<FormField>) => setFields((fs) => fs.map((f, j) => (j === i ? { ...f, ...patch } : f)));
 
   return (
-    <form action={action} className="space-y-6">
+    <form action={action} onSubmit={keepValuesOnSubmit(action)} className="space-y-6">
       {initial.id && <input type="hidden" name="id" value={initial.id} />}
       <input type="hidden" name="formFields" value={JSON.stringify(fields)} />
 

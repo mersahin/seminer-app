@@ -15,8 +15,10 @@ import { syncSeminarConsultants } from "@/lib/registration";
 import { deleteConsultant, restoreConsultant } from "@/lib/consultants";
 import { isValidTimeZone, zonedLocalToUtc } from "@/lib/time";
 import { slugify } from "@/lib/tokens";
+import { adminErrorMessage, isConstraintError } from "@/lib/db-errors";
+import { log } from "@/lib/log";
 
-export type FormState = { error?: string; ok?: string };
+export type FormState = { error?: string; ok?: string; email?: string };
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const optUrl = (f: FormData, k: string) => {
@@ -45,7 +47,7 @@ export async function loginAction(_: FormState, form: FormData): Promise<FormSta
       level: "warn",
       details: { email: maskEmail(email), reason: !user ? "unknown_user" : !ok ? "bad_password" : "inactive" },
     });
-    return { error: "E-posta veya şifre hatalı" };
+    return { error: "E-posta veya şifre hatalı", email };
   }
   await getDb().update(adminUsers).set({ lastLoginAt: new Date() }).where(eq(adminUsers.id, user.id));
   await createSession(user.id);
@@ -140,9 +142,9 @@ export async function saveSeminarAction(_: FormState, form: FormData): Promise<F
       details: { title, slug, status: values.status, startsAt: values.startsAt.toISOString(), listed: values.listed, distributionMode: values.distributionMode },
     });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    if (msg.includes("seminars_tenant_slug_uq")) return { error: "Bu slug zaten kullanılıyor" };
-    return { error: msg };
+    if (isConstraintError(e, "seminars_tenant_slug_uq")) return { error: "Bu slug zaten kullanılıyor" };
+    log.error("save seminar failed", { error: e });
+    return { error: adminErrorMessage(e) };
   }
   revalidatePath("/admin");
   redirect(`/admin/seminars/${savedId}`);
@@ -301,10 +303,10 @@ export async function saveConsultantAction(_: FormState, form: FormData): Promis
     const list = await db.select({ id: seminars.id }).from(seminars).where(eq(seminars.tenantId, tenant.id));
     for (const s of list) await syncSeminarConsultants(db, tenant.id, s.id);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    if (msg.includes("consultants_tenant_code_uq"))
+    if (isConstraintError(e, "consultants_tenant_code_uq"))
       return { error: "Bu kod başka bir danışmanda (silinmişler dahil) kullanılıyor. Silinen danışmanı geri alabilir ya da başka kod seçebilirsin." };
-    return { error: msg };
+    log.error("save consultant failed", { error: e });
+    return { error: adminErrorMessage(e) };
   }
   revalidatePath("/admin/consultants");
   if (id) redirect("/admin/consultants");
@@ -430,7 +432,8 @@ export async function saveSettingsAction(_: FormState, form: FormData): Promise<
       .where(eq(tenants.id, tenant.id));
     await audit({ actor: adminActor(me), action: "settings.update", entityType: "tenant", entityId: tenant.id });
   } catch (e) {
-    return { error: e instanceof Error ? e.message : String(e) };
+    log.error("save settings failed", { error: e });
+    return { error: adminErrorMessage(e) };
   }
   revalidatePath("/admin/settings");
   return { ok: "Kaydedildi" };

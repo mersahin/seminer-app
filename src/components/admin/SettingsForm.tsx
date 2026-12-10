@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { saveSettingsAction, type FormState } from "@/app/admin/actions";
+import { keepValuesOnSubmit } from "./keepValues";
 
 export type SettingsValues = Record<
   "name" | "defaultBookingUrl" | "senderName" | "senderEmail" | "replyToEmail" | "companyName" | "address" | "representative" | "legalEmail" | "legalPhone" | "register" | "vatId" | "dpoContact" | "permits" | "disputeResolution" | "dataAuthority",
@@ -18,7 +19,7 @@ const F = ({ name, label, v, type = "text", area }: { name: keyof SettingsValues
 export function SettingsForm({ initial: v }: { initial: SettingsValues }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveSettingsAction, {});
   return (
-    <form action={action} className="space-y-6">
+    <form action={action} onSubmit={keepValuesOnSubmit(action)} className="space-y-6">
       <section className="card grid gap-4 sm:grid-cols-2">
         <h2 className="text-lg font-semibold sm:col-span-2">Genel</h2>
         <F name="name" label="Firma / marka adı" v={v} />
