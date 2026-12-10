@@ -195,8 +195,7 @@ export async function fillRegistration(
   await page.locator("#email").fill(v.email);
   if (v.phone != null && (await page.locator("#phone").count())) await page.locator("#phone").fill(v.phone);
   if (v.consent !== false) await page.locator('input[name="consent"]').check();
-  if (v.whatsapp) await page.locator('input[name="whatsapp"]').check();
-  if (v.marketing) await page.locator('input[name="marketing"]').check();
+  if (v.whatsapp || v.marketing) await page.locator('input[name="updates"]').check(); // one combined opt-in
 }
 
 export async function submitRegistration(page: Page) {

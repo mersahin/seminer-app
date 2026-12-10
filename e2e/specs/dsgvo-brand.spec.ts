@@ -13,12 +13,12 @@ test.describe("DSGVO temelleri", () => {
     await expect(page.getByText(new RegExp(E2E.legalCompany)).first()).toBeVisible();
   });
 
-  test("kayıt formunda gizlilik politikası linki, isteğe bağlı pazarlama ve WhatsApp onayı ayrı ayrı", async ({ page }) => {
+  test("kayıt formunda iki onay kutusu: zorunlu gizlilik onayı + tek isteğe bağlı bilgilendirme onayı", async ({ page }) => {
     const s = await createSeminar();
     await page.goto(`/s/${s.slug}`);
     await expect(page.getByRole("link", { name: "Gizlilik politikası" })).toHaveAttribute("href", "/datenschutz");
-    await expect(page.locator('input[name="marketing"]')).not.toBeChecked();
-    await expect(page.locator('input[name="whatsapp"]')).not.toBeChecked();
+    await expect(page.locator('input[type="checkbox"]')).toHaveCount(2);
+    await expect(page.locator('input[name="updates"]')).not.toBeChecked();
     await expect(page.locator('footer').getByRole("link", { name: "Impressum" })).toBeVisible();
 
     const email = `onay-${uid()}@e2e.test`;
@@ -27,7 +27,7 @@ test.describe("DSGVO temelleri", () => {
     await expect(page).toHaveURL(/\/j\//);
     const r = await registrationByEmail(s.id, email);
     expect(r!.marketingConsent).toBe(true);
-    expect(r!.whatsappConsent).toBe(false);
+    expect(r!.whatsappConsent).toBe(false); // no phone given -> no WhatsApp consent stored
     expect(r!.consentPrivacyAt.getTime()).toBeGreaterThan(Date.now() - 5 * 60_000);
     expect(r!.consentVersion).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
