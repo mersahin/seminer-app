@@ -180,3 +180,29 @@ test.describe("Kayıt formu", () => {
     expect(mail.htmlContent).toContain("Deutsche Zeit");
   });
 });
+
+test.describe("Kayıt formu: girilenler kaybolmaz", () => {
+  test("sunucu hatası ve sayfa yenilemede bilgiler geri gelir; başarılı kayıttan sonra temizlenir", async ({ page }) => {
+    const s = await createSeminar({ formFields: [{ key: "sehir", label: "Şehir", type: "text", required: false }] });
+    const email = `taslak-${uid()}@e2e.test`;
+    await page.goto(`/s/${s.slug}`);
+    await fillRegistration(page, { email, firstName: "Kader", lastName: "Sabır", phone: "0176 1234567", marketing: true });
+    await page.locator("#f_sehir, [name='f_sehir'], [name='sehir']").first().fill("Köln");
+    await page.route(`**/s/${s.slug}`, (r) => (r.request().method() === "POST" ? r.fulfill({ status: 500, body: "boom" }) : r.continue()));
+    await submitRegistration(page);
+    await page.waitForTimeout(500);
+    await page.unroute(`**/s/${s.slug}`);
+    await page.reload();
+    await expect(page.getByText("Kaydedilmemiş son girdileriniz geri yüklendi")).toBeVisible();
+    await expect(page.locator("#firstName")).toHaveValue("Kader");
+    await expect(page.locator("#lastName")).toHaveValue("Sabır");
+    await expect(page.locator("#email")).toHaveValue(email);
+    await expect(page.locator('input[name="updates"]')).toBeChecked();
+    await expect(page.locator('input[name="consent"]')).toBeChecked();
+    await submitRegistration(page);
+    await expect(page).toHaveURL(/\/j\//);
+    expect(await registrationByEmail(s.id, email)).toBeTruthy();
+    // the /j page removed the draft from this tab
+    expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("form-draft:reg:")))).toEqual([]);
+  });
+});

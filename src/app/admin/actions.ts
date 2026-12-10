@@ -177,7 +177,8 @@ export async function saveSeminarAction(_: FormState, form: FormData): Promise<F
     return { error: adminErrorMessage(e) };
   }
   revalidatePath("/admin");
-  redirect(`/admin/seminars/${savedId}`);
+  const draftKey = str(form, "draftKey");
+  redirect(`/admin/seminars/${savedId}${draftKey ? `?saved=${encodeURIComponent(draftKey)}` : ""}`);
 }
 
 export async function duplicateSeminarAction(form: FormData) {

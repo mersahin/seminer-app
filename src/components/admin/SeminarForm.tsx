@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { DraftBanner, useFormDraft } from "@/components/formDraft";
 import { saveSeminarAction, type FormState } from "@/app/admin/actions";
 import { keepValuesOnSubmit } from "./keepValues";
 import type { FormField } from "@/db/schema";
@@ -40,14 +41,29 @@ const TYPES: { v: FormField["type"]; l: string }[] = [
   { v: "checkbox", l: "Onay kutusu" },
 ];
 
-export function SeminarForm({ initial }: { initial: SeminarFormValues }) {
+export function SeminarForm({ initial, draftKey }: { initial: SeminarFormValues; draftKey?: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveSeminarAction, {});
   const [fields, setFields] = useState<FormField[]>(initial.formFields);
+  const ref = useRef<HTMLFormElement>(null);
+  const key = draftKey ?? `seminar:${initial.id ?? "new"}`;
+  const { restored, discard } = useFormDraft(ref, key, "local", (d) => {
+    const ff = d.formFields?.[0];
+    if (ff) {
+      try {
+        setFields(JSON.parse(ff) as FormField[]);
+      } catch {}
+    }
+  });
+  useEffect(() => {
+    if (state.error) ref.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [state]);
   const update = (i: number, patch: Partial<FormField>) => setFields((fs) => fs.map((f, j) => (j === i ? { ...f, ...patch } : f)));
 
   return (
-    <form action={action} onSubmit={keepValuesOnSubmit(action)} className="space-y-6">
+    <form ref={ref} action={action} onSubmit={keepValuesOnSubmit(action)} className="space-y-6">
+      <DraftBanner show={!!restored} onDiscard={discard} />
       {initial.id && <input type="hidden" name="id" value={initial.id} />}
+      <input type="hidden" name="draftKey" value={key} />
       <input type="hidden" name="formFields" value={JSON.stringify(fields)} />
 
       <section className="card grid gap-4 sm:grid-cols-2">

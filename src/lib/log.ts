@@ -14,7 +14,7 @@ function serializeError(e: unknown) {
     return {
       name: e.name,
       message: scrubText(e.message.split("\n")[0].slice(0, 500)),
-      stack: e.stack ? scrubText(e.stack.split("\n").slice(0, 8).join("\n")) : undefined,
+      stack: e.stack ? scrubText(e.stack.split("\n").filter((l) => !l.startsWith("params:")).slice(0, 8).join("\n")) : undefined,
       cause: cause ? scrubText(cause.slice(0, 300)) : undefined,
       digest: (e as { digest?: string }).digest,
     };

@@ -65,6 +65,13 @@ export default async function AdminHome() {
                 <tr key={s.id} className="border-t border-zinc-100 hover:bg-zinc-50">
                   <td className="p-3 font-medium">
                     <Link href={`/admin/seminars/${s.id}`} className="text-blue-700 hover:underline">{s.title}</Link>
+                    <Link
+                      href={`/admin/seminars/new?from=${s.id}`}
+                      className="ml-2 text-xs font-normal text-zinc-500 hover:text-terra hover:underline"
+                      title="Bu seminerin bilgileriyle yeni seminer oluştur"
+                    >
+                      kopyala
+                    </Link>
                   </td>
                   <td className="p-3">{formatInZone(s.startsAt, s.timezone)}</td>
                   <td className="p-3">{statusLabel[s.status] ?? s.status}</td>
