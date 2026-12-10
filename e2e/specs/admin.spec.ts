@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { eq } from "drizzle-orm";
-import { consultants, seminars } from "../../src/db/schema";
+import { desc, eq, sql } from "drizzle-orm";
+import { auditLog, consultants, seminars } from "../../src/db/schema";
 import {
   adminLogin,
   createConsultant,
@@ -86,7 +86,7 @@ test.describe("Admin paneli", () => {
     await page.locator('input[name="slug"]').fill(s.slug);
     await page.locator('input[name="startsAt"]').fill("2027-07-15T20:00");
     await page.getByRole("button", { name: "Kaydet" }).click();
-    await expect(page.getByText("Bu slug zaten kullanılıyor")).toBeVisible();
+    await expect(page.locator('p[role="alert"]')).toContainText("bağlantı adresi zaten");
     // what the admin typed must survive the error
     await expect(page.locator('input[name="title"]')).toHaveValue("Çakışan slug");
     await expect(page.locator('input[name="startsAt"]')).toHaveValue("2027-07-15T20:00");
@@ -275,5 +275,116 @@ test.describe("Admin paneli", () => {
     await expect(page.getByRole("heading").first()).toBeVisible();
     await page.goto("/admin/logs");
     await expect(page.getByText("Giriş yaptı").first()).toBeVisible();
+  });
+});
+
+test.describe("Seminer kaydetme hatası (10 Aralık canlı olayı)", () => {
+  test.beforeEach(async ({ page }) => adminLogin(page));
+
+  // Live 10 Dec: "Persembe test" with slug persembetest was saved while a seminar with that slug
+  // already existed. The panel showed drizzle's raw "Failed query: insert into seminars ..." and the
+  // whole form was wiped. Same input here: friendly Turkish error, nothing lost, nothing leaked.
+  test("aynı slug ile birebir canlı girdi: anlaşılır hata, form korunur, SQL görünmez", async ({ page }) => {
+    const slug = `persembetest${uid()}`;
+    const first = await createSeminar({ slug, title: "Persembe Test", status: "draft" });
+    const ogImage =
+      "https://cdn-xy.drivek.com/eyJidWNrZXQiOiJkYXRhay1jZG4teHkiLCJrZXkiOiJjb25maWd1cmF0b3ItaW1ncy9jYXJzL2RlL29yaWdpbmFsL01HL01HUzUtRVYvNDk0MjBfU1VWLTUtRE9PUlMvbWctczUtZnJvbnQtdmlldy5qcGciLCJlZGl0cyI6eyJyZXNpemUiOnsid2lkdGgiOjEwMjQsImhlaWdodCI6bnVsbCwiZml0IjoiY292ZXIifX19";
+    const description = `test test ${ogImage}`;
+
+    await page.goto("/admin/seminars/new");
+    await page.locator('input[name="title"]').fill("Persembe test");
+    await page.locator('input[name="slug"]').fill(slug);
+    await page.locator('textarea[name="description"]').fill(description);
+    await page.locator('input[name="startsAt"]').fill("2027-12-10T23:30");
+    await page.locator('input[name="meetingUrl"]').fill("https://google.com");
+    await page.locator('input[name="meetingOpensBeforeMin"]').fill("5");
+    await page.locator('input[name="bookingSwitchAfterMin"]').fill("5");
+    await page.locator('input[name="ogImageUrl"]').fill(ogImage);
+    await page.locator('input[name="distributionMode"][value="manual"]').check();
+    await page.locator('input[name="poolFallbackUrl"]').fill("https://example.org/fallback");
+    await page.locator('input[name="waitingEmailOn"]').uncheck();
+    await page.locator('input[name="missedEmailEnabled"]').uncheck();
+    await page.locator('input[name="whatsappChannelUrl"]').fill("https://yahoo.com");
+    await page.locator('input[name="listed"]').check();
+    await page.getByRole("button", { name: "+ Alan ekle" }).click();
+    await page.getByPlaceholder("Soru / alan adı").fill("test alan");
+    await page.getByRole("button", { name: "Kaydet" }).click();
+
+    const alert = page.locator('p[role="alert"]');
+    await expect(alert).toContainText(`“${slug}” bağlantı adresi zaten “Persembe Test” seminerinde kullanılıyor`);
+    await expect(alert).toContainText(`${slug}-2`);
+    await expect(page.getByText("Failed query")).toHaveCount(0);
+    await expect(page.getByText("insert into")).toHaveCount(0);
+
+    // everything typed is still there
+    await expect(page.locator('input[name="title"]')).toHaveValue("Persembe test");
+    await expect(page.locator('input[name="slug"]')).toHaveValue(slug);
+    await expect(page.locator('textarea[name="description"]')).toHaveValue(description);
+    await expect(page.locator('input[name="startsAt"]')).toHaveValue("2027-12-10T23:30");
+    await expect(page.locator('input[name="meetingUrl"]')).toHaveValue("https://google.com");
+    await expect(page.locator('input[name="ogImageUrl"]')).toHaveValue(ogImage);
+    await expect(page.locator('input[name="distributionMode"][value="manual"]')).toBeChecked();
+    await expect(page.locator('input[name="poolFallbackUrl"]')).toHaveValue("https://example.org/fallback");
+    await expect(page.locator('input[name="missedEmailEnabled"]')).not.toBeChecked();
+    await expect(page.locator('input[name="whatsappChannelUrl"]')).toHaveValue("https://yahoo.com");
+    await expect(page.locator('input[name="listed"]')).toBeChecked();
+    await expect(page.getByPlaceholder("Soru / alan adı")).toHaveValue("test alan");
+
+    // nothing was written; the existing seminar is untouched
+    const rows = await db.select().from(seminars).where(eq(seminars.slug, slug));
+    expect(rows.map((r) => r.id)).toEqual([first.id]);
+
+    // the suggested slug works and the seminar is saved with all its settings
+    await page.locator('input[name="slug"]').fill(`${slug}-2`);
+    await page.getByRole("button", { name: "Kaydet" }).click();
+    await expect(page.getByRole("heading", { name: "Persembe test" })).toBeVisible();
+    const [saved] = await db.select().from(seminars).where(eq(seminars.slug, `${slug}-2`));
+    expect(saved).toMatchObject({
+      title: "Persembe test",
+      description,
+      meetingUrl: "https://google.com",
+      meetingOpensBeforeMin: 5,
+      bookingSwitchAfterMin: 5,
+      distributionMode: "manual",
+      waitingEmailAfterMin: null,
+      missedEmailEnabled: false,
+      whatsappChannelUrl: "https://yahoo.com",
+      listed: true,
+      status: "draft",
+    });
+    expect(saved.formFields).toEqual([{ key: "test_alan", label: "test alan", type: "text", required: false }]);
+  });
+
+  test("slug boş bırakılırsa başlıktan boş bir adres otomatik seçilir", async ({ page }) => {
+    const title = `Otomatik Slug ${uid()}`;
+    await createSeminar({ slug: title.toLowerCase().replace(/ /g, "-"), title: "Eski" });
+    await page.goto("/admin/seminars/new");
+    await page.locator('input[name="title"]').fill(title);
+    await page.locator('input[name="startsAt"]').fill("2027-08-01T20:00");
+    await page.getByRole("button", { name: "Kaydet" }).click();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    const rows = await db.select().from(seminars).where(eq(seminars.title, title));
+    expect(rows[0].slug).toBe(`${title.toLowerCase().replace(/ /g, "-")}-2`);
+  });
+
+  test("beklenmeyen veritabanı hatası: Türkçe mesaj, form korunur, hata Kayıtlar'a işlenir", async ({ page }) => {
+    // Force a real Postgres error at insert time (check constraint) to simulate e.g. a missing migration.
+    await db.execute(sql`alter table seminars add constraint e2e_no_boom check (title <> 'BOOM e2e')`);
+    try {
+      await page.goto("/admin/seminars/new");
+      await page.locator('input[name="title"]').fill("BOOM e2e");
+      await page.locator('textarea[name="description"]').fill("korunmalı");
+      await page.locator('input[name="startsAt"]').fill("2027-08-02T20:00");
+      await page.getByRole("button", { name: "Kaydet" }).click();
+      await expect(page.locator('p[role="alert"]')).toContainText("Girdiğiniz bilgiler korunuyor");
+      await expect(page.getByText("Failed query")).toHaveCount(0);
+      await expect(page.locator('textarea[name="description"]')).toHaveValue("korunmalı");
+      const [row] = await db.select().from(auditLog).where(eq(auditLog.action, "seminar.create_failed")).orderBy(desc(auditLog.createdAt)).limit(1);
+      expect(row.level).toBe("error");
+      expect(row.details).toMatchObject({ pgCode: "23514", constraint: "e2e_no_boom" });
+      expect(JSON.stringify(row.details)).not.toContain("insert into");
+    } finally {
+      await db.execute(sql`alter table seminars drop constraint if exists e2e_no_boom`);
+    }
   });
 });

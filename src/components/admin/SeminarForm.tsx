@@ -218,7 +218,11 @@ export function SeminarForm({ initial }: { initial: SeminarFormValues }) {
         </button>
       </section>
 
-      {state.error && <p className="text-red-600">{state.error}</p>}
+      {state.error && (
+        <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700">
+          {state.error}
+        </p>
+      )}
       <button className="btn" disabled={pending}>{pending ? "Kaydediliyor…" : "Kaydet"}</button>
     </form>
   );
