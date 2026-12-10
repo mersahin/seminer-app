@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { DraftBanner, useFormDraft } from "@/components/formDraft";
+import { QuickDateTime } from "./QuickDateTime";
 import { saveSeminarAction, type FormState } from "@/app/admin/actions";
 import { keepValuesOnSubmit } from "./keepValues";
 import type { FormField } from "@/db/schema";
@@ -101,7 +102,7 @@ export function SeminarForm({ initial, draftKey }: { initial: SeminarFormValues;
         <h2 className="text-lg font-semibold sm:col-span-2">Zaman ve yönlendirme</h2>
         <div>
           <label className="label">Başlangıç (seminer saat diliminde) *</label>
-          <input className="input" type="datetime-local" name="startsAt" defaultValue={initial.startsAtLocal} required />
+          <QuickDateTime name="startsAt" defaultValue={initial.startsAtLocal} />
         </div>
         <div>
           <label className="label">Saat dilimi</label>

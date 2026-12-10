@@ -2,6 +2,10 @@
 
 Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
+## 2026-12-11
+
+- **Başlangıç tarihi için hızlı seçimler**: seminer formunda tarih alanının altında tek tıkla Bugün, Yarın, −1 gün, +1 gün, Haftaya (+7), +14 gün, +1 ay ve saat için Sabah 10:00, Öğle 13:00, Akşam 19:00, Akşam 20:00, 21:00. Seçilen tarih altında "20 Mart 2027 Cumartesi 20:00" gibi okunur şekilde görünür.
+
 ## 2026-12-10
 
 - **Düzeltme: seminer detay sayfası açılmıyor, "Kaydediliyor…" takılı kalıyordu**: Cloudflare üzerinde veritabanına aynı anda bağlantı sayısından fazla sorgu gidince fazlası hiç cevap almıyor, istek asılı kalıyordu (detay sayfası 7 sorgu atıyor). Artık sorgular boş bağlantı bekliyor; test ortamında 8 eşzamanlı sorguyla doğrulandı. /api/health?parallel=N ile ölçülebiliyor.

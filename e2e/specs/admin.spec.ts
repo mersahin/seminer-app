@@ -490,3 +490,39 @@ test.describe("Seminer şablonu ve form taslakları (hiçbir girdi kaybolmaz)", 
     await expect(page.locator('input[name="title"]')).toHaveValue("");
   });
 });
+
+test.describe("Başlangıç tarihi hızlı seçimleri", () => {
+  test.beforeEach(async ({ page }) => adminLogin(page));
+
+  test("yarın / akşam 20:00 / haftaya / −1 gün / +1 ay tek tıkla doğru tarihi verir ve kaydedilir", async ({ page }) => {
+    await page.goto("/admin/seminars/new");
+    const start = page.locator('input[name="startsAt"]');
+    const tomorrow = await page.evaluate(() => {
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    });
+    await page.getByRole("button", { name: "Yarın" }).click();
+    await expect(start).toHaveValue(`${tomorrow}T20:00`);
+    await page.getByRole("button", { name: "Sabah 10:00" }).click();
+    await expect(start).toHaveValue(`${tomorrow}T10:00`);
+
+    await start.fill("2027-01-31T19:00");
+    await page.getByRole("button", { name: "+1 ay" }).click();
+    await expect(start).toHaveValue("2027-02-28T19:00"); // month end is clamped
+    await page.getByRole("button", { name: "Haftaya (+7)" }).click();
+    await expect(start).toHaveValue("2027-03-07T19:00");
+    await page.getByRole("button", { name: "−1 gün" }).click();
+    await page.getByRole("button", { name: "+14 gün" }).click();
+    await page.getByRole("button", { name: "Akşam 20:00" }).click();
+    await expect(start).toHaveValue("2027-03-20T20:00");
+    await expect(page.getByText("20 Mart 2027 Cumartesi")).toBeVisible();
+
+    const title = `Hızlı Tarih ${uid()}`;
+    await page.locator('input[name="title"]').fill(title);
+    await page.getByRole("button", { name: "Kaydet" }).click();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    const [s] = await db.select().from(seminars).where(eq(seminars.title, title));
+    expect(s.startsAt.toISOString()).toBe("2027-03-20T19:00:00.000Z"); // 20:00 Berlin (CET)
+  });
+});
