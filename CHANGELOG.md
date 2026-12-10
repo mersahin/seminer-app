@@ -2,6 +2,15 @@
 
 Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
+## 2026-12-10
+
+- **Kayıt formunda iki onay kutusu**: WhatsApp hatırlatması ve gelecek seminer e-postaları için ayrı ayrı olan iki isteğe bağlı kutu tek kutuda birleşti. Zorunlu gizlilik onayı DSGVO gereği ayrı kalıyor. WhatsApp onayı yine yalnızca telefon girilmişse saklanıyor; WhatsApp listesi aynı şekilde çalışıyor. Datenschutz metni buna göre güncellendi.
+- **Düzeltme: seminer kaydedilirken ham veritabanı hatası ve form silinmesi**: daha önce kullanılmış bir bağlantı adresiyle (slug, ör. `persembetest`) seminer kaydedilince panel "Failed query: insert into seminars ..." gösteriyor ve formu siliyordu. Artık adres önceden kontrol ediliyor: "“persembetest” zaten “Persembe Test” seminerinde kullanılıyor, örneğin persembetest-2 yazın" uyarısı çıkıyor; Slug alanı boş bırakılırsa boş bir adres otomatik seçiliyor. Beklenmeyen veritabanı hatalarında hata türüne göre Türkçe mesaj gösteriliyor, form hiç silinmiyor, gerçek hata (kod, kısıt, sütun; parametreler olmadan) Kayıtlar sayfasına "hata" seviyesinde işleniyor. Canlıdaki girdiyle birebir e2e testi eklendi.
+- **Uçtan uca testler (Playwright)**: 65 test gerçek tarayıcıda, gerçek veritabanıyla uygulamanın tamamını sınıyor: kayıt formu, havuz dağıtımı, manuel atama, kişisel link geri sayımı ve otomatik yönlendirme, randevu linki yedekleri, saat dilimleri, tüm e-postalar (içerik, linkler, .ics eki; e-posta tarayıcıda açılıp içindeki butona tıklanarak geri sayım → toplantı → randevu akışı), hatırlatma serisi, admin paneli, DSGVO temelleri, mobil görünüm. E-postalar test ortamında sahte bir Brevo kutusuna düşer ve oradan kontrol edilir. Her PR'da GitHub Actions'ta otomatik çalışır.
+- **Düzeltme: admin formlarında hata olunca yazılanlar silinmiyor**: seminer, danışman, ayarlar ve yeni admin formunda sunucu hata verdiğinde (ör. "Bu slug zaten kullanılıyor") girilen tüm bilgiler kayboluyordu. Artık yerinde kalıyor.
+- **Düzeltme: aynı danışman kodu / seminer slug'ı uyarısı**: aynı kodla ikinci danışman eklenince anlaşılır uyarı yerine ham veritabanı hatası (sorgu ve parametreleriyle) görünüyordu. Artık "Bu kod başka bir danışmanda kullanılıyor" uyarısı çıkıyor; beklenmeyen hatalarda panelde SQL hiç gösterilmiyor.
+- **Düzeltme: yanlış şifreden sonra e-posta alanı boşalıyordu**: giriş ekranında e-posta artık yerinde kalıyor.
+
 ## 2026-12-07
 
 - **Kişisel linkte geri sayım ve otomatik yönlendirme**: kayıtlı kişi linkine seminerden önce tıklarsa büyük bir geri sayım görür (gün/saat/dakika/saniye, sekme başlığında da). Giriş açıldığında (seminere özel "X dk önce" ayarı) sayfa kendiliğinden toplantı linkine geçer; tıklama yine kayda düşer. Saat, cihaz saati yanlış olsa da sunucu saatine göre sayar; izleyicinin kendi saat dilimi de gösterilir. Toplantı linki henüz girilmemişse sayfa dakikada bir kontrol eder.

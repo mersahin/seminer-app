@@ -39,9 +39,8 @@ export default async function Datenschutz() {
           sowie die Möglichkeit, im Anschluss einen Beratungstermin zu vereinbaren (Art. 6 Abs. 1 lit. b DSGVO und Ihre
           Einwilligung nach Art. 6 Abs. 1 lit. a DSGVO). Die Zuordnung zu Beratern und die anonyme Link-Statistik dienen
           unserem berechtigten Interesse an der Organisation und Auswertung unserer Seminare (Art. 6 Abs. 1 lit. f DSGVO).
-          E-Mails zu künftigen Seminaren erhalten Sie nur, wenn Sie dies gesondert angekreuzt haben (Art. 6 Abs. 1 lit. a DSGVO).
-          Erinnerungen per WhatsApp an Ihre Telefonnummer erhalten Sie nur, wenn Sie dies bei der Anmeldung gesondert
-          angekreuzt haben (Art. 6 Abs. 1 lit. a DSGVO); die Einwilligung können Sie jederzeit widerrufen, z. B. per Antwort
+          E-Mails zu künftigen Seminaren und Erinnerungen per WhatsApp erhalten Sie nur, wenn Sie bei der Anmeldung das optionale Kästchen dafür angekreuzt haben (Art. 6 Abs. 1 lit. a DSGVO); es ist unabhängig von der Einwilligung in die Verarbeitung für die Seminaranmeldung.
+          WhatsApp-Erinnerungen gehen nur an eine bei der Anmeldung angegebene Telefonnummer; die Einwilligung können Sie jederzeit widerrufen, z. B. per Antwort
           „STOP“ oder per E-Mail. Für den Versand nutzen wir WhatsApp (WhatsApp Ireland Ltd. / Meta Platforms Ireland Ltd.),
           dabei kann eine Übermittlung in die USA stattfinden (EU-US Data Privacy Framework).
         </p>

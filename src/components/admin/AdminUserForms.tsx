@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { createAdminAction, resetAdminPasswordAction, type UserFormState } from "@/app/admin/actions";
+import { keepValuesOnSubmit } from "./keepValues";
 import { CopyButton } from "@/components/CopyButton";
 
 function TempPassword({ state }: { state: UserFormState }) {
@@ -23,7 +24,7 @@ function TempPassword({ state }: { state: UserFormState }) {
 export function CreateAdminForm() {
   const [state, action, pending] = useActionState<UserFormState, FormData>(createAdminAction, {});
   return (
-    <form action={action} className="card">
+    <form action={action} onSubmit={keepValuesOnSubmit(action)} className="card">
       <h2 className="mb-4 text-lg font-semibold">Yeni admin</h2>
       <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto]">
         <input className="input" name="email" type="email" placeholder="E-posta" required />

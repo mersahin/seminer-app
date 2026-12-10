@@ -74,6 +74,20 @@ TEST_DATABASE_URL=postgres://... npm test
 
 Workers ortamında deneme: `cp .dev.vars.example .dev.vars && npm run cf:preview`.
 
+### Uçtan uca testler (Playwright)
+
+```bash
+createdb seminer_e2e                       # Postgres 16, yerel
+npm run build
+E2E_DATABASE_URL=postgres://postgres:postgres@localhost:5432/seminer_e2e npm run e2e
+npm run e2e:report                         # HTML raporu
+```
+
+- `e2e/setup-db.ts` test veritabanını her çalıştırmada sıfırlar (yalnızca adında `e2e`/`test` geçen yerel DB'lerde çalışır), migration'ları uygular, kiracı + admin oluşturur.
+- `e2e/fake-brevo.mjs` Brevo API'sinin yerine geçer (`BREVO_API_URL`): gönderilen her e-postayı saklar, testler içerik, link ve `.ics` ekini oradan okur. Toplantı/randevu linkleri de bu sunucudaki `/stub/...` sayfalarına gider.
+- Zaman: sunucu tarafında seminer başlangıcı "şimdi"ye göre yerleştirilir (ör. 50 dk önce başlamış = randevu aşaması), hatırlatmalar için kayıt tarihi geriye alınır ve cron uç noktası çağrılır. Tarayıcıda `page.clock` ile cihaz saati yanlış ayarlanıp geri sayımın sunucu saatini kullandığı doğrulanır.
+- CI: `.github/workflows/ci.yml` > `e2e` işi her PR'da çalışır, rapor artifact olarak yüklenir.
+
 ## Canlıya alma (Cloudflare)
 
 1. Neon'da Frankfurt (aws-eu-central-1) projesi aç, connection string al.

@@ -49,3 +49,8 @@ src/lib/version.ts
 
 # generated from CHANGELOG.md
 /src/lib/changelog.generated.ts
+
+# Playwright e2e
+/test-results/
+/playwright-report/
+/blob-report/

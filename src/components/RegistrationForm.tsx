@@ -130,16 +130,11 @@ export function RegistrationForm({ seminarSlug, refCode, quick, askPhone, phoneR
           </span>
         </label>
         <Err msg={err["consent"]} />
-        {!quick && askPhone && (
-          <label className="flex items-start gap-2 text-zinc-600">
-            <input type="checkbox" name="whatsapp" className="mt-1" defaultChecked={v.whatsapp === "on"} />
-            <span>{d.whatsappConsent}</span>
-          </label>
-        )}
         {!quick && (
+          // One optional opt-in (DMN 10 Dec: fewer checkboxes). The required privacy consent stays separate.
           <label className="flex items-start gap-2 text-zinc-600">
-            <input type="checkbox" name="marketing" className="mt-1" defaultChecked={v.marketing === "on"} />
-            <span>{d.marketingConsent}</span>
+            <input type="checkbox" name="updates" className="mt-1" defaultChecked={v.updates === "on"} />
+            <span>{askPhone ? d.updatesConsent : d.marketingConsent}</span>
           </label>
         )}
       </div>

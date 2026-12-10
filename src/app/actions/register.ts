@@ -92,8 +92,9 @@ export async function registerAction(_prev: RegisterState, form: FormData): Prom
       phone: phone?.slice(0, 50),
       answers,
       timezone: isValidTimeZone(tz) ? tz : null,
-      marketingConsent: form.get("marketing") === "on",
-      whatsappConsent: form.get("whatsapp") === "on",
+      // "updates" = single optional opt-in covering e-mail news + WhatsApp reminders (WhatsApp only kept with a phone number).
+      marketingConsent: form.get("updates") === "on" || form.get("marketing") === "on",
+      whatsappConsent: form.get("updates") === "on" || form.get("whatsapp") === "on",
     },
   });
 
