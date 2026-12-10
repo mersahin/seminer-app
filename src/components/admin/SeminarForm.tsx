@@ -46,15 +46,14 @@ export function SeminarForm({ initial, draftKey }: { initial: SeminarFormValues;
   const [fields, setFields] = useState<FormField[]>(initial.formFields);
   const ref = useRef<HTMLFormElement>(null);
   const key = draftKey ?? `seminar:${initial.id ?? "new"}`;
-  const { restored, discard } = useFormDraft(ref, key);
-  useEffect(() => {
-    const ff = restored?.formFields?.[0];
+  const { restored, discard } = useFormDraft(ref, key, "local", (d) => {
+    const ff = d.formFields?.[0];
     if (ff) {
       try {
         setFields(JSON.parse(ff) as FormField[]);
       } catch {}
     }
-  }, [restored]);
+  });
   useEffect(() => {
     if (state.error) ref.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [state]);

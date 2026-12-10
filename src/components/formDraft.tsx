@@ -57,7 +57,16 @@ function apply(form: HTMLFormElement, data: Record<string, string[]>) {
  * Wire a form to a draft. Returns the restored draft (or null) so components with React state
  * (e.g. the seminar's custom fields list) can take their part back, plus a discard function.
  */
-export function useFormDraft(ref: RefObject<HTMLFormElement | null>, key: string, kind: Store = "local") {
+export function useFormDraft(
+  ref: RefObject<HTMLFormElement | null>,
+  key: string,
+  kind: Store = "local",
+  onRestore?: (data: Record<string, string[]>) => void,
+) {
+  const onRestoreRef = useRef(onRestore);
+  useEffect(() => {
+    onRestoreRef.current = onRestore;
+  });
   const [restored, setRestored] = useState<Record<string, string[]> | null>(null);
   const ready = useRef(false);
   const stopped = useRef(false);
@@ -74,7 +83,10 @@ export function useFormDraft(ref: RefObject<HTMLFormElement | null>, key: string
         const data = JSON.parse(raw) as { v: Record<string, string[]> };
         if (JSON.stringify(data.v) !== initial) {
           apply(form, data.v);
-          setRestored(data.v);
+          queueMicrotask(() => {
+            setRestored(data.v);
+            onRestoreRef.current?.(data.v);
+          });
         }
       }
     } catch {}
