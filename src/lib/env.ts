@@ -6,6 +6,8 @@ export type AppEnv = {
   APP_URL?: string;
   AUTH_SECRET?: string;
   BREVO_API_KEY?: string;
+  /** Override for tests (fake Brevo inbox); defaults to the real Brevo API. */
+  BREVO_API_URL?: string;
   BREVO_WEBHOOK_SECRET?: string;
   CRON_SECRET?: string;
   DEFAULT_TENANT_SLUG?: string;
@@ -30,6 +32,7 @@ export function getEnv(): AppEnv {
     APP_URL: (pick("APP_URL") ?? "http://localhost:3000").replace(/\/$/, ""),
     AUTH_SECRET: pick("AUTH_SECRET"),
     BREVO_API_KEY: pick("BREVO_API_KEY"),
+    BREVO_API_URL: (pick("BREVO_API_URL") ?? "https://api.brevo.com").replace(/\/$/, ""),
     BREVO_WEBHOOK_SECRET: pick("BREVO_WEBHOOK_SECRET"),
     CRON_SECRET: pick("CRON_SECRET"),
     DEFAULT_TENANT_SLUG: pick("DEFAULT_TENANT_SLUG") ?? "default",

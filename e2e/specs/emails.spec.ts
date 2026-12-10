@@ -1,0 +1,174 @@
+import { expect, test } from "@playwright/test";
+import {
+  BRAND_FORBIDDEN,
+  adminLogin,
+  clicksOf,
+  createConsultant,
+  createSeminar,
+  emailRowsOf,
+  failNextEmails,
+  fillRegistration,
+  inbox,
+  insertRegistration,
+  registrationByEmail,
+  runCron,
+  submitRegistration,
+  uid,
+  waitForEmails,
+} from "../helpers";
+import { E2E } from "../env";
+
+const H = 60;
+const D = 24 * H;
+
+/**
+ * Reminder rules (src/lib/reminders.ts): due at start - beforeMin, sent up to graceMin later,
+ * only to people who registered at least minLeadMin before it was due.
+ * Each case places the seminar 10 minutes past the due time and backdates the registration.
+ */
+const reminders = [
+  { kind: "reminder_5d", beforeMin: 5 * D, minLead: 12 * H, subject: "5 gün kaldı:" },
+  { kind: "reminder_3d", beforeMin: 3 * D, minLead: 12 * H, subject: "3 gün sonra görüşüyoruz:" },
+  { kind: "reminder_24h", beforeMin: 1 * D, minLead: 6 * H, subject: "Yarın:" },
+  { kind: "reminder_1h", beforeMin: 1 * H, minLead: 60, subject: "1 saat sonra başlıyoruz:" },
+] as const;
+
+test.describe("Hatırlatma e-postaları (cron)", () => {
+  for (const rule of reminders) {
+    test(`${rule.kind}: zamanı gelince bir kez gider, tekrar çalışınca ikinci kez gitmez, geç kayıt olana gitmez`, async ({ request }) => {
+      const s = await createSeminar({ startsInMin: rule.beforeMin - 10 });
+      const early = await insertRegistration(s.id, { createdMinAgo: 10 + rule.minLead + 30 });
+      const late = await insertRegistration(s.id, { createdMinAgo: 5 });
+
+      await runCron(request);
+      await runCron(request); // second run must not send again
+
+      const mails = await waitForEmails(early.email, 1, rule.kind);
+      expect(mails).toHaveLength(1);
+      const m = mails[0];
+      expect(m.subject).toBe(`${rule.subject} ${s.title}`);
+      expect(m.htmlContent).toContain(`${E2E.baseURL}/j/${early.token}`);
+      expect(m.htmlContent).not.toContain(s.meetingUrl);
+      expect(m.htmlContent).not.toMatch(BRAND_FORBIDDEN);
+      expect(m.attachment ?? []).toHaveLength(0); // ICS only with the confirmation
+      if (rule.kind === "reminder_3d") expect(m.htmlContent).toContain(`${E2E.baseURL}/s/${s.slug}`); // share link
+      expect((await inbox(late.email)).filter((x) => x.tags.includes(rule.kind))).toHaveLength(0);
+      expect((await emailRowsOf(early.id)).filter((r) => r.kind === rule.kind && r.status === "sent")).toHaveLength(1);
+    });
+  }
+
+  test("hatırlatma zamanı çoktan geçmişse (tolerans dışı) gönderilmez", async ({ request }) => {
+    const s = await createSeminar({ startsInMin: 5 * D - 13 * H }); // 5-day reminder was due 13 h ago, grace 12 h
+    const r = await insertRegistration(s.id, { createdMinAgo: 10 * D });
+    await runCron(request);
+    expect((await inbox(r.email)).filter((x) => x.tags.includes("reminder_5d"))).toHaveLength(0);
+  });
+
+  test("taslak seminere hatırlatma gitmez", async ({ request }) => {
+    const s = await createSeminar({ startsInMin: 1 * H - 10, status: "draft" });
+    const r = await insertRegistration(s.id, { createdMinAgo: 5 * D });
+    await runCron(request);
+    expect(await inbox(r.email)).toHaveLength(0);
+  });
+
+  test("'Başlıyoruz' e-postası toplantı açılınca gider (Şimdi katıl butonu kişisel linke)", async ({ request }) => {
+    const s = await createSeminar({ startsInMin: 10 }); // opened 5 min ago
+    const r = await insertRegistration(s.id, { createdMinAgo: 2 * D });
+    await runCron(request);
+    await runCron(request);
+    const mails = await waitForEmails(r.email, 1, "starting_now");
+    expect(mails).toHaveLength(1);
+    expect(mails[0].subject).toBe(`Başlıyoruz: ${s.title}`);
+    expect(mails[0].htmlContent).toContain("Şimdi katıl");
+    expect(mails[0].htmlContent).toContain(`${E2E.baseURL}/j/${r.token}`);
+  });
+
+  test("katılmayanlara 'Sizi bekliyoruz' gider, toplantıya girmiş olana gitmez", async ({ request, page }) => {
+    const s = await createSeminar({ startsInMin: -12 }); // waiting email 10 min after start (default)
+    const absent = await insertRegistration(s.id, { createdMinAgo: 2 * D });
+    const joined = await insertRegistration(s.id, { createdMinAgo: 2 * D });
+    await page.goto(`/j/${joined.token}`); // live -> meeting click is logged
+    await expect(page).toHaveURL(s.meetingUrl);
+    expect((await clicksOf(joined.id)).map((c) => c.action)).toContain("meeting");
+
+    await runCron(request);
+    await runCron(request);
+    const mails = await waitForEmails(absent.email, 1, "reminder_waiting");
+    expect(mails).toHaveLength(1);
+    expect(mails[0].subject).toBe(`Sizi bekliyoruz: ${s.title} başladı`);
+    expect(mails[0].htmlContent).toContain(`${E2E.baseURL}/j/${absent.token}`);
+    expect((await inbox(joined.email)).filter((x) => x.tags.includes("reminder_waiting"))).toHaveLength(0);
+  });
+
+  test("'Sizi bekliyoruz' seminerde kapatılmışsa gitmez", async ({ request }) => {
+    const s = await createSeminar({ startsInMin: -12, waitingEmailAfterMin: null });
+    const r = await insertRegistration(s.id, { createdMinAgo: 2 * D });
+    await runCron(request);
+    expect((await inbox(r.email)).filter((x) => x.tags.includes("reminder_waiting"))).toHaveLength(0);
+  });
+
+  test("seminer bitince katılmayanlara 'Sizi göremedik' gider; link randevu sayfasına götürür", async ({ request, page }) => {
+    const c = await createConsultant({ bookingUrl: `${E2E.stubURL}/booking/gordum-${uid()}` });
+    const s = await createSeminar({ startsInMin: -95, consultantIds: [c.id] });
+    const r = await insertRegistration(s.id, { consultantId: c.id, createdMinAgo: 2 * D });
+    await runCron(request);
+    const [m] = await waitForEmails(r.email, 1, "reminder_missed");
+    expect(m.subject).toBe(`Sizi seminerde göremedik: ${s.title}`);
+    expect(m.htmlContent).toContain("Ücretsiz randevu al");
+    const link = m.htmlContent.match(/href="([^"]+\/j\/[^"]+)"/)![1];
+    await page.goto(link);
+    await expect(page).toHaveURL(c.bookingUrl!);
+  });
+
+  test("cron uç noktası şifresiz çağrılamaz", async ({ request }) => {
+    expect((await request.get("/api/cron/reminders")).status()).toBe(403);
+    expect((await request.get("/api/cron/reminders", { headers: { authorization: "Bearer yanlis" } })).status()).toBe(403);
+  });
+});
+
+test.describe("E-posta gönderim hataları ve admin", () => {
+  test("Brevo hata verirse kayıt yine tamamlanır, e-posta 'failed' görünür; admin tekrar gönderebilir", async ({ page }) => {
+    const s = await createSeminar();
+    const email = `hata-${uid()}@e2e.test`;
+    await failNextEmails(1);
+    await page.goto(`/s/${s.slug}`);
+    await fillRegistration(page, { email });
+    await submitRegistration(page);
+    await expect(page.getByText("Kaydınız tamamlandı!")).toBeVisible();
+    const r = await registrationByEmail(s.id, email);
+    expect((await emailRowsOf(r!.id)).map((x) => x.status)).toEqual(["failed"]);
+    expect(await inbox(email)).toHaveLength(0);
+
+    await adminLogin(page);
+    await page.goto(`/admin/seminars/${s.id}`);
+    const row = page.locator("tr", { hasText: email });
+    await expect(row.getByText("failed")).toBeVisible();
+    await row.getByRole("button", { name: "Maili yeniden gönder" }).click();
+    const [m] = await waitForEmails(email, 1, "resend");
+    expect(m.attachment?.[0].name).toBe("seminer.ics");
+    await expect(page.locator("tr", { hasText: email }).getByText("sent")).toBeVisible();
+  });
+
+  test("Brevo webhook teslim ve açılma durumlarını işler; yanlış şifreyle reddedilir", async ({ page, request }) => {
+    const s = await createSeminar();
+    const email = `webhook-${uid()}@e2e.test`;
+    await page.goto(`/s/${s.slug}`);
+    await fillRegistration(page, { email });
+    await submitRegistration(page);
+    const [m] = await waitForEmails(email, 1, "confirmation");
+    const r = await registrationByEmail(s.id, email);
+
+    expect((await request.post(`/api/brevo/webhook?secret=yanlis`, { data: { event: "delivered", "message-id": m.messageId } })).status()).toBe(403);
+    const ok = await request.post(`/api/brevo/webhook?secret=${E2E.webhookSecret}`, {
+      data: [
+        { event: "delivered", "message-id": m.messageId },
+        { event: "unique_opened", "message-id": m.messageId },
+      ],
+    });
+    expect(ok.status()).toBe(200);
+    const [row] = await emailRowsOf(r!.id);
+    expect(row.deliveredAt).toBeTruthy();
+    expect(row.openedAt).toBeTruthy();
+    expect(row.status).toBe("opened");
+  });
+});

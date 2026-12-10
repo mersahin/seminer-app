@@ -145,7 +145,7 @@ export async function sendRegistrationEmail(
 
   const t0 = Date.now();
   try {
-    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+    const res = await fetch(`${env.BREVO_API_URL}/v3/smtp/email`, {
       method: "POST",
       headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify({
