@@ -23,6 +23,9 @@ import { E2E } from "../env";
  * and the button inside it is clicked like a person would.
  */
 async function openEmail(page: Page, mail: CapturedEmail) {
+  // Fresh window first: setContent keeps the old window, so timers of the previous app page
+  // (countdown / auto-redirect on /j) would keep running over the email and could hide or replace it.
+  await page.goto("about:blank");
   await page.setContent(mail.htmlContent);
 }
 

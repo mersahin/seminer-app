@@ -266,6 +266,22 @@ test.describe("Datenschutz, iletişim izni, Erstinformation", () => {
     await expect(page.getByText(E2E.legalCompany).first()).toBeVisible();
   });
 
+  test("Erstinformation Impressum'da, kayıt formunda ve onay e-postasında gösterilir", async ({ page }) => {
+    await page.goto("/impressum");
+    const sec = page.locator("section#erstinformation");
+    await expect(sec.getByRole("heading", { name: "Erstinformation" })).toBeVisible();
+    await expect(sec.getByText("Gemeinsame Registerstelle nach § 11a Abs. 1 GewO")).toBeVisible();
+    const s = await createSeminar();
+    await page.goto(`/s/${s.slug}`);
+    await expect(page.locator("form").getByRole("link", { name: "Erstinformation" })).toHaveAttribute("href", "/erstinformation");
+    const email = `erst-${uid()}@e2e.test`;
+    await fillRegistration(page, { email });
+    await submitRegistration(page);
+    const [m] = await waitForEmails(email, 1, "confirmation");
+    expect(m.htmlContent).toContain("Yasal ön bilgilendirmemiz (Erstinformation");
+    expect(m.htmlContent).toMatch(/href="[^"]*\/erstinformation"/);
+  });
+
   test("isteğe bağlı kutu ekibin iletişim iznini içerir ve kaydedilir", async ({ page }) => {
     const s = await createSeminar();
     await page.goto(`/s/${s.slug}`);

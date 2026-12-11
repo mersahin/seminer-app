@@ -80,6 +80,7 @@ export const PARTICIPANT_PLACEHOLDERS: PlaceholderInfo[] = [
   { key: "whatsapp_link", label: "WhatsApp kanal linki (yoksa boş)" },
   { key: "whatsapp_box", label: "WhatsApp kanalı kutusu (kanal yoksa görünmez)", html: true },
   { key: "brand", label: "Marka adı" },
+  { key: "erstinformation_link", label: "Erstinformation linki" },
 ];
 
 /** Placeholders for emails to consultants (e.g. new participant notice). */
@@ -172,7 +173,7 @@ export function defaultTemplate(kind: string, locale: string): { subject: string
         return { subject: d.reminderSubjectCustom, html: body(hello, p(d.reminderBody), p(d.reminderExtraCustom), when, linkIntro, buttonHtml(d.emailButton), linkLine) };
       return {
         subject: d.emailSubject,
-        html: body(hello, p(d.emailBody), when, linkIntro, buttonHtml(d.emailButton), linkLine, `<p style="font-size:14px">${esc(d.emailCalendar)}</p>`),
+        html: body(hello, p(d.emailBody), when, linkIntro, buttonHtml(d.emailButton), linkLine, `<p style="font-size:14px">${esc(d.emailCalendar)}</p>`, `<p style="font-size:13px;color:#52525b">${esc(d.erstInfoNote)} <a href="{erstinformation_link}" style="color:#52525b">${esc(d.erstInfoLink)}</a></p>`),
       };
   }
 }
