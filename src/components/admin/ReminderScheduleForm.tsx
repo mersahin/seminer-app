@@ -80,7 +80,7 @@ export function ReminderScheduleForm(p: {
             {editable ? (
               <>
                 <input
-                  className="input w-20 py-1"
+                  className="input !w-20 py-1"
                   type="number"
                   min={1}
                   step="any"
@@ -89,7 +89,7 @@ export function ReminderScheduleForm(p: {
                   onChange={(e) => setRows(rows.map((x) => (x.kind === r.kind ? { ...x, amount: e.target.value } : x)))}
                 />
                 <select
-                  className="input w-24 py-1"
+                  className="input !w-28 py-1"
                   aria-label="Birim"
                   value={r.unit}
                   onChange={(e) => setRows(rows.map((x) => (x.kind === r.kind ? { ...x, unit: e.target.value as Unit } : x)))}
