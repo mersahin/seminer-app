@@ -1,5 +1,5 @@
 {
-  "id": "08c9ba67-8b5c-4e25-99c6-9bd6e0ca1900",
+  "id": "93979ccf-b065-4940-83f1-947c96ff1a5f",
   "prevId": "8f831287-7cbe-4853-a54d-200d3da4e084",
   "version": "7",
   "dialect": "postgresql",
@@ -1128,6 +1128,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": 1440
+        },
+        "email_templates": {
+          "name": "email_templates",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
         },
         "ask_phone": {
           "name": "ask_phone",

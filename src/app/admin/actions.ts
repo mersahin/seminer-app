@@ -5,13 +5,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { adminUsers, consultants, registrations, seminarConsultants, seminars, tenants, type FormField } from "@/db/schema";
+import { adminUsers, consultants, registrations, seminarConsultants, seminars, tenants, type EmailTemplate, type FormField } from "@/db/schema";
 import { createSession, destroySession, hashPassword, requireAdmin, requireSuperadmin, verifyPassword } from "@/lib/auth";
 import { adminActor, audit } from "@/lib/audit";
 import { getTenant } from "@/lib/data";
 import { maskEmail } from "@/lib/privacy";
-import { defaultCopy, sendRegistrationEmail, sendTestEmail, TEMPLATE_FIELDS, TEMPLATE_KINDS, templateKey, type TemplateKind } from "@/lib/email";
-import { t as dict } from "@/lib/i18n";
+import { sampleSeminar, sendRegistrationEmail, sendTestEmail } from "@/lib/email";
+import { defaultTemplate, isTemplateKind, resolveTemplate, sanitizeTemplateHtml, TEMPLATE_KINDS, tenantTemplateKey } from "@/lib/email-templates";
 import { syncSeminarConsultants } from "@/lib/registration";
 import { deleteConsultant, restoreConsultant } from "@/lib/consultants";
 import { isValidTimeZone, zonedLocalToUtc } from "@/lib/time";
@@ -184,7 +184,12 @@ export async function saveSeminarAction(_: FormState, form: FormData): Promise<F
     if (id) {
       await db.update(seminars).set(values).where(and(eq(seminars.id, id), eq(seminars.tenantId, tenant.id)));
     } else {
-      const [row] = await db.insert(seminars).values({ ...values, tenantId: tenant.id }).returning({ id: seminars.id });
+      // Copied from another seminar ("Kopyala (şablon)"): its own email templates come along.
+      const fromId = str(form, "copyEmailsFrom");
+      const copied = /^[0-9a-f-]{36}$/i.test(fromId)
+        ? (await db.select({ t: seminars.emailTemplates }).from(seminars).where(and(eq(seminars.id, fromId), eq(seminars.tenantId, tenant.id))).limit(1))[0]?.t
+        : undefined;
+      const [row] = await db.insert(seminars).values({ ...values, tenantId: tenant.id, ...(copied ? { emailTemplates: copied } : {}) }).returning({ id: seminars.id });
       savedId = row.id;
     }
     await syncSeminarConsultants(db, tenant.id, savedId);
@@ -508,52 +513,83 @@ export async function saveSettingsAction(_: FormState, form: FormData): Promise<
 }
 
 /**
- * Save (or reset) the admin's copy for one email kind and language. A field equal to the built-in
- * text is not stored, so later improvements to the default still reach it.
+ * Save, test or reset one email template: either the default for all seminars (scope "tenant", per language)
+ * or one seminar's own version (scope "seminar"). Saving a text identical to what would apply anyway stores
+ * nothing, so later improvements to the default still reach it.
  */
 export async function saveEmailTemplateAction(_: FormState, form: FormData): Promise<FormState> {
   const me = await requireAdmin();
   const tenant = await getTenant();
-  const kind = str(form, "kind") as TemplateKind;
-  if (!TEMPLATE_KINDS.some((k) => k.kind === kind)) return { error: "Bilinmeyen e-posta türü." };
-  const locale = str(form, "locale") === "de" ? "de" : "tr";
+  const kind = str(form, "kind");
+  if (!isTemplateKind(kind)) return { error: "Bilinmeyen e-posta türü." };
+  const info = TEMPLATE_KINDS.find((k) => k.kind === kind)!;
+  const scope = str(form, "scope") === "seminar" ? "seminar" : "tenant";
   const intent = str(form, "intent");
-  const key = templateKey(locale, kind);
-  const base = defaultCopy(kind, dict(locale));
-  const next = { ...(tenant.emailTemplates ?? {}) };
-  if (intent === "reset") delete next[key];
-  else {
-    const tpl: Record<string, string> = {};
-    for (const f of TEMPLATE_FIELDS) {
-      const v = String(form.get(f) ?? "").replace(/\r\n/g, "\n").trim();
-      if (v && v !== (base[f] ?? "").trim()) tpl[f] = v.slice(0, f === "subject" || f === "button" ? 200 : 4000);
-    }
-    if (Object.keys(tpl).length) next[key] = tpl;
-    else delete next[key];
+  const db = getDb();
+  let seminar: typeof seminars.$inferSelect | null = null;
+  if (scope === "seminar") {
+    [seminar] = await db.select().from(seminars).where(and(eq(seminars.id, str(form, "seminarId")), eq(seminars.tenantId, tenant.id))).limit(1);
+    if (!seminar) return { error: "Seminer bulunamadı." };
   }
+  const locale = seminar ? seminar.locale : str(form, "locale") === "de" ? "de" : "tr";
+  const subject = String(form.get("subject") ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, 200);
+  const html = sanitizeTemplateHtml(String(form.get("html") ?? "").replace(/\r\n/g, "\n").trim());
+  const off = info.optional && form.get("off") === "on";
+  if (intent !== "reset" && (!subject || !html.replace(/<[^>]+>/g, "").trim())) return { error: "Konu ve metin boş olamaz. Varsayılana dönmek için ilgili butonu kullanın." };
+
+  // What applies when this level has no own version.
+  const inherited =
+    scope === "seminar" ? resolveTemplate(kind, locale, tenant.emailTemplates, {}) : { ...defaultTemplate(kind, locale), off: false };
+  const own: EmailTemplate = {};
+  if (subject !== inherited.subject.trim()) own.subject = subject;
+  if (html !== inherited.html.trim()) own.html = html;
+  if (off !== inherited.off) own.off = off;
+
+  if (intent === "test") {
+    const sem =
+      seminar ??
+      (
+        await db
+          .select()
+          .from(seminars)
+          .where(and(eq(seminars.tenantId, tenant.id), sql`${seminars.status} <> 'draft'`))
+          .orderBy(sql`abs(extract(epoch from ${seminars.startsAt} - now()))`)
+          .limit(1)
+      )[0] ??
+      sampleSeminar(locale);
+    const r = await sendTestEmail({ tenant, seminar: { ...sem, locale }, kind, to: me.email, override: { subject, html } });
+    await audit({ actor: adminActor(me), action: "email_template.test", entityType: scope, entityId: seminar?.id ?? tenant.id, details: { kind, locale, ok: r.ok } });
+    return r.ok ? { ok: `Test e-postası ${me.email} adresine gönderildi. Gelen kutusunu ve spam klasörünü kontrol edin.` } : { error: r.error };
+  }
+
   try {
-    if (intent === "test") {
-      // Test with the text currently in the form, without saving it.
-      const [sem] = await getDb()
-        .select()
-        .from(seminars)
-        .where(and(eq(seminars.tenantId, tenant.id), sql`${seminars.status} <> 'draft'`))
-        .orderBy(sql`abs(extract(epoch from ${seminars.startsAt} - now()))`)
-        .limit(1);
-      const sample = sem
-        ? { ...sem, locale }
-        : ({ id: "x", slug: "ornek", title: locale === "de" ? "Immobilien in Deutschland" : "Almanya'da Ev Sahibi Olmak", description: "", locale, timezone: "Europe/Berlin", startsAt: new Date(Date.now() + 7 * 86400_000), durationMinutes: 90, meetingOpensBeforeMin: 15, whatsappChannelUrl: null } as unknown as typeof seminars.$inferSelect);
-      const r = await sendTestEmail({ tenant: { ...tenant, emailTemplates: next }, seminar: sample, kind, to: me.email });
-      await audit({ actor: adminActor(me), action: "email_template.test", entityType: "tenant", entityId: tenant.id, details: { key, ok: r.ok } });
-      return r.ok ? { ok: `Test e-postası ${me.email} adresine gönderildi. Gelen kutusunu ve spam klasörünü kontrol edin.` } : { error: r.error };
+    if (scope === "seminar") {
+      const next = { ...(seminar!.emailTemplates ?? {}) };
+      if (intent === "reset" || !Object.keys(own).length) delete next[kind];
+      else next[kind] = own;
+      await db.update(seminars).set({ emailTemplates: next }).where(eq(seminars.id, seminar!.id));
+    } else {
+      const key = tenantTemplateKey(locale, kind);
+      const next = { ...(tenant.emailTemplates ?? {}) };
+      if (intent === "reset" || !Object.keys(own).length) delete next[key];
+      else next[key] = own;
+      await db.update(tenants).set({ emailTemplates: next }).where(eq(tenants.id, tenant.id));
     }
-    await getDb().update(tenants).set({ emailTemplates: next }).where(eq(tenants.id, tenant.id));
-    await audit({ actor: adminActor(me), action: intent === "reset" ? "email_template.reset" : "email_template.update", entityType: "tenant", entityId: tenant.id, details: { key, fields: Object.keys(next[key] ?? {}) } });
+    await audit({
+      actor: adminActor(me),
+      action: intent === "reset" ? "email_template.reset" : "email_template.update",
+      entityType: scope,
+      entityId: seminar?.id ?? tenant.id,
+      details: { kind, locale, fields: intent === "reset" ? [] : Object.keys(own) },
+    });
   } catch (e) {
     log.error("save email template failed", { error: e });
-    await audit({ actor: adminActor(me), action: "email_template.save_failed", level: "error", entityType: "tenant", details: dbErrorDetails(e) });
+    await audit({ actor: adminActor(me), action: "email_template.save_failed", level: "error", entityType: scope, details: dbErrorDetails(e) });
     return { error: adminErrorMessage(e) };
   }
   revalidatePath("/admin/emails");
-  return { ok: intent === "reset" ? "Varsayılan metne dönüldü" : "Kaydedildi. Bundan sonra giden e-postalar bu metni kullanır." };
+  if (seminar) revalidatePath(`/admin/seminars/${seminar.id}/emails`);
+  if (intent === "reset") return { ok: scope === "seminar" ? "Seminere özel şablon kaldırıldı; varsayılan şablon kullanılıyor." : "Yerleşik şablona dönüldü." };
+  if (!Object.keys(own).length) return { ok: "Kaydedildi (varsayılanla aynı, ayrıca saklanmadı)." };
+  return { ok: scope === "seminar" ? "Kaydedildi. Bu seminerin e-postaları bu şablonu kullanır." : "Kaydedildi. Seminere özel şablonu olmayan tüm seminerler bunu kullanır." };
 }

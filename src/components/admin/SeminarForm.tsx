@@ -46,7 +46,7 @@ const TYPES: { v: FormField["type"]; l: string }[] = [
   { v: "checkbox", l: "Onay kutusu" },
 ];
 
-export function SeminarForm({ initial, draftKey }: { initial: SeminarFormValues; draftKey?: string }) {
+export function SeminarForm({ initial, draftKey, copyFrom }: { initial: SeminarFormValues; draftKey?: string; copyFrom?: { id: string; emailCount: number } }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveSeminarAction, {});
   const [fields, setFields] = useState<FormField[]>(initial.formFields);
   const ref = useRef<HTMLFormElement>(null);
@@ -130,6 +130,10 @@ export function SeminarForm({ initial, draftKey }: { initial: SeminarFormValues;
       <DraftBanner show={!!restored} onDiscard={discard} />
       {initial.id && <input type="hidden" name="id" value={initial.id} />}
       <input type="hidden" name="draftKey" value={key} />
+      {copyFrom && <input type="hidden" name="copyEmailsFrom" value={copyFrom.id} />}
+      {copyFrom && copyFrom.emailCount > 0 && (
+        <p className="rounded-lg bg-gold/15 p-3 text-sm">Kopyalanan seminerin {copyFrom.emailCount} seminere özel e-posta şablonu da yeni seminere aktarılacak.</p>
+      )}
       <input type="hidden" name="formFields" value={JSON.stringify(fields)} />
 
       <section className="card grid gap-4 sm:grid-cols-2">
