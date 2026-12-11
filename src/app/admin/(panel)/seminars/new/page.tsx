@@ -37,12 +37,12 @@ export default async function NewSeminar({ searchParams }: PageProps<"/admin/sem
   const fromRaw = (await searchParams).from;
   const from = typeof fromRaw === "string" && /^[0-9a-f-]{36}$/i.test(fromRaw) ? fromRaw : null;
   let initial = blank;
-  let source: { id: string; title: string } | null = null;
+  let source: { id: string; title: string; emailCount: number } | null = null;
   if (from) {
     const tenant = await getTenant();
     const [s] = await getDb().select().from(seminars).where(and(eq(seminars.id, from), eq(seminars.tenantId, tenant.id))).limit(1);
     if (s) {
-      source = { id: s.id, title: s.title };
+      source = { id: s.id, title: s.title, emailCount: Object.keys(s.emailTemplates ?? {}).length };
       initial = {
         title: s.title,
         slug: "",
@@ -79,7 +79,7 @@ export default async function NewSeminar({ searchParams }: PageProps<"/admin/sem
           Başlığı ve tarihi kontrol edip kaydedin. Slug boş bırakılırsa otomatik oluşturulur, seminer taslak olarak kaydedilir.
         </p>
       )}
-      <SeminarForm initial={initial} draftKey={source ? `seminar:new-from-${source.id}` : "seminar:new"} />
+      <SeminarForm initial={initial} draftKey={source ? `seminar:new-from-${source.id}` : "seminar:new"} copyFrom={source ? { id: source.id, emailCount: source.emailCount } : undefined} />
     </div>
   );
 }

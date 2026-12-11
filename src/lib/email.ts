@@ -1,11 +1,21 @@
 import { eq } from "drizzle-orm";
 import type { DB } from "@/db";
-import { emailMessages, registrations, type EmailTemplate, type seminars, type tenants } from "@/db/schema";
+import { consultants, emailMessages, registrations, type seminars, type tenants } from "@/db/schema";
 import { buildIcs } from "./calendar";
 import { getEnv } from "./env";
 import { log } from "./log";
 import { maskEmail } from "./privacy";
-import { fill, t, type Dict } from "./i18n";
+import { t } from "./i18n";
+import {
+  dateBoxHtml,
+  fillHtml,
+  fillSubject,
+  htmlToText,
+  resolveTemplate,
+  whatsappBoxHtml,
+  wrapLayout,
+  type TemplateVars,
+} from "./email-templates";
 import type { Registration } from "./registration";
 import { formatInZone, isValidTimeZone, sameOffset } from "./time";
 
@@ -13,142 +23,63 @@ type Seminar = typeof seminars.$inferSelect;
 type Tenant = typeof tenants.$inferSelect;
 export type EmailKind = (typeof emailMessages.$inferInsert)["kind"];
 
-const esc = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
 export function personalLink(token: string) {
   return `${getEnv().APP_URL}/j/${token}`;
 }
 
-/** Email kinds an admin can edit, in the order they reach a registrant. "resend" uses the confirmation copy. */
-export const TEMPLATE_KINDS = [
-  { kind: "confirmation", label: "Kayıt onayı (takvim dosyasıyla)" },
-  { kind: "reminder_5d", label: "Hatırlatma: 5 gün kala" },
-  { kind: "reminder_3d", label: "Hatırlatma: 3 gün kala (paylaşım linkiyle)" },
-  { kind: "reminder_24h", label: "Hatırlatma: 1 gün kala" },
-  { kind: "reminder_1h", label: "Hatırlatma: 1 saat kala" },
-  { kind: "starting_now", label: "Başlıyoruz (giriş açılınca)" },
-  { kind: "reminder_waiting", label: "Sizi bekliyoruz (katılmayanlara, seminer sırasında)" },
-  { kind: "reminder_missed", label: "Sizi göremedik (katılmayanlara, randevu linkiyle)" },
-] as const satisfies readonly { kind: EmailKind; label: string }[];
-
-export type TemplateKind = (typeof TEMPLATE_KINDS)[number]["kind"];
-export const TEMPLATE_FIELDS = ["subject", "intro", "extra", "button"] as const;
-export const TEMPLATE_PLACEHOLDERS = ["{title}", "{name}", "{date}"] as const;
-
-export function templateKey(locale: string, kind: EmailKind): string {
-  return `${locale === "de" ? "de" : "tr"}:${kind === "resend" ? "confirmation" : kind}`;
-}
-
-type Copy = { subject: string; intro: string; extra: string | null; button: string };
-
-/** Built-in copy per kind (placeholders not yet filled): every reminder has its own angle. */
-export function defaultCopy(kind: EmailKind, d: Dict): Copy {
-  switch (kind) {
-    case "reminder_5d":
-      return { subject: d.reminderSubject5, intro: d.reminderBody5, extra: d.reminderExtra5, button: d.emailButton };
-    case "reminder_3d":
-      return { subject: d.reminderSubject3, intro: d.reminderBody3, extra: d.reminderExtra3, button: d.emailButton };
-    case "reminder_24h":
-      return { subject: d.reminderSubject24, intro: d.reminderBody24, extra: d.reminderExtra24, button: d.emailButton };
-    case "reminder_1h":
-      return { subject: d.reminderSubject1, intro: d.reminderBody1, extra: d.reminderExtra1, button: d.emailButton };
-    case "reminder_waiting":
-      return { subject: d.waitingSubject, intro: d.waitingBody, extra: d.waitingExtra, button: d.waitingButton };
-    case "reminder_missed":
-      return { subject: d.missedSubject, intro: d.missedBody, extra: d.missedExtra, button: d.missedButton };
-    case "starting_now":
-      return { subject: d.startingSubject, intro: d.startingBody, extra: null, button: d.startingButton };
-    default:
-      return { subject: d.emailSubject, intro: d.emailBody, extra: null, button: d.emailButton };
-  }
-}
+export { TEMPLATE_KINDS, type TemplateKind } from "./email-templates";
 
 /**
- * Subject and copy for one email: the admin's template (Ayarlar > E-postalar) where a field is filled,
- * the built-in text otherwise. "-" as extra text removes the extra paragraph.
+ * Placeholder values for one participant email. Shared by sending, the admin preview and the test email.
  */
-export function emailCopy(kind: EmailKind, d: Dict, vars: { title: string; name?: string; date?: string }, tpl?: EmailTemplate): Copy {
-  const base = defaultCopy(kind, d);
-  const pick = (k: keyof Copy) => {
-    const own = tpl?.[k]?.trim();
-    return own ? own : base[k];
-  };
-  const v = { title: vars.title, name: vars.name ?? "", date: vars.date ?? "" };
-  const one = (s: string) => fill(s, v).replace(/[\r\n]+/g, " ").trim();
-  const extra = pick("extra");
-  return {
-    subject: one(pick("subject") ?? ""),
-    intro: fill(pick("intro") ?? "", v).trim(),
-    extra: extra && extra !== "-" ? fill(extra, v).trim() : null,
-    button: one(pick("button") ?? ""),
-  };
-}
-
-/** Paragraphs typed in the admin editor: blank line = new paragraph, single line break kept. */
-function paragraphs(text: string, style: string): string {
-  return text
-    .split(/\n\s*\n/)
-    .map((p) => p.trim())
-    .filter(Boolean)
-    .map((p) => `<p style="${style}">${esc(p).replace(/\n/g, "<br>")}</p>`)
-    .join("\n");
-}
-
-export function renderEmail(args: { tenant: Tenant; seminar: Seminar; registration: Registration; kind: EmailKind }) {
-  const { tenant, seminar, registration: r, kind } = args;
+export function participantVars(args: { tenant: Tenant; seminar: Seminar; registration: Registration; consultantName?: string | null }): TemplateVars {
+  const { tenant, seminar, registration: r } = args;
   const d = t(seminar.locale);
-  const link = personalLink(r.token);
   const appUrl = getEnv().APP_URL;
   const whenBase = `${formatInZone(seminar.startsAt, seminar.timezone, seminar.locale)} (${d.whenGermany})`;
   const tz = isValidTimeZone(r.timezone) ? r.timezone : null;
   const whenLocal =
-    tz && !sameOffset(seminar.startsAt, tz, seminar.timezone)
-      ? `${formatInZone(seminar.startsAt, tz, seminar.locale)} (${d.whenLocal}, ${tz})`
-      : null;
+    tz && !sameOffset(seminar.startsAt, tz, seminar.timezone) ? `${formatInZone(seminar.startsAt, tz, seminar.locale)} (${d.whenLocal}, ${tz})` : null;
+  const link = personalLink(r.token);
+  const wa = seminar.whatsappChannelUrl || tenant.whatsappChannelUrl || null;
+  return {
+    name: { text: r.firstName },
+    full_name: { text: `${r.firstName} ${r.lastName ?? ""}`.trim() },
+    title: { text: seminar.title },
+    date: { text: whenBase },
+    date_local: { text: whenLocal ?? "" },
+    date_box: { text: [whenBase, whenLocal].filter(Boolean).join("\n"), html: dateBoxHtml(d, whenBase, whenLocal) },
+    link: { text: link },
+    open_min: { text: String(seminar.meetingOpensBeforeMin) },
+    share_link: { text: `${appUrl}/s/${seminar.slug}` },
+    consultant: { text: args.consultantName ?? "" },
+    whatsapp_link: { text: wa ?? "" },
+    whatsapp_box: { text: wa ?? "", html: whatsappBoxHtml(d, wa) },
+    brand: { text: tenant.name },
+  };
+}
 
-  const tpl = (tenant.emailTemplates ?? {})[templateKey(seminar.locale, kind)];
-  const c = emailCopy(kind, d, { title: seminar.title, name: r.firstName, date: whenBase }, tpl);
-  const { subject, intro, extra, button } = c;
-  const shareUrl = kind === "reminder_3d" ? `${appUrl}/s/${seminar.slug}` : null;
-  const showWhen = kind !== "reminder_waiting" && kind !== "reminder_missed";
-  const wa = (kind === "confirmation" || kind === "resend") && seminar.whatsappChannelUrl ? seminar.whatsappChannelUrl : null;
+/** Wrap a filled body in the fixed layout with the legal footer. */
+export function layoutFor(tenant: Tenant, locale: string, bodyHtml: string): string {
+  return wrapLayout(bodyHtml, { text: t(locale).emailFooter, appUrl: getEnv().APP_URL ?? "", brand: tenant.name });
+}
 
-  const html = `<!doctype html><html><body style="margin:0;background:#f4f4f5;font-family:Arial,Helvetica,sans-serif;color:#18181b">
-<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px">
-<table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border-radius:12px;padding:32px">
-<tr><td>
-<p style="font-size:16px">${esc(fill(d.emailHello, { name: r.firstName }))}</p>
-${paragraphs(intro, "font-size:16px")}
-${extra ? paragraphs(extra, "font-size:16px") : ""}${shareUrl ? `<p style="font-size:16px"><a href="${esc(shareUrl)}" style="color:#c8553d">${esc(shareUrl.replace(/^https?:\/\//, ""))}</a></p>` : ""}
-${showWhen ? `<p style="font-size:14px;color:#52525b;margin:24px 0 4px">${esc(d.emailWhen)}</p>
-<p style="font-size:16px;font-weight:bold;margin:0">${esc(whenBase)}</p>
-${whenLocal ? `<p style="font-size:15px;margin:4px 0 0">${esc(whenLocal)}</p>` : ""}` : ""}
-${!showWhen || kind === "starting_now" ? "" : `<p style="font-size:15px;margin-top:24px">${esc(fill(d.emailLinkIntro, { min: seminar.meetingOpensBeforeMin }))}</p>`}
-<p style="margin:24px 0"><a href="${esc(link)}" style="background:#c8553d;color:#fff;text-decoration:none;padding:14px 24px;border-radius:8px;font-weight:bold;display:inline-block">${esc(button)}</a></p>
-<p style="font-size:13px;color:#52525b;word-break:break-all">${esc(link)}</p>
-${kind === "confirmation" || kind === "resend" ? `<p style="font-size:14px">${esc(d.emailCalendar)}</p>` : ""}
-${wa ? `<table width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0;background:#f0faf3;border-radius:10px"><tr><td style="padding:18px 20px">
-<p style="font-size:15px;font-weight:bold;margin:0 0 6px">${esc(d.whatsappChannelTitle)}</p>
-<p style="font-size:14px;margin:0 0 14px;color:#3f3f46">${esc(d.whatsappChannelText)}</p>
-<a href="${esc(wa)}" style="background:#25d366;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:bold;display:inline-block;font-size:14px">${esc(d.whatsappChannelButton)}</a>
-</td></tr></table>` : ""}
-<hr style="border:none;border-top:1px solid #e4e4e7;margin:24px 0">
-<p style="font-size:12px;color:#71717a">${esc(d.emailFooter)} ${esc(tenant.name)}<br>
-<a href="${appUrl}/impressum" style="color:#71717a">Impressum</a> · <a href="${appUrl}/datenschutz" style="color:#71717a">Datenschutz</a> · <a href="${appUrl}/erstinformation" style="color:#71717a">Erstinformation</a></p>
-</td></tr></table></td></tr></table></body></html>`;
-
-  const text = [
-    fill(d.emailHello, { name: r.firstName }),
-    "",
-    intro,
-    ...(extra ? ["", shareUrl ? `${extra} ${shareUrl}` : extra] : []),
-    ...(showWhen ? ["", `${d.emailWhen}: ${whenBase}`, whenLocal ?? "", "", fill(d.emailLinkIntro, { min: seminar.meetingOpensBeforeMin })] : ["", button + ":"]),
-    link,
-    ...(wa ? ["", `${d.whatsappChannelTitle}: ${wa}`] : []),
-  ].join("\n");
-
-  return { subject, html, text, link };
+export function renderEmail(args: {
+  tenant: Tenant;
+  seminar: Seminar;
+  registration: Registration;
+  kind: EmailKind;
+  consultantName?: string | null;
+  /** Editor test: use this template instead of the stored one. */
+  override?: { subject: string; html: string };
+}) {
+  const { tenant, seminar, registration: r, kind } = args;
+  const tpl = args.override ?? resolveTemplate(kind, seminar.locale, tenant.emailTemplates, seminar.emailTemplates);
+  const vars = participantVars(args);
+  const body = fillHtml(tpl.html, vars);
+  const html = layoutFor(tenant, seminar.locale, body);
+  const text = htmlToText(body);
+  return { subject: fillSubject(tpl.subject, vars), html, text, link: personalLink(r.token) };
 }
 
 /** Sender shown to recipients: brand name only (legal company name appears solely in the Impressum). */
@@ -158,6 +89,23 @@ export function senderFor(tenant: Tenant) {
     email: tenant.senderEmail || env.EMAIL_FROM || null,
     name: tenant.senderName || tenant.name || env.EMAIL_FROM_NAME || "Seminer",
   };
+}
+
+/** Stand-in seminar for previews when no seminar exists yet. */
+export function sampleSeminar(locale: string): Seminar {
+  return {
+    id: "00000000-0000-0000-0000-000000000000",
+    slug: "ornek",
+    title: locale === "de" ? "Immobilien in Deutschland" : "Almanya'da Ev Sahibi Olmak",
+    description: "",
+    locale,
+    timezone: "Europe/Berlin",
+    startsAt: new Date(Date.now() + 7 * 86_400_000),
+    durationMinutes: 90,
+    meetingOpensBeforeMin: 15,
+    whatsappChannelUrl: null,
+    emailTemplates: {},
+  } as unknown as Seminar;
 }
 
 /** Example registration for previews and test emails (no DB row). */
@@ -175,11 +123,17 @@ export function sampleRegistration(locale: string): Registration {
  * Test email from the template editor: rendered exactly like the real one, sent to the admin only,
  * not stored in email_messages. Shows whether the copy reads well and whether it lands in the inbox.
  */
-export async function sendTestEmail(args: { tenant: Tenant; seminar: Seminar; kind: EmailKind; to: string }): Promise<{ ok: boolean; error?: string }> {
+export async function sendTestEmail(args: {
+  tenant: Tenant;
+  seminar: Seminar;
+  kind: EmailKind;
+  to: string;
+  override?: { subject: string; html: string };
+}): Promise<{ ok: boolean; error?: string }> {
   const env = getEnv();
   const sender = senderFor(args.tenant);
   if (!env.BREVO_API_KEY || !sender.email) return { ok: false, error: "Brevo anahtarı veya gönderen adresi yok (test ortamında e-posta gönderilmez)." };
-  const { subject, html, text } = renderEmail({ tenant: args.tenant, seminar: args.seminar, registration: sampleRegistration(args.seminar.locale), kind: args.kind });
+  const { subject, html, text } = renderEmail({ tenant: args.tenant, seminar: args.seminar, registration: sampleRegistration(args.seminar.locale), kind: args.kind, override: args.override, consultantName: "Elif Örnek" });
   try {
     const res = await fetch(`${env.BREVO_API_URL}/v3/smtp/email`, {
       method: "POST",
@@ -209,8 +163,18 @@ export async function sendRegistrationEmail(
 ): Promise<{ ok: boolean; status: string }> {
   const env = getEnv();
   const { tenant, seminar, registration: r, kind } = args;
-  const { subject, html, text, link } = renderEmail(args);
+  // {consultant} costs one lookup, so only when the template uses it.
+  const tplHtml = resolveTemplate(kind, seminar.locale, tenant.emailTemplates, seminar.emailTemplates);
+  let consultantName: string | null = null;
+  if (r.consultantId && /\{consultant\}/.test(tplHtml.html + tplHtml.subject)) {
+    const [c] = await db.select({ name: consultants.name }).from(consultants).where(eq(consultants.id, r.consultantId)).limit(1);
+    consultantName = c?.name ?? null;
+  }
+  const { subject, html, text, link } = renderEmail({ ...args, consultantName });
   const { email: senderEmail, name: senderName } = senderFor(tenant);
+  if (kind !== "resend" && tplHtml.off) {
+    return { ok: true, status: "disabled" }; // switched off in the template editor (default or this seminar)
+  }
 
   const [msg] = await db
     .insert(emailMessages)
