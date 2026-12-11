@@ -46,7 +46,7 @@ async function digest(tenantId: string, failing: string[]): Promise<Alert> {
       (select count(*)::int from audit_log where tenant_id = ${tenantId} and action = 'registration.create' and created_at > now() - interval '24 hours') regs,
       (select count(*)::int from audit_log where tenant_id = ${tenantId} and action = 'registration.duplicate' and created_at > now() - interval '24 hours') dup,
       (select count(*)::int from email_messages where tenant_id = ${tenantId} and status in ('sent','delivered','opened','clicked') and created_at > now() - interval '24 hours') emails,
-      (select count(*)::int from email_messages where tenant_id = ${tenantId} and status not in ('sent','delivered','opened','clicked','queued') and created_at > now() - interval '24 hours') email_bad,
+      (select count(*)::int from email_messages where tenant_id = ${tenantId} and status not in ('sent','delivered','opened','clicked','queued','unsubscribed') and created_at > now() - interval '24 hours') email_bad,
       (select count(*)::int from link_clicks where tenant_id = ${tenantId} and created_at > now() - interval '24 hours') clicks,
       (select count(*)::int from audit_log where level = 'error' and created_at > now() - interval '24 hours') errors,
       (select count(*)::int from audit_log where action = 'auth.login' and created_at > now() - interval '24 hours') logins,

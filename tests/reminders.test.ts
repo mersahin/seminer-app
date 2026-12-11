@@ -47,9 +47,14 @@ describe("email copy per kind", () => {
     expect(new Set(mails.map((m) => m.text)).size).toBe(kinds.length);
     for (const m of mails) expect(m.html).not.toMatch(/DMN/);
   });
-  it("confirmation carries the WhatsApp channel, reminders do not", () => {
-    expect(renderEmail({ tenant, seminar, registration: reg, kind: "confirmation" }).html).toContain("whatsapp.com/channel/abc");
-    expect(renderEmail({ tenant, seminar, registration: reg, kind: "reminder_5d" }).html).not.toContain("whatsapp.com/channel/abc");
+  it("every email carries the WhatsApp channel once and unsubscribe links in the footer", () => {
+    const conf = renderEmail({ tenant, seminar, registration: reg, kind: "confirmation" });
+    const rem = renderEmail({ tenant, seminar, registration: reg, kind: "reminder_5d" });
+    for (const m of [conf, rem]) expect(m.html.split("whatsapp.com/channel/abc").length - 1).toBe(1);
+    expect(conf.html).toContain("Tüm e-postalardan çık");
+    expect(conf.html).not.toContain("?c=");
+    expect(rem.html).toContain("?c=reminders");
+    expect(rem.text).toContain("/abonelik/");
   });
   it("3d reminder includes the share link of the seminar", () => {
     expect(renderEmail({ tenant, seminar, registration: reg, kind: "reminder_3d" }).text).toContain("https://seminer.example.com/s/ev-almak");

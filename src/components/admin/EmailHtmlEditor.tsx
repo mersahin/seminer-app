@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { saveEmailTemplateAction, type FormState } from "@/app/admin/actions";
-import { buttonHtml, fillHtml, fillSubject, type PlaceholderInfo, type TemplateVars } from "@/lib/email-templates";
+import { buttonHtml, ensureUnsubscribe, fillHtml, fillSubject, type PlaceholderInfo, type TemplateVars } from "@/lib/email-templates";
 import { keepValuesOnSubmit } from "./keepValues";
 
 type Props = {
@@ -11,6 +11,8 @@ type Props = {
   kind: string;
   locale: string;
   optional: boolean;
+  /** The footer has no subject of its own. */
+  noSubject?: boolean;
   initial: { subject: string; html: string; off: boolean };
   /** What "Varsayılana dön" / "Seminere özel şablonu kaldır" brings back. */
   fallback: { subject: string; html: string; off: boolean };
@@ -47,7 +49,10 @@ export function EmailHtmlEditor(p: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 
-  const preview = useMemo(() => p.layout.before + fillHtml(html, p.previewVars) + p.layout.after, [html, p.layout, p.previewVars]);
+  const preview = useMemo(
+    () => p.layout.before + fillHtml(p.noSubject ? ensureUnsubscribe(html) : html, p.previewVars) + p.layout.after,
+    [html, p.layout, p.previewVars, p.noSubject],
+  );
   const previewSubject = fillSubject(subject, p.previewVars);
   const unknown = useMemo(() => {
     const known = new Set(p.placeholders.map((x) => x.key));
@@ -131,6 +136,15 @@ export function EmailHtmlEditor(p: Props) {
 
       <div className="grid gap-4 xl:grid-cols-2">
         <div className="card space-y-3">
+          {p.noSubject ? (
+            <>
+              <input type="hidden" name="subject" value="" />
+              <p className="text-sm text-ink-soft">
+                Bu alan katılımcılara giden her e-postanın altına eklenir. Abonelikten çıkma linkleri silinse bile otomatik eklenir (yasal zorunluluk).
+                Impressum, Datenschutz ve Erstinformation linkleri her zaman en altta durur.
+              </p>
+            </>
+          ) : (
           <div>
             <label className="label" htmlFor="tpl-subject">Konu</label>
             <input
@@ -144,6 +158,7 @@ export function EmailHtmlEditor(p: Props) {
               onFocus={() => (lastFocus.current = "subject")}
             />
           </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Biçimlendirme">
             <div className="mr-2 inline-flex overflow-hidden rounded border border-ink/15 text-sm">
@@ -242,9 +257,11 @@ export function EmailHtmlEditor(p: Props) {
               <button type="button" className={`px-2 py-1 ${width === "mobile" ? "bg-ink text-cream" : "bg-white"}`} onClick={() => setWidth("mobile")}>Mobil</button>
             </div>
           </div>
-          <p className="text-sm">
-            <span className="text-zinc-500">Konu:</span> <b data-testid="preview-subject">{previewSubject}</b>
-          </p>
+          {!p.noSubject && (
+            <p className="text-sm">
+              <span className="text-zinc-500">Konu:</span> <b data-testid="preview-subject">{previewSubject}</b>
+            </p>
+          )}
           <iframe
             title="E-posta önizlemesi"
             sandbox=""
