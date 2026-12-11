@@ -87,6 +87,12 @@ describe("mail transport", () => {
     expect(body.attachments).toEqual([{ filename: "seminer.ics", fileblob: "QkVHSU4=", mimetype: "text/calendar" }]);
   });
 
+  it("SMTP2GO fastaccept answer (only email_id) counts as sent", async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify({ request_id: "r", data: { email_id: "1x-abc" } }), { status: 200 })) as unknown as typeof fetch;
+    const r = await deliver(mail, { env: env({ MAIL_PROVIDER: "smtp2go", SMTP2GO_API_KEY: "api-x", SMTP2GO_API_URL: "https://eu-api.smtp2go.com/v3" }), mailer: null, fetch: f });
+    expect(r).toEqual({ ok: true, provider: "smtp2go", messageId: "1x-abc" });
+  });
+
   it("SMTP2GO refusals (200 with failures) fall back to Brevo", async () => {
     const f = vi.fn(async (url: string) =>
       url.includes("smtp2go")

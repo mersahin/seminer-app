@@ -91,8 +91,9 @@ async function viaSmtp2go(env: AppEnv, f: typeof fetch, m: OutgoingMail): Promis
   });
   const body = (await res.json().catch(() => ({}))) as { data?: { succeeded?: number; failed?: number; failures?: unknown[]; email_id?: string; error?: string } };
   const d = body.data ?? {};
-  // SMTP2GO answers 200 even when the message was refused: check succeeded/failures.
-  if (!res.ok || !d.succeeded) throw new Error(`SMTP2GO ${res.status}: ${d.error ?? JSON.stringify(d.failures ?? []).slice(0, 200)}`);
+  // SMTP2GO answers 200 even when the message was refused. With fastaccept a good answer carries
+  // only email_id; otherwise succeeded/failures.
+  if (!res.ok || (!d.email_id && !d.succeeded) || (d.failures?.length ?? 0) > 0) throw new Error(`SMTP2GO ${res.status}: ${d.error ?? JSON.stringify(d.failures ?? []).slice(0, 200)}`);
   return d.email_id ?? null;
 }
 
