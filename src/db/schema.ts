@@ -32,10 +32,15 @@ export const tenants = pgTable("tenants", {
   emailTemplates: jsonb("email_templates").$type<EmailTemplates>().notNull().default({}),
   /** Where every link goes once a seminar's booking window is over (seminar setting wins). */
   whatsappChannelUrl: text("whatsapp_channel_url"),
+  /** Default reminder schedule for all seminars; null = built-in 5 days / 3 days / 1 day / 1 hour. */
+  reminderSteps: jsonb("reminder_steps").$type<ReminderStepRow[]>(),
   createdAt: createdAt(),
 });
 
 /** One email: subject line and HTML body with {placeholders}. Layout and legal footer are added around it. */
+/** One automatic reminder: email kind and how many minutes before the start it goes out. */
+export type ReminderStepRow = { kind: string; beforeMin: number };
+
 export type EmailTemplate = { subject?: string; html?: string; /** Optional emails only: don't send this kind. */ off?: boolean };
 export type EmailTemplates = Record<string, EmailTemplate>;
 
@@ -138,6 +143,8 @@ export const seminars = pgTable(
     bookingKeepMinutes: integer("booking_keep_minutes").notNull().default(1440),
     /** Seminar-specific email templates, keyed by kind. Missing kinds use the tenant default, then the built-in one. */
     emailTemplates: jsonb("email_templates").$type<EmailTemplates>().notNull().default({}),
+    /** This seminar's own reminder schedule; null = the tenant default. */
+    reminderSteps: jsonb("reminder_steps").$type<ReminderStepRow[]>(),
     askPhone: boolean("ask_phone").notNull().default(true),
     phoneRequired: boolean("phone_required").notNull().default(false),
     formFields: jsonb("form_fields").$type<FormField[]>().notNull().default([]),
@@ -223,7 +230,7 @@ export const emailMessages = pgTable(
     registrationId: uuid("registration_id")
       .notNull()
       .references(() => registrations.id, { onDelete: "cascade" }),
-    kind: text("kind").$type<"confirmation" | "resend" | "reminder_5d" | "reminder_3d" | "reminder_24h" | "reminder_1h" | "starting_now" | "reminder_waiting" | "reminder_missed">().notNull(),
+    kind: text("kind").$type<"confirmation" | "resend" | "reminder_5d" | "reminder_3d" | "reminder_24h" | "reminder_1h" | `reminder_x${string}` | "starting_now" | "reminder_waiting" | "reminder_missed">().notNull(),
     providerMessageId: text("provider_message_id"),
     status: text("status").notNull().default("queued"),
     error: text("error"),

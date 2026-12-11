@@ -288,3 +288,59 @@ test.describe("Datenschutz, iletişim izni, Erstinformation", () => {
     expect((await registrationByEmail(s2.id, email2))!.contactConsent).toBe(false);
   });
 });
+
+test.describe("Hatırlatma takvimi (genel + seminere özel)", () => {
+  test("varsayılan takvime adım eklenir/kaldırılır; seminere özel takvim ayrı çalışır; cron yeni adımı kendi şablonuyla gönderir", async ({ page, request }) => {
+    const t = await tenant();
+    try {
+      await adminLogin(page);
+      await page.goto("/admin/emails");
+      const sched = page.getByTestId("reminder-schedule");
+      await expect(sched.getByText("1. hatırlatma")).toBeVisible();
+      await expect(sched.getByRole("button", { name: /hatırlatmayı kaldır/ })).toHaveCount(4);
+      // remove the 5-day reminder, add "2 hours before"
+      await sched.getByRole("button", { name: "1. hatırlatmayı kaldır" }).click();
+      await sched.getByRole("button", { name: "+ Hatırlatma ekle" }).click();
+      const last = sched.locator("li").last();
+      await last.getByLabel("Süre").fill("2");
+      await last.getByLabel("Birim").selectOption("hour");
+      await sched.getByRole("button", { name: "Takvimi kaydet" }).click();
+      await expect(sched.getByText(/Kaydedildi\. Kendi takvimi olmayan/)).toBeVisible();
+      const [row] = await db.select().from(tenants).where(eq(tenants.id, t.id));
+      const steps = row.reminderSteps!;
+      expect(steps.map((x) => x.beforeMin)).toEqual([3 * 1440, 1440, 120, 60]);
+      const custom = steps.find((x) => x.beforeMin === 120)!.kind;
+      expect(custom).toMatch(/^reminder_x/);
+
+      // the new step is listed with its own template; give it a subject
+      await page.reload();
+      await expect(page.getByRole("cell", { name: "Hatırlatma: 2 saat kala", exact: true })).toBeVisible();
+      await page.goto(`/admin/emails/edit?lang=tr&kind=${custom}`);
+      await page.locator("#tpl-subject").fill("2 saat kaldı: {title}");
+      await page.getByRole("button", { name: "Kaydet" }).click();
+      await expect(page.getByText(/Kaydedildi/)).toBeVisible();
+
+      // seminar using the default: the 2 h step goes out with that subject
+      const s = await createSeminar({ startsInMin: 120 - 10 });
+      const r = await insertRegistration(s.id, { createdMinAgo: 60 * 24 });
+      // seminar with its own schedule: no reminders at all
+      const quiet = await createSeminar({ startsInMin: 120 - 10 });
+      await page.goto(`/admin/seminars/${quiet.id}/emails`);
+      const own = page.getByTestId("reminder-schedule");
+      await own.getByLabel("Bu seminere özel takvim").check();
+      for (let i = 0; i < 4; i++) await own.getByRole("button", { name: /hatırlatmayı kaldır/ }).first().click();
+      await expect(own.getByText("Hiç hatırlatma yok")).toBeVisible();
+      await own.getByRole("button", { name: "Takvimi kaydet" }).click();
+      await expect(own.getByText("Kaydedildi. Bu seminer kendi hatırlatma takvimini kullanır.")).toBeVisible();
+      const rq = await insertRegistration(quiet.id, { createdMinAgo: 60 * 24 });
+
+      await runCron(request);
+      const [m] = await waitForEmails(r.email, 1, custom);
+      expect(m.subject).toBe(`2 saat kaldı: ${s.title}`);
+      expect(m.htmlContent).toContain(`/j/${r.token}`);
+      expect((await inbox(rq.email)).filter((x) => x.tags?.some((tag) => tag.startsWith("reminder_")))).toHaveLength(0);
+    } finally {
+      await db.update(tenants).set({ reminderSteps: null, emailTemplates: {} }).where(eq(tenants.id, t.id));
+    }
+  });
+});

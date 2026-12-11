@@ -3,18 +3,22 @@ import { getDb } from "@/db";
 import { seminars } from "@/db/schema";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { getTenant } from "@/lib/data";
-import { resolveTemplate, TEMPLATE_KINDS } from "@/lib/email-templates";
+import { kindsForSchedule, resolveTemplate } from "@/lib/email-templates";
+import { effectiveSteps } from "@/lib/reminders";
+import { ReminderScheduleForm } from "@/components/admin/ReminderScheduleForm";
 import { formatInZone } from "@/lib/time";
 
 /** All emails in one place: default templates per language, and which seminars have their own versions. */
 export default async function EmailTemplatesPage() {
   const tenant = await getTenant();
   const withOwn = await getDb()
-    .select({ id: seminars.id, title: seminars.title, startsAt: seminars.startsAt, timezone: seminars.timezone, templates: seminars.emailTemplates })
+    .select({ id: seminars.id, title: seminars.title, startsAt: seminars.startsAt, timezone: seminars.timezone, templates: seminars.emailTemplates, ownSchedule: seminars.reminderSteps })
     .from(seminars)
-    .where(and(eq(seminars.tenantId, tenant.id), sql`${seminars.emailTemplates} <> '{}'::jsonb`))
+    .where(and(eq(seminars.tenantId, tenant.id), sql`(${seminars.emailTemplates} <> '{}'::jsonb or ${seminars.reminderSteps} is not null)`))
     .orderBy(desc(seminars.startsAt))
     .limit(50);
+  const steps = effectiveSteps(tenant.reminderSteps);
+  const kinds = kindsForSchedule(steps);
   const badge = (kind: string, locale: string) => {
     const r = resolveTemplate(kind, locale, tenant.emailTemplates);
     if (r.off) return <span className="rounded bg-zinc-200 px-2 py-0.5 text-xs">Kapalı</span>;
@@ -40,7 +44,7 @@ export default async function EmailTemplatesPage() {
             </tr>
           </thead>
           <tbody>
-            {TEMPLATE_KINDS.map((k) => (
+            {kinds.map((k) => (
               <tr key={k.kind} className="border-t border-ink/5">
                 <td className="p-3 font-semibold">{k.label}</td>
                 <td className="p-3 text-zinc-600">{k.when}</td>
@@ -59,8 +63,10 @@ export default async function EmailTemplatesPage() {
           </tbody>
         </table>
       </section>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ReminderScheduleForm scope="tenant" steps={steps} defaultSteps={steps} templateHrefBase="/admin/emails/edit?lang=tr&kind=" />
       <section className="card space-y-2">
-        <h2 className="text-lg font-semibold">Seminere özel şablonu olan seminerler</h2>
+        <h2 className="text-lg font-semibold">Seminere özel e-postası veya takvimi olan seminerler</h2>
         {withOwn.length === 0 ? (
           <p className="text-sm text-zinc-500">Henüz yok. Seminer sayfasında &quot;E-postalar&quot; ile ekleyebilirsiniz.</p>
         ) : (
@@ -69,13 +75,14 @@ export default async function EmailTemplatesPage() {
               <li key={s.id}>
                 <Link href={`/admin/seminars/${s.id}/emails`} className="underline">{s.title}</Link>{" "}
                 <span className="text-zinc-500">
-                  ({formatInZone(s.startsAt, s.timezone)}) · {Object.keys(s.templates).length} özel e-posta
+                  ({formatInZone(s.startsAt, s.timezone)}) · {Object.keys(s.templates).length} özel e-posta{s.ownSchedule ? " · kendi hatırlatma takvimi" : ""}
                 </span>
               </li>
             ))}
           </ul>
         )}
       </section>
+      </div>
     </div>
   );
 }

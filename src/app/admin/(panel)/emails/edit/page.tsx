@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { EmailHtmlEditor } from "@/components/admin/EmailHtmlEditor";
 import { getTenant } from "@/lib/data";
 import { emailEditorProps } from "@/lib/email-editor";
-import { isTemplateKind, TEMPLATE_KINDS } from "@/lib/email-templates";
+import { isTemplateKind, kindInfo } from "@/lib/email-templates";
+import { effectiveSteps } from "@/lib/reminders";
 
 /** Default template (all seminars) for one email kind and language. */
 export default async function EditDefaultEmail({ searchParams }: PageProps<"/admin/emails/edit">) {
@@ -11,8 +12,9 @@ export default async function EditDefaultEmail({ searchParams }: PageProps<"/adm
   const kind = typeof q.kind === "string" ? q.kind : "";
   if (!isTemplateKind(kind)) notFound();
   const lang = q.lang === "de" ? "de" : "tr";
-  const info = TEMPLATE_KINDS.find((k) => k.kind === kind)!;
-  const props = await emailEditorProps({ tenant: await getTenant(), kind, locale: lang });
+  const tenant = await getTenant();
+  const info = kindInfo(kind, effectiveSteps(tenant.reminderSteps));
+  const props = await emailEditorProps({ tenant, kind, locale: lang });
   return (
     <div className="space-y-4">
       <Link href="/admin/emails" className="text-sm text-ink-soft hover:underline">← E-posta şablonları</Link>

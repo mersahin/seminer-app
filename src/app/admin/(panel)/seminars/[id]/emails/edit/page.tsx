@@ -6,7 +6,8 @@ import { getDb } from "@/db";
 import { seminars } from "@/db/schema";
 import { getTenant } from "@/lib/data";
 import { emailEditorProps } from "@/lib/email-editor";
-import { isTemplateKind, TEMPLATE_KINDS } from "@/lib/email-templates";
+import { isTemplateKind, kindInfo } from "@/lib/email-templates";
+import { effectiveSteps } from "@/lib/reminders";
 
 /** One email kind, just for this seminar (overrides the default template). */
 export default async function EditSeminarEmail({ params, searchParams }: PageProps<"/admin/seminars/[id]/emails/edit">) {
@@ -17,7 +18,7 @@ export default async function EditSeminarEmail({ params, searchParams }: PagePro
   const tenant = await getTenant();
   const [s] = await getDb().select().from(seminars).where(and(eq(seminars.id, id), eq(seminars.tenantId, tenant.id))).limit(1);
   if (!s) notFound();
-  const info = TEMPLATE_KINDS.find((k) => k.kind === kind)!;
+  const info = kindInfo(kind, effectiveSteps(tenant.reminderSteps, s.reminderSteps));
   const props = await emailEditorProps({ tenant, kind, locale: s.locale, seminar: s });
   return (
     <div className="space-y-4">

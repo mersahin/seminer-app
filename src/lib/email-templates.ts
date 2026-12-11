@@ -8,6 +8,7 @@
  */
 import type { EmailTemplate, EmailTemplates } from "@/db/schema";
 import { t, type Dict } from "./i18n";
+import { beforeLabel, CUSTOM_KIND_RE, type ReminderStep } from "./reminders";
 
 export type TemplateAudience = "participant" | "consultant";
 
@@ -34,8 +35,30 @@ export const TEMPLATE_KINDS = [
 
 export type TemplateKind = (typeof TEMPLATE_KINDS)[number]["kind"];
 
+/** Built-in kinds plus reminder steps added in the schedule (reminder_x<id>). */
 export function isTemplateKind(k: string | null | undefined): k is TemplateKind {
-  return TEMPLATE_KINDS.some((x) => x.kind === k);
+  return !!k && (TEMPLATE_KINDS.some((x) => x.kind === k) || CUSTOM_KIND_RE.test(k));
+}
+
+/** Info for any kind, including added reminder steps (label from their timing). */
+export function kindInfo(kind: string, steps: ReminderStep[] = []): TemplateKindInfo {
+  const step = steps.find((s) => s.kind === kind);
+  const builtIn = TEMPLATE_KINDS.find((x) => x.kind === kind) as TemplateKindInfo | undefined;
+  if (step) return { kind, label: `Hatırlatma: ${beforeLabel(step.beforeMin).replace(/ önce$/, " kala")}`, when: `Seminerden ${beforeLabel(step.beforeMin)}`, audience: "participant", optional: true };
+  if (builtIn) return builtIn;
+  return { kind, label: "Hatırlatma (takvimde değil)", when: "Takvimde olmadığı için gönderilmiyor", audience: "participant", optional: true };
+}
+
+/**
+ * The emails of one schedule, in send order: confirmation, the reminder steps (earliest first), then
+ * starting / waiting / missed and any non-participant kinds (e.g. consultant notices).
+ */
+export function kindsForSchedule(steps: ReminderStep[]): TemplateKindInfo[] {
+  const all = TEMPLATE_KINDS as readonly TemplateKindInfo[];
+  const isStep = (k: string) => k.startsWith("reminder_") && k !== "reminder_waiting" && k !== "reminder_missed";
+  const first = all.filter((k) => k.kind === "confirmation");
+  const rest = all.filter((k) => k.kind !== "confirmation" && !isStep(k.kind));
+  return [...first, ...steps.map((s) => kindInfo(s.kind, steps)), ...rest];
 }
 
 export type PlaceholderInfo = { key: string; label: string; html?: boolean };
@@ -111,6 +134,8 @@ export function defaultTemplate(kind: string, locale: string): { subject: string
     case "reminder_missed":
       return { subject: d.missedSubject, html: body(hello, p(d.missedBody), p(d.missedExtra), buttonHtml(d.missedButton), linkLine) };
     default:
+      if (CUSTOM_KIND_RE.test(kind))
+        return { subject: d.reminderSubjectCustom, html: body(hello, p(d.reminderBody), p(d.reminderExtraCustom), when, linkIntro, buttonHtml(d.emailButton), linkLine) };
       return {
         subject: d.emailSubject,
         html: body(hello, p(d.emailBody), when, linkIntro, buttonHtml(d.emailButton), linkLine, `<p style="font-size:14px">${esc(d.emailCalendar)}</p>`, "{whatsapp_box}"),
@@ -138,8 +163,8 @@ export function resolveTemplate(
   const pick = (f: "subject" | "html") => sem[f]?.trim() || ten[f]?.trim() || base[f];
   const has = (x: EmailTemplate) => !!(x.subject?.trim() || x.html?.trim() || x.off !== undefined);
   const source = has(sem) ? "seminar" : has(ten) ? "tenant" : "default";
-  const info = TEMPLATE_KINDS.find((x) => x.kind === k) as TemplateKindInfo | undefined;
-  const off = !!info?.optional && (sem.off ?? ten.off ?? false);
+  const optional = k !== "confirmation" && ((TEMPLATE_KINDS.find((x) => x.kind === k) as TemplateKindInfo | undefined)?.optional ?? CUSTOM_KIND_RE.test(k));
+  const off = optional && (sem.off ?? ten.off ?? false);
   return { subject: pick("subject"), html: pick("html"), off, source };
 }
 
