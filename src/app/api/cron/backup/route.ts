@@ -7,7 +7,7 @@ import { setState } from "@/lib/ops";
 import { APP_VERSION } from "@/lib/version";
 
 // Business tables in restore order. link_clicks/audit_log are logs, kept out of the nightly snapshot.
-const TABLES = ["tenants", "admin_users", "consultants", "seminars", "seminar_consultants", "registrations", "email_messages"] as const;
+const TABLES = ["tenants", "admin_users", "consultants", "seminars", "seminar_consultants", "registrations", "email_messages", "inbox_messages"] as const;
 
 /**
  * Nightly logical backup. Only reachable from the Worker's own cron (Bearer CRON_SECRET);

@@ -90,6 +90,10 @@ npm run e2e:report                         # HTML raporu
 - Zaman: sunucu tarafında seminer başlangıcı "şimdi"ye göre yerleştirilir (ör. 50 dk önce başlamış = randevu aşaması), hatırlatmalar için kayıt tarihi geriye alınır ve cron uç noktası çağrılır. Tarayıcıda `page.clock` ile cihaz saati yanlış ayarlanıp geri sayımın sunucu saatini kullandığı doğrulanır.
 - CI: `.github/workflows/ci.yml` > `e2e` işi her PR'da çalışır, rapor artifact olarak yüklenir.
 
+## Gelen kutusu (info@)
+
+Cloudflare > almanyada-emlak.com > Email Routing > Routing rules: `info@` kuralı **Send to a Worker → seminer-app**. `worker.ts` (`email` handler) maili `/api/cron/inbound`'a gönderir (panelde `/admin/inbox`), sonra Ayarlar > Gelen kutusu'ndaki adreslere `forward` eder (adresler Email Routing'de doğrulanmış olmalı; son liste `UPTIME_STATE` KV'de `inbound_forward_to` olarak saklanır, uygulama çökse de iletme sürer). Panelden cevaplar Brevo ile gönderen adresten, `In-Reply-To`/`References` ile gider.
+
 ## Canlıya alma (Cloudflare)
 
 1. Neon'da Frankfurt (aws-eu-central-1) projesi aç, connection string al.

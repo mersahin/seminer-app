@@ -13,6 +13,7 @@ import { maskEmail } from "@/lib/privacy";
 import { sampleSeminar, sendRegistrationEmail, sendTestEmail } from "@/lib/email";
 import { defaultTemplate, isTemplateKind, kindInfo, resolveTemplate, sanitizeTemplateHtml, tenantTemplateKey } from "@/lib/email-templates";
 import { syncSeminarConsultants } from "@/lib/registration";
+import { parseAddressList } from "@/lib/inbox";
 import { BUILTIN_STEPS, normalizeSteps } from "@/lib/reminders";
 import { deleteConsultant, restoreConsultant } from "@/lib/consultants";
 import { notifyConsultants, sendConsultantNoticeTest } from "@/lib/consultant-notice";
@@ -502,6 +503,7 @@ export async function saveSettingsAction(_: FormState, form: FormData): Promise<
         senderName: str(form, "senderName") || null,
         senderEmail: str(form, "senderEmail") || null,
         replyToEmail: str(form, "replyToEmail") || null,
+        inboundForwardTo: parseAddressList(str(form, "inboundForwardTo")).join(", ") || null,
         whatsappChannelUrl: optUrl(form, "whatsappChannelUrl"),
         legal: {
           companyName: str(form, "companyName") || undefined,

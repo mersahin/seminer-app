@@ -50,6 +50,7 @@ export default async function SettingsPage() {
           senderName: t.senderName ?? "",
           senderEmail: t.senderEmail ?? "",
           replyToEmail: t.replyToEmail ?? "",
+          inboundForwardTo: t.inboundForwardTo ?? "",
           companyName: l.companyName ?? "",
           address: l.address ?? "",
           representative: l.representative ?? "",

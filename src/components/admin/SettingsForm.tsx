@@ -5,7 +5,7 @@ import { saveSettingsAction, type FormState } from "@/app/admin/actions";
 import { keepValuesOnSubmit } from "./keepValues";
 
 export type SettingsValues = Record<
-  "name" | "defaultBookingUrl" | "whatsappChannelUrl" | "contactTeam" | "erstinformation" | "senderName" | "senderEmail" | "replyToEmail" | "companyName" | "address" | "representative" | "legalEmail" | "legalPhone" | "register" | "vatId" | "dpoContact" | "permits" | "disputeResolution" | "dataAuthority",
+  "name" | "defaultBookingUrl" | "whatsappChannelUrl" | "contactTeam" | "erstinformation" | "senderName" | "senderEmail" | "replyToEmail" | "inboundForwardTo" | "companyName" | "address" | "representative" | "legalEmail" | "legalPhone" | "register" | "vatId" | "dpoContact" | "permits" | "disputeResolution" | "dataAuthority",
   string
 >;
 
@@ -43,6 +43,16 @@ export function SettingsForm({ initial: v }: { initial: SettingsValues }) {
         <F name="senderName" label="Gönderen adı" v={v} />
         <F name="senderEmail" label="Gönderen e-posta" type="email" v={v} />
         <F name="replyToEmail" label="Yanıt adresi (reply-to)" type="email" v={v} />
+      </section>
+      <section className="card grid gap-4 sm:grid-cols-2" id="gelen-kutusu">
+        <h2 className="text-lg font-semibold sm:col-span-2">Gelen kutusu</h2>
+        <F
+          name="inboundForwardTo"
+          label="Gelen e-postaları ayrıca ilet"
+          v={v}
+          placeholder="ornek@firma.de, diger@firma.de"
+          help="Gönderen adrese (info@) gelen e-postalar panelde Gelen kutusu'nda görünür ve bu adres(ler)e de iletilir. Her adres Cloudflare > Email Routing > Destination addresses'ta doğrulanmış olmalı. Virgülle ayırın."
+        />
       </section>
       <section className="card grid gap-4 sm:grid-cols-2">
         <h2 className="text-lg font-semibold sm:col-span-2">Impressum / Datenschutz bilgileri</h2>
