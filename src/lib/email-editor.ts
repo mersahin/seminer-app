@@ -3,7 +3,7 @@ import { getDb } from "@/db";
 import { seminars } from "@/db/schema";
 import type { Seminar, Tenant } from "./data";
 import { layoutFor, participantVars, sampleRegistration, sampleSeminar } from "./email";
-import { defaultTemplate, placeholdersFor, resolveTemplate, TEMPLATE_KINDS, type TemplateKind, type TemplateVars } from "./email-templates";
+import { defaultTemplate, kindInfo, placeholdersFor, resolveTemplate, type TemplateKind, type TemplateVars } from "./email-templates";
 
 /** Nearest non-draft seminar, used to fill the preview with real-looking data. */
 export async function previewSeminar(tenantId: string, locale: string): Promise<Seminar> {
@@ -19,7 +19,7 @@ export async function previewSeminar(tenantId: string, locale: string): Promise<
 /** Everything the HTML editor needs for one template at one level (default or one seminar). */
 export async function emailEditorProps(args: { tenant: Tenant; kind: TemplateKind; locale: string; seminar?: Seminar | null }) {
   const { tenant, kind, locale, seminar } = args;
-  const info = TEMPLATE_KINDS.find((k) => k.kind === kind)!;
+  const info = kindInfo(kind);
   const sem = seminar ?? (await previewSeminar(tenant.id, locale));
   const current = resolveTemplate(kind, locale, tenant.emailTemplates, seminar ? seminar.emailTemplates : {});
   const fallback = seminar ? resolveTemplate(kind, locale, tenant.emailTemplates, {}) : { ...defaultTemplate(kind, locale), off: false };

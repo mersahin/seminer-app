@@ -1,5 +1,5 @@
 {
-  "id": "93979ccf-b065-4940-83f1-947c96ff1a5f",
+  "id": "4829425a-be0b-4af8-8f06-578ce0e5a522",
   "prevId": "8f831287-7cbe-4853-a54d-200d3da4e084",
   "version": "7",
   "dialect": "postgresql",
@@ -1136,6 +1136,12 @@
           "notNull": true,
           "default": "'{}'::jsonb"
         },
+        "reminder_steps": {
+          "name": "reminder_steps",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "ask_phone": {
           "name": "ask_phone",
           "type": "boolean",
@@ -1286,6 +1292,12 @@
         "whatsapp_channel_url": {
           "name": "whatsapp_channel_url",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reminder_steps": {
+          "name": "reminder_steps",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },

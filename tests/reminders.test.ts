@@ -77,3 +77,45 @@ describe("attendance follow-ups", () => {
     expect(m.html).toContain("Ücretsiz randevu al");
   });
 });
+
+import { BUILTIN_STEPS, beforeLabel, effectiveSteps, normalizeSteps, toRule } from "@/lib/reminders";
+import { defaultTemplate, kindsForSchedule, resolveTemplate } from "@/lib/email-templates";
+
+describe("reminder schedules", () => {
+  it("seminar schedule > tenant default > built-in", () => {
+    expect(effectiveSteps(null)).toEqual(BUILTIN_STEPS);
+    const ten = [{ kind: "reminder_1h", beforeMin: 120 }];
+    expect(effectiveSteps(ten)).toEqual(ten);
+    expect(effectiveSteps(ten, [])).toEqual([]); // seminar switched all reminders off
+    expect(effectiveSteps(ten, [{ kind: "reminder_xabcd12", beforeMin: 30 }])[0].kind).toBe("reminder_xabcd12");
+  });
+  it("normalizes: sorts earliest first, drops invalid kinds, duplicates and out-of-range times", () => {
+    const s = normalizeSteps([
+      { kind: "reminder_1h", beforeMin: 60 },
+      { kind: "reminder_xq1w2e3", beforeMin: 2880 },
+      { kind: "reminder_1h", beforeMin: 90 },
+      { kind: "evil", beforeMin: 100 },
+      { kind: "reminder_xzzzz99", beforeMin: 2 },
+      { kind: "reminder_3d", beforeMin: 99 * 1440 },
+    ]);
+    expect(s).toEqual([
+      { kind: "reminder_xq1w2e3", beforeMin: 2880 },
+      { kind: "reminder_1h", beforeMin: 60 },
+    ]);
+  });
+  it("derives grace and lead time like the old fixed rules", () => {
+    expect(toRule({ kind: "reminder_1h", beforeMin: 60 })).toMatchObject({ graceMin: 40, minLeadMin: 60 });
+    expect(toRule({ kind: "reminder_24h", beforeMin: 1440 })).toMatchObject({ graceMin: 360, minLeadMin: 360 });
+    expect(toRule({ kind: "reminder_5d", beforeMin: 7200 })).toMatchObject({ graceMin: 720, minLeadMin: 720 });
+  });
+  it("labels", () => {
+    expect(beforeLabel(7200)).toBe("5 gün önce");
+    expect(beforeLabel(90)).toBe("1 saat 30 dk önce");
+  });
+  it("added steps get a generic template and appear in the email list in order", () => {
+    const steps = [{ kind: "reminder_xab12cd", beforeMin: 2880 }, { kind: "reminder_1h", beforeMin: 60 }];
+    expect(kindsForSchedule(steps).map((k) => k.kind).slice(0, 3)).toEqual(["confirmation", "reminder_xab12cd", "reminder_1h"]);
+    expect(defaultTemplate("reminder_xab12cd", "tr").subject).toBe("Hatırlatma: {title}");
+    expect(resolveTemplate("reminder_xab12cd", "tr", {}, { reminder_xab12cd: { off: true } }).off).toBe(true);
+  });
+});
