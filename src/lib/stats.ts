@@ -46,11 +46,11 @@ export async function seminarConsultantStats(db: DB, seminarId: string): Promise
     ),
     mails as (
       select r.consultant_id,
-        count(*) filter (where m.status not in ('queued','failed','skipped')) sent,
+        count(*) filter (where m.status not in ('queued','failed','skipped','unsubscribed')) sent,
         count(*) filter (where m.delivered_at is not null) delivered,
         count(*) filter (where m.opened_at is not null) opened
       from email_messages m join registrations r on r.id = m.registration_id
-      where r.seminar_id = ${seminarId} group by r.consultant_id
+      where r.seminar_id = ${seminarId} and m.kind <> 'consultant_notice' group by r.consultant_id
     )
     select p.id consultant_id, p.name, p.code, p.in_pool, p.capacity, p.deleted,
       coalesce(regs.own,0) own, coalesce(regs.pool,0) pool, coalesce(regs.total,0) total,

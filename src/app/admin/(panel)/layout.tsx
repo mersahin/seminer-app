@@ -24,6 +24,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
           <Link href="/admin" className="text-cream/80 hover:text-cream">Seminerler</Link>
           <Link href="/admin/consultants" className="text-cream/80 hover:text-cream">Danışmanlar</Link>
           <Link href="/admin/emails" className="text-cream/80 hover:text-cream">E-postalar</Link>
+          <Link href="/admin/emails/sent" className="text-cream/80 hover:text-cream">Gönderilenler</Link>
           <Link href="/admin/settings" className="text-cream/80 hover:text-cream">Ayarlar</Link>
           {user.role === "superadmin" && <Link href="/admin/users" className="text-cream/80 hover:text-cream">Adminler</Link>}
           {user.role === "superadmin" && <Link href="/admin/logs" className="text-cream/80 hover:text-cream">Kayıtlar</Link>}

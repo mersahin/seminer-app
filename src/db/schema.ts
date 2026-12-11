@@ -230,10 +230,14 @@ export const emailMessages = pgTable(
     registrationId: uuid("registration_id")
       .notNull()
       .references(() => registrations.id, { onDelete: "cascade" }),
-    kind: text("kind").$type<"confirmation" | "resend" | "reminder_5d" | "reminder_3d" | "reminder_24h" | "reminder_1h" | `reminder_x${string}` | "starting_now" | "reminder_waiting" | "reminder_missed">().notNull(),
+    kind: text("kind").$type<"confirmation" | "resend" | "reminder_5d" | "reminder_3d" | "reminder_24h" | "reminder_1h" | `reminder_x${string}` | "starting_now" | "reminder_waiting" | "reminder_missed" | "consultant_notice">().notNull(),
     providerMessageId: text("provider_message_id"),
     status: text("status").notNull().default("queued"),
     error: text("error"),
+    /** What was sent, for the admin "Gönderilen e-postalar" screen (body purged with the registration). */
+    toEmail: text("to_email"),
+    subject: text("subject"),
+    bodyHtml: text("body_html"),
     sentAt: timestamp("sent_at", { withTimezone: true }),
     deliveredAt: timestamp("delivered_at", { withTimezone: true }),
     openedAt: timestamp("opened_at", { withTimezone: true }),
@@ -246,6 +250,21 @@ export const emailMessages = pgTable(
       .on(t.registrationId, t.kind)
       .where(sql`kind like 'reminder_%'`),
   ],
+);
+
+/**
+ * Email opt-outs per address (DSGVO / RFC 8058 one-click). `unsubscribed` holds categories
+ * ("reminders", "followup", "updates") or "all". Applies to every seminar of the tenant.
+ */
+export const emailPreferences = pgTable(
+  "email_preferences",
+  {
+    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    emailNormalized: text("email_normalized").notNull(),
+    unsubscribed: jsonb("unsubscribed").$type<string[]>().notNull().default([]),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.emailNormalized] })],
 );
 
 /**

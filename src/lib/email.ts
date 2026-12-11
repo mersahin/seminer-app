@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { DB } from "@/db";
-import { consultants, emailMessages, registrations, type seminars, type tenants } from "@/db/schema";
+import { consultants, emailMessages, emailPreferences, registrations, type seminars, type tenants } from "@/db/schema";
 import { buildIcs } from "./calendar";
 import { getEnv } from "./env";
 import { log } from "./log";
@@ -8,20 +8,26 @@ import { maskEmail } from "./privacy";
 import { t } from "./i18n";
 import {
   dateBoxHtml,
+  ensureUnsubscribe,
   fillHtml,
   fillSubject,
   htmlToText,
   resolveTemplate,
+  unsubscribeLinksHtml,
   whatsappBoxHtml,
   wrapLayout,
   type TemplateVars,
 } from "./email-templates";
 import type { Registration } from "./registration";
 import { formatInZone, isValidTimeZone, sameOffset } from "./time";
+import { categoryLabel, categoryOf, isSuppressed } from "./unsubscribe";
+import { unsubscribeSecret, unsubscribeToken } from "./unsubscribe-token";
 
 type Seminar = typeof seminars.$inferSelect;
 type Tenant = typeof tenants.$inferSelect;
 export type EmailKind = (typeof emailMessages.$inferInsert)["kind"];
+/** Kinds that can be rendered (previews / tests): every email plus the shared footer. */
+export type RenderKind = EmailKind | "footer";
 
 export function personalLink(token: string) {
   return `${getEnv().APP_URL}/j/${token}`;
@@ -32,7 +38,7 @@ export { TEMPLATE_KINDS, type TemplateKind } from "./email-templates";
 /**
  * Placeholder values for one participant email. Shared by sending, the admin preview and the test email.
  */
-export function participantVars(args: { tenant: Tenant; seminar: Seminar; registration: Registration; consultantName?: string | null }): TemplateVars {
+export function participantVars(args: { tenant: Tenant; seminar: Seminar; registration: Registration; consultantName?: string | null; kind?: string }): TemplateVars {
   const { tenant, seminar, registration: r } = args;
   const d = t(seminar.locale);
   const appUrl = getEnv().APP_URL;
@@ -56,30 +62,63 @@ export function participantVars(args: { tenant: Tenant; seminar: Seminar; regist
     whatsapp_link: { text: wa ?? "" },
     whatsapp_box: { text: wa ?? "", html: whatsappBoxHtml(d, wa) },
     brand: { text: tenant.name },
+    ...unsubscribeVars(seminar.locale, r.id, args.kind ?? "confirmation"),
   };
 }
 
-/** Wrap a filled body in the fixed layout with the legal footer. */
-export function layoutFor(tenant: Tenant, locale: string, bodyHtml: string): string {
-  return wrapLayout(bodyHtml, { text: t(locale).emailFooter, appUrl: getEnv().APP_URL ?? "", brand: tenant.name });
+/** Personal "leave this type" / "leave all" links (signed registration id, no address in the URL). */
+export function unsubscribeUrls(registrationId: string, kind: string) {
+  const appUrl = getEnv().APP_URL;
+  const token = unsubscribeToken(unsubscribeSecret(getEnv().AUTH_SECRET), registrationId);
+  const cat = categoryOf(kind);
+  return { token, all: `${appUrl}/abonelik/${token}`, category: cat ? `${appUrl}/abonelik/${token}?c=${cat}` : null, oneClick: `${appUrl}/api/unsubscribe/${token}`, cat };
+}
+
+function unsubscribeVars(locale: string, registrationId: string, kind: string): TemplateVars {
+  const u = unsubscribeUrls(registrationId, kind);
+  const label = u.cat ? categoryLabel(u.cat, locale) : "";
+  return {
+    unsubscribe_url: { text: u.all },
+    unsubscribe_category_url: { text: u.category ?? u.all },
+    category: { text: label },
+    unsubscribe_links: { text: u.all, html: unsubscribeLinksHtml(locale, { all: u.all, category: u.category, categoryLabel: label }) },
+  };
+}
+
+/** Footer filled for one email; the WhatsApp box is left out when the body already shows the channel. */
+export function filledFooter(footerTpl: string, vars: TemplateVars, body: string): string {
+  const wa = vars.whatsapp_link?.text;
+  const dup = !!wa && (body.includes(wa) || body.includes(wa.replace(/&/g, "&amp;")));
+  const v = dup ? { ...vars, whatsapp_box: { text: "", html: "" } } : vars;
+  return fillHtml(ensureUnsubscribe(footerTpl), v);
+}
+
+/** Wrap a filled body in the fixed layout: optional filled footer (participant emails), then the legal links. */
+export function layoutFor(tenant: Tenant, locale: string, bodyHtml: string, footerHtml?: string): string {
+  return wrapLayout(bodyHtml, { text: t(locale).emailFooter, appUrl: getEnv().APP_URL ?? "", brand: tenant.name, html: footerHtml });
 }
 
 export function renderEmail(args: {
   tenant: Tenant;
   seminar: Seminar;
   registration: Registration;
-  kind: EmailKind;
+  kind: RenderKind;
   consultantName?: string | null;
   /** Editor test: use this template instead of the stored one. */
   override?: { subject: string; html: string };
 }) {
-  const { tenant, seminar, registration: r, kind } = args;
-  const tpl = args.override ?? resolveTemplate(kind, seminar.locale, tenant.emailTemplates, seminar.emailTemplates);
-  const vars = participantVars(args);
+  const { tenant, seminar, registration: r } = args;
+  // Editing the footer: show it under the confirmation email.
+  const footerEdit = args.kind === "footer";
+  const kind: EmailKind = args.kind === "footer" ? "confirmation" : args.kind;
+  const tpl = (!footerEdit && args.override) || resolveTemplate(kind, seminar.locale, tenant.emailTemplates, seminar.emailTemplates);
+  const footerTpl = footerEdit && args.override ? args.override.html : resolveTemplate("footer", seminar.locale, tenant.emailTemplates, seminar.emailTemplates).html;
+  const vars = participantVars({ ...args, kind });
   const body = fillHtml(tpl.html, vars);
-  const html = layoutFor(tenant, seminar.locale, body);
-  const text = htmlToText(body);
-  return { subject: fillSubject(tpl.subject, vars), html, text, link: personalLink(r.token) };
+  const footer = filledFooter(footerTpl, vars, body);
+  const html = layoutFor(tenant, seminar.locale, body, footer);
+  const text = htmlToText(`${body}\n${footer}`);
+  return { subject: fillSubject(tpl.subject, vars), html, text, link: personalLink(r.token), unsubscribe: unsubscribeUrls(r.id, kind) };
 }
 
 /** Sender shown to recipients: brand name only (legal company name appears solely in the Impressum). */
@@ -126,7 +165,7 @@ export function sampleRegistration(locale: string): Registration {
 export async function sendTestEmail(args: {
   tenant: Tenant;
   seminar: Seminar;
-  kind: EmailKind;
+  kind: RenderKind;
   to: string;
   override?: { subject: string; html: string };
 }): Promise<{ ok: boolean; error?: string }> {
@@ -170,18 +209,33 @@ export async function sendRegistrationEmail(
     const [c] = await db.select({ name: consultants.name }).from(consultants).where(eq(consultants.id, r.consultantId)).limit(1);
     consultantName = c?.name ?? null;
   }
-  const { subject, html, text, link } = renderEmail({ ...args, consultantName });
+  const { subject, html, text, link, unsubscribe } = renderEmail({ ...args, consultantName });
   const { email: senderEmail, name: senderName } = senderFor(tenant);
   if (kind !== "resend" && tplHtml.off) {
     return { ok: true, status: "disabled" }; // switched off in the template editor (default or this seminar)
   }
 
+  // Opt-outs (per address, all seminars). The row is still written so the cron does not retry.
+  let suppressed = false;
+  if (categoryOf(kind)) {
+    const [pref] = await db
+      .select({ unsubscribed: emailPreferences.unsubscribed })
+      .from(emailPreferences)
+      .where(and(eq(emailPreferences.tenantId, tenant.id), eq(emailPreferences.emailNormalized, r.emailNormalized)))
+      .limit(1);
+    suppressed = isSuppressed(pref?.unsubscribed, kind);
+  }
+
   const [msg] = await db
     .insert(emailMessages)
-    .values({ tenantId: tenant.id, registrationId: r.id, kind, status: "queued" })
+    .values({ tenantId: tenant.id, registrationId: r.id, kind, status: suppressed ? "unsubscribed" : "queued", toEmail: r.email, subject, bodyHtml: suppressed ? null : html })
     .onConflictDoNothing()
     .returning();
   if (!msg) return { ok: true, status: "already_sent" }; // reminder already sent
+  if (suppressed) {
+    log.info("email skipped (unsubscribed)", { kind, registrationId: r.id });
+    return { ok: true, status: "unsubscribed" };
+  }
 
   const attachments =
     kind === "confirmation" || kind === "resend"
@@ -224,7 +278,12 @@ export async function sendRegistrationEmail(
         textContent: text,
         attachment: attachments,
         tags: [kind, `seminar:${seminar.slug}`],
-        headers: { "X-Mailin-custom": JSON.stringify({ emailMessageId: msg.id }) },
+        headers: {
+          "X-Mailin-custom": JSON.stringify({ emailMessageId: msg.id }),
+          // RFC 8058 one-click unsubscribe (Gmail / Yahoo bulk sender rules).
+          "List-Unsubscribe": `<${unsubscribe.oneClick}>`,
+          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        },
       }),
     });
     const body = (await res.json().catch(() => ({}))) as { messageId?: string; message?: string };

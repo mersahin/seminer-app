@@ -15,6 +15,7 @@ import { defaultTemplate, isTemplateKind, kindInfo, resolveTemplate, sanitizeTem
 import { syncSeminarConsultants } from "@/lib/registration";
 import { BUILTIN_STEPS, normalizeSteps } from "@/lib/reminders";
 import { deleteConsultant, restoreConsultant } from "@/lib/consultants";
+import { notifyConsultants, sendConsultantNoticeTest } from "@/lib/consultant-notice";
 import { isValidTimeZone, zonedLocalToUtc } from "@/lib/time";
 import { slugify } from "@/lib/tokens";
 import { adminErrorMessage, dbErrorDetails, isConstraintError } from "@/lib/db-errors";
@@ -265,12 +266,14 @@ export async function reassignRegistrationAction(form: FormData) {
       .limit(1);
     if (!c) return;
   }
+  // Only a real change counts (and notifies the new consultant).
   const [r] = await getDb()
     .update(registrations)
     .set({ consultantId })
-    .where(and(eq(registrations.id, id), eq(registrations.tenantId, tenant.id)))
+    .where(and(eq(registrations.id, id), eq(registrations.tenantId, tenant.id), sql`${registrations.consultantId} is distinct from ${consultantId}`))
     .returning({ seminarId: registrations.seminarId });
   await audit({ actor: adminActor(me), action: "registration.reassign", entityType: "registration", entityId: id, details: { consultantId, seminarId: r?.seminarId } });
+  if (r && consultantId) await notifyConsultants(getDb(), { tenant, seminarId: r.seminarId, registrationIds: [id], via: "manual" });
   if (r) revalidatePath(`/admin/seminars/${r.seminarId}`);
 }
 
@@ -296,9 +299,18 @@ export async function bulkAssignAction(form: FormData) {
   const updated = await db
     .update(registrations)
     .set({ consultantId })
-    .where(and(eq(registrations.tenantId, tenant.id), eq(registrations.seminarId, seminarId), inArray(registrations.id, ids)))
+    .where(
+      and(
+        eq(registrations.tenantId, tenant.id),
+        eq(registrations.seminarId, seminarId),
+        inArray(registrations.id, ids),
+        sql`${registrations.consultantId} is distinct from ${consultantId}`,
+      ),
+    )
     .returning({ id: registrations.id });
   await audit({ actor: adminActor(me), action: "registration.bulk_assign", entityType: "seminar", entityId: seminarId, details: { consultantId, count: updated.length } });
+  // One summary email to the consultant for the whole batch.
+  if (consultantId && updated.length) await notifyConsultants(db, { tenant, seminarId, registrationIds: updated.map((u) => u.id), via: "manual" });
   revalidatePath(`/admin/seminars/${seminarId}`);
 }
 
@@ -387,7 +399,12 @@ export async function deleteConsultantAction(form: FormData) {
   const me = await requireAdmin();
   const tenant = await getTenant();
   const redistribute = form.get("redistribute") === "on";
-  const result = await deleteConsultant(getDb(), tenant.id, str(form, "id"), { redistribute });
+  const reassigned: { registrationId: string; seminarId: string }[] = [];
+  const result = await deleteConsultant(getDb(), tenant.id, str(form, "id"), { redistribute, reassigned });
+  // Registrations moved to other pool consultants: tell each of them (one email per seminar and consultant).
+  for (const seminarId of new Set(reassigned.map((x) => x.seminarId))) {
+    await notifyConsultants(getDb(), { tenant, seminarId, registrationIds: reassigned.filter((x) => x.seminarId === seminarId).map((x) => x.registrationId), via: "pool" });
+  }
   await audit({ actor: adminActor(me), action: "consultant.delete", level: "warn", entityType: "consultant", entityId: str(form, "id"), details: { result, redistribute } });
   revalidatePath("/admin/consultants");
   revalidatePath("/admin");
@@ -536,7 +553,7 @@ export async function saveEmailTemplateAction(_: FormState, form: FormData): Pro
   const subject = String(form.get("subject") ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, 200);
   const html = sanitizeTemplateHtml(String(form.get("html") ?? "").replace(/\r\n/g, "\n").trim());
   const off = info.optional && form.get("off") === "on";
-  if (intent !== "reset" && (!subject || !html.replace(/<[^>]+>/g, "").trim())) return { error: "Konu ve metin boş olamaz. Varsayılana dönmek için ilgili butonu kullanın." };
+  if (intent !== "reset" && kind !== "footer" && (!subject || !html.replace(/<[^>]+>/g, "").trim())) return { error: "Konu ve metin boş olamaz. Varsayılana dönmek için ilgili butonu kullanın." };
 
   // What applies when this level has no own version.
   const inherited =
@@ -558,7 +575,10 @@ export async function saveEmailTemplateAction(_: FormState, form: FormData): Pro
           .limit(1)
       )[0] ??
       sampleSeminar(locale);
-    const r = await sendTestEmail({ tenant, seminar: { ...sem, locale }, kind, to: me.email, override: { subject, html } });
+    const r =
+      kind === "consultant_notice"
+        ? await sendConsultantNoticeTest({ tenant, seminar: { ...sem, locale }, to: me.email, override: { subject, html } })
+        : await sendTestEmail({ tenant, seminar: { ...sem, locale }, kind, to: me.email, override: { subject, html } });
     await audit({ actor: adminActor(me), action: "email_template.test", entityType: scope, entityId: seminar?.id ?? tenant.id, details: { kind, locale, ok: r.ok } });
     return r.ok ? { ok: `Test e-postası ${me.email} adresine gönderildi. Gelen kutusunu ve spam klasörünü kontrol edin.` } : { error: r.error };
   }

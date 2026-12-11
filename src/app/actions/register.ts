@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { getConsultantByCode, getPublicSeminar, getTenant, logClick } from "@/lib/data";
 import { sendRegistrationEmail } from "@/lib/email";
+import { notifyConsultants } from "@/lib/consultant-notice";
 import { t } from "@/lib/i18n";
 import { getPhase } from "@/lib/phase";
 import { createRegistration } from "@/lib/registration";
@@ -14,6 +15,7 @@ import { regCookieName } from "@/lib/cookies";
 import { allowRequest } from "@/lib/ratelimit";
 import { audit } from "@/lib/audit";
 import { verifyTurnstile } from "@/lib/turnstile";
+import { onNewRegistration } from "@/lib/preferences";
 
 export type RegisterState = {
   status: "idle" | "error" | "duplicate";
@@ -120,7 +122,11 @@ export async function registerAction(_prev: RegisterState, form: FormData): Prom
     return { status: "duplicate", message: d.already };
   }
 
+  await onNewRegistration(db, tenant.id, reg.emailNormalized, form.get("updates") === "on");
   await sendRegistrationEmail(db, { tenant, seminar, registration: reg, kind: "confirmation" });
+  if (reg.consultantId) {
+    await notifyConsultants(db, { tenant, seminarId: seminar.id, registrationIds: [reg.id], via: reg.source === "pool" ? "pool" : "link" });
+  }
 
   (await cookies()).set(regCookieName(seminar.id), reg.token, {
     httpOnly: true,

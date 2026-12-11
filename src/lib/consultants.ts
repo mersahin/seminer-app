@@ -17,7 +17,7 @@ export async function deleteConsultant(
   db: DB,
   tenantId: string,
   id: string,
-  opts: { redistribute?: boolean; now?: Date } = {},
+  opts: { redistribute?: boolean; now?: Date; /** Filled with the registrations that got a new pool consultant. */ reassigned?: { registrationId: string; seminarId: string }[] } = {},
 ): Promise<DeleteResult> {
   const now = opts.now ?? new Date();
   const [c] = await db
@@ -51,6 +51,7 @@ export async function deleteConsultant(
     for (const r of regs) {
       const next = await pickPoolConsultant(tx, r.seminarId);
       await tx.update(registrations).set({ consultantId: next, source: "pool" }).where(eq(registrations.id, r.id));
+      if (next) opts.reassigned?.push({ registrationId: r.id, seminarId: r.seminarId });
     }
   });
   return "archived";
