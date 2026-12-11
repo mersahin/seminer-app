@@ -65,9 +65,9 @@ test.describe("Seminer sonrası: randevu süresi, sonra WhatsApp kanalı", () =>
     await expect(keep).toHaveValue("24");
     await keep.fill("36");
     await page.getByRole("button", { name: /^Kaydet/ }).click();
-    await expect(page).toHaveURL(new RegExp(`/admin/seminars/${s.id}`));
-    const [row] = await db.select().from(seminars).where(eq(seminars.id, s.id));
-    expect(row.bookingKeepMinutes).toBe(36 * 60);
+    // the edit URL also contains the id: wait until we are on the detail page itself
+    await expect(page).toHaveURL(new RegExp(`/admin/seminars/${s.id}(\\?.*)?$`));
+    await expect.poll(async () => (await db.select().from(seminars).where(eq(seminars.id, s.id)))[0].bookingKeepMinutes).toBe(36 * 60);
     await expect(page.getByText("Randevu yönlendirmesi biter")).toBeVisible();
   });
 });
