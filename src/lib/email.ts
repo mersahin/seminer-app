@@ -62,6 +62,7 @@ export function participantVars(args: { tenant: Tenant; seminar: Seminar; regist
     whatsapp_link: { text: wa ?? "" },
     whatsapp_box: { text: wa ?? "", html: whatsappBoxHtml(d, wa) },
     brand: { text: tenant.name },
+    erstinformation_link: { text: `${appUrl}/erstinformation` },
     ...unsubscribeVars(seminar.locale, r.id, args.kind ?? "confirmation"),
   };
 }
