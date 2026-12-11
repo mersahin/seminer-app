@@ -20,24 +20,25 @@ export const getTenant = cache(async (): Promise<Tenant> => {
   return tenant;
 });
 
-export async function getPublicSeminar(tenantId: string, slug: string) {
+/** Cached per request: page, metadata and share image read the same row. */
+export const getPublicSeminar = cache(async (tenantId: string, slug: string) => {
   const [s] = await getDb()
     .select()
     .from(seminars)
     .where(and(eq(seminars.tenantId, tenantId), eq(seminars.slug, slug), ne(seminars.status, "draft")))
     .limit(1);
   return s ?? null;
-}
+});
 
 /** A deleted consultant's code resolves to nothing, so old links behave like the seminar's default link. */
-export async function getConsultantByCode(tenantId: string, code: string) {
+export const getConsultantByCode = cache(async (tenantId: string, code: string) => {
   const [c] = await getDb()
     .select()
     .from(consultants)
     .where(and(eq(consultants.tenantId, tenantId), eq(consultants.code, code.toLowerCase()), isNull(consultants.deletedAt)))
     .limit(1);
   return c ?? null;
-}
+});
 
 /** Deleted consultants resolve to null, so their registrants are sent to the default booking link. */
 export async function getConsultant(id: string | null) {
@@ -72,6 +73,11 @@ export async function getNextSeminar(tenantId: string, after: Date, excludeId: s
 export function bookingUrlFor(tenant: Tenant, seminar: Seminar, consultant: Consultant | null): string | null {
   if (consultant) return consultant.bookingUrl || seminar.defaultBookingUrl || tenant.defaultBookingUrl || null;
   return seminar.poolFallbackUrl || seminar.defaultBookingUrl || tenant.defaultBookingUrl || null;
+}
+
+/** Where every link goes once the post-seminar booking window is over. */
+export function afterUrlFor(tenant: Tenant, seminar: Seminar): string | null {
+  return seminar.whatsappChannelUrl || tenant.whatsappChannelUrl || null;
 }
 
 export async function logClick(row: typeof linkClicks.$inferInsert) {

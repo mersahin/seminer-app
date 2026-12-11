@@ -195,7 +195,8 @@ test.describe("Danışman ve genel link aşamaları", () => {
     const c = await createConsultant();
     // "next" = earliest upcoming published seminar of the tenant: archive leftovers of other tests first.
     await db.update(seminars).set({ status: "archived" }).where(eq(seminars.status, "published"));
-    const old = await createSeminar({ startsInMin: -3 * 60, consultantIds: [c.id] });
+    // no booking window and no WhatsApp channel: falls back to the next seminar
+    const old = await createSeminar({ startsInMin: -3 * 60, consultantIds: [c.id], bookingKeepMinutes: 0 });
     const next = await createSeminar({ startsInMin: 30 * 24 * 60, consultantIds: [c.id] });
     await page.goto(`/s/${old.slug}/${c.code}`);
     await expect(page).toHaveURL(new RegExp(`/s/${next.slug}/${c.code}$`));

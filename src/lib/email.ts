@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import type { DB } from "@/db";
-import { emailMessages, registrations, type seminars, type tenants } from "@/db/schema";
+import { emailMessages, registrations, type EmailTemplate, type seminars, type tenants } from "@/db/schema";
 import { buildIcs } from "./calendar";
 import { getEnv } from "./env";
 import { log } from "./log";
@@ -20,27 +20,79 @@ export function personalLink(token: string) {
   return `${getEnv().APP_URL}/j/${token}`;
 }
 
-/** Subject and copy per email kind: every reminder has its own angle so the sequence does not repeat itself. */
-export function emailCopy(kind: EmailKind, d: Dict, title: string) {
-  const v = { title };
+/** Email kinds an admin can edit, in the order they reach a registrant. "resend" uses the confirmation copy. */
+export const TEMPLATE_KINDS = [
+  { kind: "confirmation", label: "Kayıt onayı (takvim dosyasıyla)" },
+  { kind: "reminder_5d", label: "Hatırlatma: 5 gün kala" },
+  { kind: "reminder_3d", label: "Hatırlatma: 3 gün kala (paylaşım linkiyle)" },
+  { kind: "reminder_24h", label: "Hatırlatma: 1 gün kala" },
+  { kind: "reminder_1h", label: "Hatırlatma: 1 saat kala" },
+  { kind: "starting_now", label: "Başlıyoruz (giriş açılınca)" },
+  { kind: "reminder_waiting", label: "Sizi bekliyoruz (katılmayanlara, seminer sırasında)" },
+  { kind: "reminder_missed", label: "Sizi göremedik (katılmayanlara, randevu linkiyle)" },
+] as const satisfies readonly { kind: EmailKind; label: string }[];
+
+export type TemplateKind = (typeof TEMPLATE_KINDS)[number]["kind"];
+export const TEMPLATE_FIELDS = ["subject", "intro", "extra", "button"] as const;
+export const TEMPLATE_PLACEHOLDERS = ["{title}", "{name}", "{date}"] as const;
+
+export function templateKey(locale: string, kind: EmailKind): string {
+  return `${locale === "de" ? "de" : "tr"}:${kind === "resend" ? "confirmation" : kind}`;
+}
+
+type Copy = { subject: string; intro: string; extra: string | null; button: string };
+
+/** Built-in copy per kind (placeholders not yet filled): every reminder has its own angle. */
+export function defaultCopy(kind: EmailKind, d: Dict): Copy {
   switch (kind) {
     case "reminder_5d":
-      return { subject: fill(d.reminderSubject5, v), intro: fill(d.reminderBody5, v), extra: d.reminderExtra5, button: d.emailButton };
+      return { subject: d.reminderSubject5, intro: d.reminderBody5, extra: d.reminderExtra5, button: d.emailButton };
     case "reminder_3d":
-      return { subject: fill(d.reminderSubject3, v), intro: fill(d.reminderBody3, v), extra: d.reminderExtra3, button: d.emailButton };
+      return { subject: d.reminderSubject3, intro: d.reminderBody3, extra: d.reminderExtra3, button: d.emailButton };
     case "reminder_24h":
-      return { subject: fill(d.reminderSubject24, v), intro: fill(d.reminderBody24, v), extra: d.reminderExtra24, button: d.emailButton };
+      return { subject: d.reminderSubject24, intro: d.reminderBody24, extra: d.reminderExtra24, button: d.emailButton };
     case "reminder_1h":
-      return { subject: fill(d.reminderSubject1, v), intro: fill(d.reminderBody1, v), extra: d.reminderExtra1, button: d.emailButton };
+      return { subject: d.reminderSubject1, intro: d.reminderBody1, extra: d.reminderExtra1, button: d.emailButton };
     case "reminder_waiting":
-      return { subject: fill(d.waitingSubject, v), intro: fill(d.waitingBody, v), extra: d.waitingExtra, button: d.waitingButton };
+      return { subject: d.waitingSubject, intro: d.waitingBody, extra: d.waitingExtra, button: d.waitingButton };
     case "reminder_missed":
-      return { subject: fill(d.missedSubject, v), intro: fill(d.missedBody, v), extra: d.missedExtra, button: d.missedButton };
+      return { subject: d.missedSubject, intro: d.missedBody, extra: d.missedExtra, button: d.missedButton };
     case "starting_now":
-      return { subject: fill(d.startingSubject, v), intro: fill(d.startingBody, v), extra: null, button: d.startingButton };
+      return { subject: d.startingSubject, intro: d.startingBody, extra: null, button: d.startingButton };
     default:
-      return { subject: fill(d.emailSubject, v), intro: fill(d.emailBody, v), extra: null, button: d.emailButton };
+      return { subject: d.emailSubject, intro: d.emailBody, extra: null, button: d.emailButton };
   }
+}
+
+/**
+ * Subject and copy for one email: the admin's template (Ayarlar > E-postalar) where a field is filled,
+ * the built-in text otherwise. "-" as extra text removes the extra paragraph.
+ */
+export function emailCopy(kind: EmailKind, d: Dict, vars: { title: string; name?: string; date?: string }, tpl?: EmailTemplate): Copy {
+  const base = defaultCopy(kind, d);
+  const pick = (k: keyof Copy) => {
+    const own = tpl?.[k]?.trim();
+    return own ? own : base[k];
+  };
+  const v = { title: vars.title, name: vars.name ?? "", date: vars.date ?? "" };
+  const one = (s: string) => fill(s, v).replace(/[\r\n]+/g, " ").trim();
+  const extra = pick("extra");
+  return {
+    subject: one(pick("subject") ?? ""),
+    intro: fill(pick("intro") ?? "", v).trim(),
+    extra: extra && extra !== "-" ? fill(extra, v).trim() : null,
+    button: one(pick("button") ?? ""),
+  };
+}
+
+/** Paragraphs typed in the admin editor: blank line = new paragraph, single line break kept. */
+function paragraphs(text: string, style: string): string {
+  return text
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => `<p style="${style}">${esc(p).replace(/\n/g, "<br>")}</p>`)
+    .join("\n");
 }
 
 export function renderEmail(args: { tenant: Tenant; seminar: Seminar; registration: Registration; kind: EmailKind }) {
@@ -55,7 +107,8 @@ export function renderEmail(args: { tenant: Tenant; seminar: Seminar; registrati
       ? `${formatInZone(seminar.startsAt, tz, seminar.locale)} (${d.whenLocal}, ${tz})`
       : null;
 
-  const c = emailCopy(kind, d, seminar.title);
+  const tpl = (tenant.emailTemplates ?? {})[templateKey(seminar.locale, kind)];
+  const c = emailCopy(kind, d, { title: seminar.title, name: r.firstName, date: whenBase }, tpl);
   const { subject, intro, extra, button } = c;
   const shareUrl = kind === "reminder_3d" ? `${appUrl}/s/${seminar.slug}` : null;
   const showWhen = kind !== "reminder_waiting" && kind !== "reminder_missed";
@@ -66,8 +119,8 @@ export function renderEmail(args: { tenant: Tenant; seminar: Seminar; registrati
 <table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border-radius:12px;padding:32px">
 <tr><td>
 <p style="font-size:16px">${esc(fill(d.emailHello, { name: r.firstName }))}</p>
-<p style="font-size:16px">${esc(intro)}</p>
-${extra ? `<p style="font-size:16px">${esc(extra)}${shareUrl ? ` <a href="${esc(shareUrl)}" style="color:#c8553d">${esc(shareUrl.replace(/^https?:\/\//, ""))}</a>` : ""}</p>` : ""}
+${paragraphs(intro, "font-size:16px")}
+${extra ? paragraphs(extra, "font-size:16px") : ""}${shareUrl ? `<p style="font-size:16px"><a href="${esc(shareUrl)}" style="color:#c8553d">${esc(shareUrl.replace(/^https?:\/\//, ""))}</a></p>` : ""}
 ${showWhen ? `<p style="font-size:14px;color:#52525b;margin:24px 0 4px">${esc(d.emailWhen)}</p>
 <p style="font-size:16px;font-weight:bold;margin:0">${esc(whenBase)}</p>
 ${whenLocal ? `<p style="font-size:15px;margin:4px 0 0">${esc(whenLocal)}</p>` : ""}` : ""}
@@ -82,7 +135,7 @@ ${wa ? `<table width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0
 </td></tr></table>` : ""}
 <hr style="border:none;border-top:1px solid #e4e4e7;margin:24px 0">
 <p style="font-size:12px;color:#71717a">${esc(d.emailFooter)} ${esc(tenant.name)}<br>
-<a href="${appUrl}/impressum" style="color:#71717a">Impressum</a> · <a href="${appUrl}/datenschutz" style="color:#71717a">Datenschutz</a></p>
+<a href="${appUrl}/impressum" style="color:#71717a">Impressum</a> · <a href="${appUrl}/datenschutz" style="color:#71717a">Datenschutz</a> · <a href="${appUrl}/erstinformation" style="color:#71717a">Erstinformation</a></p>
 </td></tr></table></td></tr></table></body></html>`;
 
   const text = [
@@ -98,6 +151,58 @@ ${wa ? `<table width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0
   return { subject, html, text, link };
 }
 
+/** Sender shown to recipients: brand name only (legal company name appears solely in the Impressum). */
+export function senderFor(tenant: Tenant) {
+  const env = getEnv();
+  return {
+    email: tenant.senderEmail || env.EMAIL_FROM || null,
+    name: tenant.senderName || tenant.name || env.EMAIL_FROM_NAME || "Seminer",
+  };
+}
+
+/** Example registration for previews and test emails (no DB row). */
+export function sampleRegistration(locale: string): Registration {
+  return {
+    id: "00000000-0000-0000-0000-000000000000",
+    firstName: locale === "de" ? "Maria" : "Ayşe",
+    lastName: locale === "de" ? "Muster" : "Örnek",
+    token: "ornek1",
+    timezone: "Europe/Istanbul",
+  } as Registration;
+}
+
+/**
+ * Test email from the template editor: rendered exactly like the real one, sent to the admin only,
+ * not stored in email_messages. Shows whether the copy reads well and whether it lands in the inbox.
+ */
+export async function sendTestEmail(args: { tenant: Tenant; seminar: Seminar; kind: EmailKind; to: string }): Promise<{ ok: boolean; error?: string }> {
+  const env = getEnv();
+  const sender = senderFor(args.tenant);
+  if (!env.BREVO_API_KEY || !sender.email) return { ok: false, error: "Brevo anahtarı veya gönderen adresi yok (test ortamında e-posta gönderilmez)." };
+  const { subject, html, text } = renderEmail({ tenant: args.tenant, seminar: args.seminar, registration: sampleRegistration(args.seminar.locale), kind: args.kind });
+  try {
+    const res = await fetch(`${env.BREVO_API_URL}/v3/smtp/email`, {
+      method: "POST",
+      headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({
+        sender,
+        to: [{ email: args.to }],
+        replyTo: args.tenant.replyToEmail ? { email: args.tenant.replyToEmail } : undefined,
+        subject: `[TEST] ${subject}`,
+        htmlContent: html,
+        textContent: text,
+        tags: ["test", args.kind],
+      }),
+    });
+    const body = (await res.json().catch(() => ({}))) as { message?: string };
+    if (!res.ok) return { ok: false, error: `Brevo ${res.status}: ${body.message ?? "hata"}` };
+    return { ok: true };
+  } catch (e) {
+    log.error("test email failed", { kind: args.kind, error: e });
+    return { ok: false, error: "Gönderilemedi (ağ hatası)." };
+  }
+}
+
 export async function sendRegistrationEmail(
   db: DB,
   args: { tenant: Tenant; seminar: Seminar; registration: Registration; kind: EmailKind },
@@ -105,9 +210,7 @@ export async function sendRegistrationEmail(
   const env = getEnv();
   const { tenant, seminar, registration: r, kind } = args;
   const { subject, html, text, link } = renderEmail(args);
-  const senderEmail = tenant.senderEmail ?? env.EMAIL_FROM;
-  // Brand name only; the legal company name appears solely in the Impressum.
-  const senderName = tenant.senderName || tenant.name || env.EMAIL_FROM_NAME || "Seminer";
+  const { email: senderEmail, name: senderName } = senderFor(tenant);
 
   const [msg] = await db
     .insert(emailMessages)
@@ -130,7 +233,7 @@ export async function sendRegistrationEmail(
                 start: seminar.startsAt,
                 durationMinutes: seminar.durationMinutes,
                 organizerName: senderName,
-                organizerEmail: senderEmail,
+                organizerEmail: senderEmail ?? undefined,
               }),
             ).toString("base64"),
           },

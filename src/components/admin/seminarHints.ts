@@ -79,6 +79,10 @@ export function seminarHints(v: Record<string, string>, slug: SlugCheck | null, 
   else if (!Number.isNaN(dur) && sw > dur) h.bookingSwitchAfterMin = { tone: "warn", text: `Seminer süresinden (${dur} dk) uzun: seminer bitene kadar randevu linkine hiç geçilmez.` };
   else if (sw < 15) h.bookingSwitchAfterMin = { tone: "warn", text: "Çok erken: geç kalanlar toplantı yerine randevu sayfasına düşer." };
 
+  const keep = num(v.bookingKeepHours ?? "");
+  if (Number.isNaN(keep) || keep < 0 || keep > 720) h.bookingKeepHours = { tone: "error", text: "0 ile 720 saat arası olmalı." };
+  else if (keep === 0) h.bookingKeepHours = { tone: "warn", text: "0: seminer biter bitmez linkler WhatsApp kanalına geçer; gelmeyenlere giden randevu e-postası da kanala düşer." };
+
   h.defaultBookingUrl = urlHint(v.defaultBookingUrl ?? "", { empty: { tone: "info", text: "Boşsa ayarlardaki varsayılan randevu linki kullanılır." } });
   h.poolFallbackUrl = urlHint(v.poolFallbackUrl ?? "", {
     empty: v.distributionMode === "manual" ? { tone: "warn", text: "Manuel dağıtımda önerilir: danışmanı atanmamış kişiler bu linke gider." } : undefined,

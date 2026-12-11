@@ -4,7 +4,7 @@ import { consultants, registrations, seminarConsultants, seminars } from "@/db/s
 import { choosePoolConsultant, type PoolCandidate } from "./pool";
 import { normalizeEmail, personalCode } from "./tokens";
 
-export const CONSENT_VERSION = "2026-12-05";
+export const CONSENT_VERSION = "2026-12-11";
 
 export type RegistrationInput = {
   firstName: string;
@@ -15,6 +15,7 @@ export type RegistrationInput = {
   timezone?: string | null;
   marketingConsent?: boolean;
   whatsappConsent?: boolean;
+  contactConsent?: boolean;
 };
 
 export type Registration = typeof registrations.$inferSelect;
@@ -125,6 +126,7 @@ export async function createRegistration(
           consentVersion: CONSENT_VERSION,
           marketingConsent: input.marketingConsent ?? false,
           whatsappConsent: !!(input.whatsappConsent && input.phone?.trim()),
+          contactConsent: input.contactConsent ?? false,
         })
         .onConflictDoNothing({ target: [registrations.seminarId, registrations.emailNormalized] })
         .returning();

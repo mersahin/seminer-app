@@ -25,6 +25,8 @@ export type SeminarFormValues = {
   distributionMode: "auto" | "manual";
   poolFallbackUrl: string;
   whatsappChannelUrl: string;
+  /** Hours after the seminar ends during which links still go to booking links. */
+  bookingKeepHours: number;
   waitingEmailAfterMin: number | null;
   missedEmailEnabled: boolean;
   ogImageUrl: string;
@@ -253,11 +255,21 @@ export function SeminarForm({ initial, draftKey }: { initial: SeminarFormValues;
         </label>
       </section>
 
-      <section className="card space-y-2">
-        <h2 className="text-lg font-semibold">WhatsApp kanalı</h2>
-        <p className="text-sm text-ink-soft">Doluysa onay e-postasında &quot;WhatsApp kanalına katıl&quot; kutusu görünür.</p>
+      <section className="card space-y-3">
+        <h2 className="text-lg font-semibold">Seminer sonrası ve WhatsApp kanalı</h2>
+        <label className="flex flex-wrap items-center gap-2 text-sm">
+          Seminer bittikten sonra linkler
+          <input className="input py-1" style={{ width: "5rem" }} type="number" name="bookingKeepHours" min={0} max={720} step="0.5" defaultValue={initial.bookingKeepHours} />
+          saat daha danışmanın randevu linkine yönlensin
+        </label>
+        {hint("bookingKeepHours")}
+        <p className="text-sm text-ink-soft">
+          Bu süre dolunca <b>tüm linkler</b> (danışman linkleri, genel link ve kişisel linkler) aşağıdaki WhatsApp kanalına gider. Kanal boşsa
+          ayarlardaki genel WhatsApp kanalı, o da yoksa bir sonraki seminer ya da randevu linki kullanılır. Kanal doluysa onay e-postasında
+          &quot;WhatsApp kanalına katıl&quot; kutusu da görünür.
+        </p>
         <input className="input" type="url" name="whatsappChannelUrl" defaultValue={initial.whatsappChannelUrl} placeholder="https://whatsapp.com/channel/…" />
-          {hint("whatsappChannelUrl")}
+        {hint("whatsappChannelUrl")}
       </section>
 
       <section className="card space-y-2">

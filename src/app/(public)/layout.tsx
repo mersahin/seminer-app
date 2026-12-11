@@ -61,6 +61,7 @@ export default async function PublicLayout({ children }: { children: React.React
           <div className="text-sm">
             <p className="mb-2 font-semibold text-cream">Yasal</p>
             <Link href="/impressum" className="block hover:text-cream">Impressum</Link>
+            <Link href="/erstinformation" className="block hover:text-cream">Erstinformation</Link>
             <Link href="/datenschutz" className="block hover:text-cream">Gizlilik / Datenschutz</Link>
           </div>
         </div>

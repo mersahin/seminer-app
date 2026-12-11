@@ -11,6 +11,9 @@ export default async function Impressum() {
       <article className="card prose space-y-3 text-sm">
         <h1 className="text-2xl font-bold">Impressum</h1>
         <p className="font-semibold">Angaben gemäß § 5 DDG</p>
+        <p className="text-xs text-zinc-500">
+          Statusbezogene Erstinformation für Versicherungs- und Darlehensvermittlung: <a href="/erstinformation" className="underline">Erstinformation</a>
+        </p>
         <p className="whitespace-pre-line">
           {l.companyName ?? tenant.name}
           {"\n"}

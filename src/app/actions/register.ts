@@ -95,6 +95,8 @@ export async function registerAction(_prev: RegisterState, form: FormData): Prom
       // "updates" = single optional opt-in covering e-mail news + WhatsApp reminders (WhatsApp only kept with a phone number).
       marketingConsent: form.get("updates") === "on" || form.get("marketing") === "on",
       whatsappConsent: form.get("updates") === "on" || form.get("whatsapp") === "on",
+      // Same box: the firm's team may contact the registrant after sign-up (e-mail, phone, WhatsApp).
+      contactConsent: form.get("updates") === "on",
     },
   });
 

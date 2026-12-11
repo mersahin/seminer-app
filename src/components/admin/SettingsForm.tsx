@@ -5,14 +5,19 @@ import { saveSettingsAction, type FormState } from "@/app/admin/actions";
 import { keepValuesOnSubmit } from "./keepValues";
 
 export type SettingsValues = Record<
-  "name" | "defaultBookingUrl" | "senderName" | "senderEmail" | "replyToEmail" | "companyName" | "address" | "representative" | "legalEmail" | "legalPhone" | "register" | "vatId" | "dpoContact" | "permits" | "disputeResolution" | "dataAuthority",
+  "name" | "defaultBookingUrl" | "whatsappChannelUrl" | "contactTeam" | "erstinformation" | "senderName" | "senderEmail" | "replyToEmail" | "companyName" | "address" | "representative" | "legalEmail" | "legalPhone" | "register" | "vatId" | "dpoContact" | "permits" | "disputeResolution" | "dataAuthority",
   string
 >;
 
-const F = ({ name, label, v, type = "text", area }: { name: keyof SettingsValues; label: string; v: SettingsValues; type?: string; area?: boolean }) => (
+const F = ({ name, label, v, type = "text", area, rows = 3, help, placeholder }: { name: keyof SettingsValues; label: string; v: SettingsValues; type?: string; area?: boolean; rows?: number; help?: string; placeholder?: string }) => (
   <div className={area ? "sm:col-span-2" : ""}>
     <label className="label">{label}</label>
-    {area ? <textarea className="input" name={name} rows={3} defaultValue={v[name]} /> : <input className="input" type={type} name={name} defaultValue={v[name]} />}
+    {area ? (
+      <textarea className="input" name={name} rows={rows} defaultValue={v[name]} placeholder={placeholder} />
+    ) : (
+      <input className="input" type={type} name={name} defaultValue={v[name]} placeholder={placeholder} />
+    )}
+    {help && <p className="mt-1 text-xs text-zinc-500">{help}</p>}
   </div>
 );
 
@@ -24,6 +29,14 @@ export function SettingsForm({ initial: v }: { initial: SettingsValues }) {
         <h2 className="text-lg font-semibold sm:col-span-2">Genel</h2>
         <F name="name" label="Firma / marka adı" v={v} />
         <F name="defaultBookingUrl" label="Varsayılan randevu linki" type="url" v={v} />
+        <F
+          name="whatsappChannelUrl"
+          label="Genel WhatsApp kanalı"
+          type="url"
+          v={v}
+          placeholder="https://whatsapp.com/channel/…"
+          help="Seminerin randevu süresi dolunca tüm linkler buraya gider (seminerde ayrı kanal girilmediyse)."
+        />
       </section>
       <section className="card grid gap-4 sm:grid-cols-2">
         <h2 className="text-lg font-semibold sm:col-span-2">E-posta gönderici (Brevo&apos;da doğrulanmış olmalı)</h2>
@@ -44,6 +57,21 @@ export function SettingsForm({ initial: v }: { initial: SettingsValues }) {
         <F name="permits" label="Meslek izinleri (§34c/§34d/§34f GewO, izin veren kurum, sicil no)" v={v} area />
         <F name="disputeResolution" label="Verbraucherstreitbeilegung metni" v={v} area />
         <F name="dataAuthority" label="Veri koruma denetim makamı (Datenschutz-Aufsichtsbehörde)" v={v} area />
+        <F
+          name="contactTeam"
+          label="Kayıt sonrası iletişim kuracak kişi/ekip (Almanca)"
+          v={v}
+          placeholder="z. B. Max Muster und sein Team"
+          help="Kayıt formundaki isteğe bağlı iletişim izninde ve Datenschutz'ta bu isim geçer. Boşsa: Yetkili kişi + „und sein Team“."
+        />
+        <F
+          name="erstinformation"
+          label="Erstinformation metni (Almanca, isteğe bağlı)"
+          v={v}
+          area
+          rows={10}
+          help="Boşsa yukarıdaki bilgilerden otomatik oluşturulur. Kendi metninizi yazarsanız: '## Başlık' satırı başlık olur, boş satır yeni paragraf."
+        />
       </section>
       <div className="flex items-center gap-3">
         <button className="btn" disabled={pending}>{pending ? "Kaydediliyor…" : "Kaydet"}</button>

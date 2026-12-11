@@ -14,7 +14,7 @@ import { SelectAll } from "@/components/admin/SelectAll";
 import { reminderSchedule } from "@/lib/reminders";
 import { getDb } from "@/db";
 import { consultants, registrations, seminars } from "@/db/schema";
-import { getTenant } from "@/lib/data";
+import { afterUrlFor, getTenant } from "@/lib/data";
 import { getEnv } from "@/lib/env";
 import { getPhase, phaseBoundaries } from "@/lib/phase";
 import { seminarConsultantStats, seminarDaily, seminarFunnel } from "@/lib/stats";
@@ -25,7 +25,7 @@ const phaseLabel = {
   before: "Kayıt açık (seminer öncesi)",
   live: "Linkler toplantıya yönleniyor",
   booking: "Linkler randevu sayfalarına yönleniyor",
-  ended: "Seminer bitti",
+  ended: "Seminer bitti, randevu süresi doldu",
 };
 
 export default async function SeminarDetail({ params, searchParams }: PageProps<"/admin/seminars/[id]">) {
@@ -142,7 +142,15 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
         <h2 className="text-lg font-semibold">Yönlendirme takvimi ({tz})</h2>
         <p>Toplantıya yönlendirme başlar: <b>{formatInZone(b.openAt, tz)}</b></p>
         <p>Randevu linklerine geçiş: <b>{formatInZone(b.bookingAt, tz)}</b></p>
-        <p>Seminer biter: <b>{formatInZone(b.endAt, tz)}</b> (sonrasında danışman linkleri bir sonraki seminere, yoksa randevu linkine gider)</p>
+        <p>Seminer biter: <b>{formatInZone(b.endAt, tz)}</b> (linkler randevu linklerine gitmeye devam eder)</p>
+        <p>
+          Randevu yönlendirmesi biter: <b>{formatInZone(b.afterAt, tz)}</b>{" "}
+          {afterUrlFor(tenant, s) ? (
+            <>(sonrasında tüm linkler WhatsApp kanalına gider: <span className="break-all">{afterUrlFor(tenant, s)}</span>)</>
+          ) : (
+            <span className="text-amber-700">(WhatsApp kanalı girilmemiş: danışman linkleri bir sonraki seminere, yoksa randevu linkine gider)</span>
+          )}
+        </p>
         {!s.meetingUrl && <p className="text-amber-700">⚠ Toplantı linki girilmemiş.</p>}
       </section>
 

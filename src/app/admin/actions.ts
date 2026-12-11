@@ -10,7 +10,8 @@ import { createSession, destroySession, hashPassword, requireAdmin, requireSuper
 import { adminActor, audit } from "@/lib/audit";
 import { getTenant } from "@/lib/data";
 import { maskEmail } from "@/lib/privacy";
-import { sendRegistrationEmail } from "@/lib/email";
+import { defaultCopy, sendRegistrationEmail, sendTestEmail, TEMPLATE_FIELDS, TEMPLATE_KINDS, templateKey, type TemplateKind } from "@/lib/email";
+import { t as dict } from "@/lib/i18n";
 import { syncSeminarConsultants } from "@/lib/registration";
 import { deleteConsultant, restoreConsultant } from "@/lib/consultants";
 import { isValidTimeZone, zonedLocalToUtc } from "@/lib/time";
@@ -21,6 +22,11 @@ import { log } from "@/lib/log";
 export type FormState = { error?: string; ok?: string; email?: string };
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+/** "24" / "1,5" hours -> minutes; empty or invalid = 24 h, clamped to 0..720 h. */
+const keepMinutes = (raw: string) => {
+  const h = raw === "" ? 24 : Number(raw.replace(",", "."));
+  return Math.round(Math.min(720, Math.max(0, Number.isFinite(h) ? h : 24)) * 60);
+};
 const optUrl = (f: FormData, k: string) => {
   const v = str(f, k);
   if (!v) return null;
@@ -162,6 +168,7 @@ export async function saveSeminarAction(_: FormState, form: FormData): Promise<F
       distributionMode: (str(form, "distributionMode") === "manual" ? "manual" : "auto") as "auto" | "manual",
       poolFallbackUrl: optUrl(form, "poolFallbackUrl"),
       whatsappChannelUrl: optUrl(form, "whatsappChannelUrl"),
+      bookingKeepMinutes: keepMinutes(str(form, "bookingKeepHours")),
       waitingEmailAfterMin: form.get("waitingEmailOn") === "on" ? Math.min(120, Math.max(1, int(form, "waitingEmailAfterMin", 10))) : null,
       missedEmailEnabled: form.get("missedEmailEnabled") === "on",
       ogImageUrl: optUrl(form, "ogImageUrl"),
@@ -472,6 +479,7 @@ export async function saveSettingsAction(_: FormState, form: FormData): Promise<
         senderName: str(form, "senderName") || null,
         senderEmail: str(form, "senderEmail") || null,
         replyToEmail: str(form, "replyToEmail") || null,
+        whatsappChannelUrl: optUrl(form, "whatsappChannelUrl"),
         legal: {
           companyName: str(form, "companyName") || undefined,
           address: str(form, "address") || undefined,
@@ -484,6 +492,8 @@ export async function saveSettingsAction(_: FormState, form: FormData): Promise<
           permits: str(form, "permits") || undefined,
           disputeResolution: str(form, "disputeResolution") || undefined,
           dataAuthority: str(form, "dataAuthority") || undefined,
+          contactTeam: str(form, "contactTeam") || undefined,
+          erstinformation: str(form, "erstinformation") || undefined,
         },
       })
       .where(eq(tenants.id, tenant.id));
@@ -495,4 +505,55 @@ export async function saveSettingsAction(_: FormState, form: FormData): Promise<
   }
   revalidatePath("/admin/settings");
   return { ok: "Kaydedildi" };
+}
+
+/**
+ * Save (or reset) the admin's copy for one email kind and language. A field equal to the built-in
+ * text is not stored, so later improvements to the default still reach it.
+ */
+export async function saveEmailTemplateAction(_: FormState, form: FormData): Promise<FormState> {
+  const me = await requireAdmin();
+  const tenant = await getTenant();
+  const kind = str(form, "kind") as TemplateKind;
+  if (!TEMPLATE_KINDS.some((k) => k.kind === kind)) return { error: "Bilinmeyen e-posta türü." };
+  const locale = str(form, "locale") === "de" ? "de" : "tr";
+  const intent = str(form, "intent");
+  const key = templateKey(locale, kind);
+  const base = defaultCopy(kind, dict(locale));
+  const next = { ...(tenant.emailTemplates ?? {}) };
+  if (intent === "reset") delete next[key];
+  else {
+    const tpl: Record<string, string> = {};
+    for (const f of TEMPLATE_FIELDS) {
+      const v = String(form.get(f) ?? "").replace(/\r\n/g, "\n").trim();
+      if (v && v !== (base[f] ?? "").trim()) tpl[f] = v.slice(0, f === "subject" || f === "button" ? 200 : 4000);
+    }
+    if (Object.keys(tpl).length) next[key] = tpl;
+    else delete next[key];
+  }
+  try {
+    if (intent === "test") {
+      // Test with the text currently in the form, without saving it.
+      const [sem] = await getDb()
+        .select()
+        .from(seminars)
+        .where(and(eq(seminars.tenantId, tenant.id), sql`${seminars.status} <> 'draft'`))
+        .orderBy(sql`abs(extract(epoch from ${seminars.startsAt} - now()))`)
+        .limit(1);
+      const sample = sem
+        ? { ...sem, locale }
+        : ({ id: "x", slug: "ornek", title: locale === "de" ? "Immobilien in Deutschland" : "Almanya'da Ev Sahibi Olmak", description: "", locale, timezone: "Europe/Berlin", startsAt: new Date(Date.now() + 7 * 86400_000), durationMinutes: 90, meetingOpensBeforeMin: 15, whatsappChannelUrl: null } as unknown as typeof seminars.$inferSelect);
+      const r = await sendTestEmail({ tenant: { ...tenant, emailTemplates: next }, seminar: sample, kind, to: me.email });
+      await audit({ actor: adminActor(me), action: "email_template.test", entityType: "tenant", entityId: tenant.id, details: { key, ok: r.ok } });
+      return r.ok ? { ok: `Test e-postası ${me.email} adresine gönderildi. Gelen kutusunu ve spam klasörünü kontrol edin.` } : { error: r.error };
+    }
+    await getDb().update(tenants).set({ emailTemplates: next }).where(eq(tenants.id, tenant.id));
+    await audit({ actor: adminActor(me), action: intent === "reset" ? "email_template.reset" : "email_template.update", entityType: "tenant", entityId: tenant.id, details: { key, fields: Object.keys(next[key] ?? {}) } });
+  } catch (e) {
+    log.error("save email template failed", { error: e });
+    await audit({ actor: adminActor(me), action: "email_template.save_failed", level: "error", entityType: "tenant", details: dbErrorDetails(e) });
+    return { error: adminErrorMessage(e) };
+  }
+  revalidatePath("/admin/emails");
+  return { ok: intent === "reset" ? "Varsayılan metne dönüldü" : "Kaydedildi. Bundan sonra giden e-postalar bu metni kullanır." };
 }

@@ -1,10 +1,11 @@
 import { eq } from "drizzle-orm";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { regCookieName } from "@/lib/cookies";
 import { getDb } from "@/db";
 import { registrations } from "@/db/schema";
 import {
+  afterUrlFor,
   bookingUrlFor,
   getConsultant,
   getConsultantByCode,
@@ -13,8 +14,10 @@ import {
   getTenant,
   logClick,
 } from "@/lib/data";
+import { isPreviewBot } from "@/lib/bots";
 import { getEnv } from "@/lib/env";
 import { t } from "@/lib/i18n";
+import { contactTeam } from "@/lib/legal";
 import { decideLink, getPhase, phaseBoundaries } from "@/lib/phase";
 import { RegistrationForm } from "./RegistrationForm";
 import { SeminarHeader } from "./SeminarHeader";
@@ -37,7 +40,10 @@ export async function SeminarEntry({ slug, code }: { slug: string; code?: string
 
   const now = new Date();
   const phase = getPhase(seminar, now);
-  const decision = decideLink(linkType, phase, { registered });
+  // Link-preview crawlers (WhatsApp etc.) always get this page with its share tags: a redirect would
+  // show Zoom's or WhatsApp's preview instead, and their visits must not count as clicks.
+  const bot = isPreviewBot((await headers()).get("user-agent"));
+  const decision = bot ? ({ action: "form" } as const) : decideLink(linkType, phase, { registered });
   const base = { tenantId: tenant.id, seminarId: seminar.id, consultantId: refConsultant?.id ?? null, registrationId: reg?.id ?? null, linkType, phase } as const;
 
   // A registered visitor coming back before the seminar sees their personal page.
@@ -51,7 +57,12 @@ export async function SeminarEntry({ slug, code }: { slug: string; code?: string
     redirect(seminar.meetingUrl);
   }
 
-  if (decision.action === "next_seminar") {
+  if (decision.action === "after") {
+    const channel = afterUrlFor(tenant, seminar);
+    if (channel) {
+      await logClick({ ...base, action: "channel" });
+      redirect(channel);
+    }
     const next = await getNextSeminar(tenant.id, now, seminar.id);
     if (next) {
       await logClick({ ...base, action: "next_seminar" });
@@ -59,7 +70,7 @@ export async function SeminarEntry({ slug, code }: { slug: string; code?: string
     }
   }
 
-  if (decision.action === "booking" || decision.action === "next_seminar") {
+  if (decision.action === "booking" || decision.action === "after") {
     const owner = registered ? await getConsultant(reg!.consultantId) : refConsultant;
     const url = bookingUrlFor(tenant, seminar, owner);
     if (url) {
@@ -70,7 +81,7 @@ export async function SeminarEntry({ slug, code }: { slug: string; code?: string
 
   // form, quick_form, or fallbacks when a URL is missing
   const quick = decision.action === "quick_form" || (decision.action === "meeting" && !seminar.meetingUrl);
-  await logClick({ ...base, action: quick ? "quick_form" : "form" });
+  if (!bot) await logClick({ ...base, action: quick ? "quick_form" : "form" });
   const d = t(seminar.locale);
   const { endAt } = phaseBoundaries(seminar);
   const closed = now > endAt;
@@ -110,6 +121,7 @@ export async function SeminarEntry({ slug, code }: { slug: string; code?: string
                 d={d}
                 turnstileSiteKey={getEnv().TURNSTILE_SITE_KEY}
                 lang={seminar.locale}
+                contactTeam={contactTeam(tenant)}
               />
             )}
           </div>

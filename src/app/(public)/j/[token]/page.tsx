@@ -1,16 +1,28 @@
+import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { isPreviewBot } from "@/lib/bots";
+import { seminarMetadata } from "@/lib/seo";
 import { CopyButton } from "@/components/CopyButton";
 import { EntryCountdown } from "@/components/EntryCountdown";
 import { PublicShell } from "@/components/PublicShell";
 import { SeminarHeader } from "@/components/SeminarHeader";
 import { googleCalendarUrl, outlookCalendarUrl } from "@/lib/calendar";
-import { bookingUrlFor, getConsultant, getTenant, logClick } from "@/lib/data";
+import { afterUrlFor, bookingUrlFor, getConsultant, getTenant, logClick } from "@/lib/data";
 import { fill, t } from "@/lib/i18n";
 import { calendarEventFor, getRegistrationByToken } from "@/lib/personal";
 import { decideLink, getPhase, phaseBoundaries } from "@/lib/phase";
 import { allowRequest } from "@/lib/ratelimit";
 import { formatInZone } from "@/lib/time";
 import { ClearFormDrafts } from "@/components/formDraft";
+
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const { token } = await params;
+  const row = await getRegistrationByToken(token);
+  if (!row) return {};
+  // Personal link: share tags without any personal data, never indexed.
+  return { ...seminarMetadata(row.seminar, { path: `/j/${token}` }), robots: { index: false, follow: false } };
+}
 
 export default async function PersonalLinkPage({ params, searchParams }: PageProps<"/j/[token]">) {
   const { token } = await params;
@@ -22,14 +34,23 @@ export default async function PersonalLinkPage({ params, searchParams }: PagePro
   const tenant = await getTenant();
   const now = new Date();
   const phase = getPhase(s, now);
-  const decision = decideLink("personal", phase, { registered: true });
+  // Link-preview crawlers get the page (with share tags), never a redirect or a counted click.
+  const bot = isPreviewBot((await headers()).get("user-agent"));
+  const decision = bot ? ({ action: "info" } as const) : decideLink("personal", phase, { registered: true });
   const base = { tenantId: tenant.id, seminarId: s.id, consultantId: r.consultantId, registrationId: r.id, linkType: "personal", phase } as const;
 
   if (decision.action === "meeting" && s.meetingUrl) {
     await logClick({ ...base, action: "meeting" });
     redirect(s.meetingUrl);
   }
-  if (decision.action === "booking") {
+  if (decision.action === "after") {
+    const channel = afterUrlFor(tenant, s);
+    if (channel) {
+      await logClick({ ...base, action: "channel" });
+      redirect(channel);
+    }
+  }
+  if (decision.action === "booking" || decision.action === "after") {
     const url = bookingUrlFor(tenant, s, await getConsultant(r.consultantId));
     if (url) {
       await logClick({ ...base, action: "booking" });
@@ -37,7 +58,7 @@ export default async function PersonalLinkPage({ params, searchParams }: PagePro
     }
   }
   // auto=1: the countdown page re-checking on its own, not a visitor click.
-  if (!welcome && !auto) await logClick({ ...base, action: "info" });
+  if (!welcome && !auto && !bot) await logClick({ ...base, action: "info" });
 
   const d = t(s.locale);
   const ev = calendarEventFor(r, s);

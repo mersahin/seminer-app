@@ -1,10 +1,12 @@
 import { eq } from "drizzle-orm";
+import { cache } from "react";
 import { getDb } from "@/db";
 import { registrations, seminars } from "@/db/schema";
 import type { CalendarEvent } from "./calendar";
 import { personalLink } from "./email";
 
-export async function getRegistrationByToken(token: string) {
+/** Cached per request (page + metadata + share image). */
+export const getRegistrationByToken = cache(async (token: string) => {
   if (!/^[a-z0-9]{5,40}$/.test(token)) return null;
   const [row] = await getDb()
     .select({ registration: registrations, seminar: seminars })
@@ -13,7 +15,7 @@ export async function getRegistrationByToken(token: string) {
     .where(eq(registrations.token, token))
     .limit(1);
   return row ?? null;
-}
+});
 
 export function calendarEventFor(
   r: typeof registrations.$inferSelect,

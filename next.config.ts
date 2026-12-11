@@ -4,6 +4,9 @@ const nextConfig: NextConfig = {
   // All pages are request-time dynamic (registration counts, phase redirects).
   cacheComponents: false,
   poweredByHeader: false,
+  // Share tags always in <head>, never streamed into <body>: WhatsApp/Telegram/iMessage previews
+  // only read the head, and not every preview client is on Next's built-in bot list.
+  htmlLimitedBots: /.*/,
   turbopack: {
     rules: {
       "*.css": {

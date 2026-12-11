@@ -6,7 +6,7 @@ import { keepValuesOnSubmit } from "@/components/admin/keepValues";
 import { DraftBanner, useFormDraft } from "./formDraft";
 import { registerAction, type RegisterState } from "@/app/actions/register";
 import type { FormField } from "@/db/schema";
-import type { Dict } from "@/lib/i18n";
+import { fill, type Dict } from "@/lib/i18n";
 import { useTimeZone } from "@/lib/useTimeZone";
 import { Turnstile } from "./Turnstile";
 
@@ -20,9 +20,11 @@ type Props = {
   d: Dict;
   turnstileSiteKey?: string;
   lang?: string;
+  /** Who may contact the registrant after sign-up (optional consent text). */
+  contactTeam: string;
 };
 
-export function RegistrationForm({ seminarSlug, refCode, quick, askPhone, phoneRequired, fields, d, turnstileSiteKey, lang = "tr" }: Props) {
+export function RegistrationForm({ seminarSlug, refCode, quick, askPhone, phoneRequired, fields, d, turnstileSiteKey, lang = "tr", contactTeam }: Props) {
   const [state, action, pending] = useActionState<RegisterState, FormData>(registerAction, { status: "idle" });
   const tz = useTimeZone();
   const v = state.values ?? {};
@@ -140,7 +142,7 @@ export function RegistrationForm({ seminarSlug, refCode, quick, askPhone, phoneR
           // One optional opt-in (DMN 10 Dec: fewer checkboxes). The required privacy consent stays separate.
           <label className="flex items-start gap-2 text-zinc-600">
             <input type="checkbox" name="updates" className="mt-1" defaultChecked={v.updates === "on"} />
-            <span>{askPhone ? d.updatesConsent : d.marketingConsent}</span>
+            <span>{fill(askPhone ? d.updatesConsent : d.marketingConsent, { team: contactTeam })}</span>
           </label>
         )}
       </div>

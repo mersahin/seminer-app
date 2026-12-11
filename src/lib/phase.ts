@@ -5,6 +5,8 @@ export type PhaseTiming = {
   durationMinutes: number;
   meetingOpensBeforeMin: number;
   bookingSwitchAfterMin: number;
+  /** After the seminar ends, links keep going to the booking link this many minutes (0 = no extra window). */
+  bookingKeepMinutes?: number | null;
 };
 
 const MIN = 60_000;
@@ -14,21 +16,22 @@ export function phaseBoundaries(s: PhaseTiming) {
   const openAt = start - s.meetingOpensBeforeMin * MIN;
   const bookingAt = start + s.bookingSwitchAfterMin * MIN;
   const endAt = Math.max(start + s.durationMinutes * MIN, bookingAt);
-  return { openAt: new Date(openAt), bookingAt: new Date(bookingAt), endAt: new Date(endAt) };
+  const afterAt = endAt + Math.max(0, s.bookingKeepMinutes ?? 0) * MIN;
+  return { openAt: new Date(openAt), bookingAt: new Date(bookingAt), endAt: new Date(endAt), afterAt: new Date(afterAt) };
 }
 
 /**
  * before  : registration form / info page
  * live    : X min before start until the booking switch -> meeting
- * booking : from ~45th minute until seminar end -> consultant booking link
- * ended   : after the seminar -> next seminar (referral links) or booking
+ * booking : from ~45th minute until seminar end + bookingKeepMinutes -> consultant booking link
+ * ended   : after that -> WhatsApp channel (if set), else next seminar (shared links) or booking
  */
 export function getPhase(s: PhaseTiming, now: Date = new Date()): Phase {
-  const { openAt, bookingAt, endAt } = phaseBoundaries(s);
+  const { openAt, bookingAt, afterAt } = phaseBoundaries(s);
   const t = now.getTime();
   if (t < openAt.getTime()) return "before";
   if (t < bookingAt.getTime()) return "live";
-  if (t < endAt.getTime()) return "booking";
+  if (t < afterAt.getTime()) return "booking";
   return "ended";
 }
 
@@ -40,14 +43,16 @@ export type LinkDecision =
   | { action: "meeting" }
   | { action: "quick_form" }
   | { action: "booking" }
-  | { action: "next_seminar" };
+  /** Booking window over: WhatsApp channel, else next seminar (shared links only), else booking. */
+  | { action: "after" };
 
 /** Pure routing table for every link type and phase. */
 export function decideLink(linkType: LinkType, phase: Phase, opts: { registered: boolean }): LinkDecision {
   if (linkType === "personal") {
     if (phase === "before") return { action: "info" };
     if (phase === "live") return { action: "meeting" };
-    return { action: "booking" };
+    if (phase === "booking") return { action: "booking" };
+    return { action: "after" };
   }
   switch (phase) {
     case "before":
@@ -57,6 +62,6 @@ export function decideLink(linkType: LinkType, phase: Phase, opts: { registered:
     case "booking":
       return { action: "booking" };
     case "ended":
-      return { action: "next_seminar" };
+      return { action: "after" };
   }
 }

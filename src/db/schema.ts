@@ -28,8 +28,15 @@ export const tenants = pgTable("tenants", {
   replyToEmail: text("reply_to_email"),
   /** Legal info for Impressum / Datenschutz pages. */
   legal: jsonb("legal").$type<LegalInfo>().notNull().default({}),
+  /** Admin-edited email copy, keyed "{locale}:{kind}". Missing keys use the built-in text. */
+  emailTemplates: jsonb("email_templates").$type<EmailTemplates>().notNull().default({}),
+  /** Where every link goes once a seminar's booking window is over (seminar setting wins). */
+  whatsappChannelUrl: text("whatsapp_channel_url"),
   createdAt: createdAt(),
 });
+
+export type EmailTemplate = { subject?: string; intro?: string; extra?: string; button?: string };
+export type EmailTemplates = Record<string, EmailTemplate>;
 
 export type LegalInfo = {
   companyName?: string;
@@ -45,6 +52,10 @@ export type LegalInfo = {
   disputeResolution?: string;
   /** Competent data protection supervisory authority. */
   dataAuthority?: string;
+  /** Who may contact registrants after sign-up (optional consent), e.g. "Max Muster und sein Team". */
+  contactTeam?: string;
+  /** Statusbezogene Erstinformation (§ 15 VersVermV, § 13 ImmVermV). Empty = generated from the fields above. */
+  erstinformation?: string;
 };
 
 export const adminUsers = pgTable("admin_users", {
@@ -120,8 +131,10 @@ export const seminars = pgTable(
     waitingEmailAfterMin: integer("waiting_email_after_min").default(10),
     /** After the seminar: "you missed it" email with the booking link to registrants who never joined. */
     missedEmailEnabled: boolean("missed_email_enabled").notNull().default(true),
-    /** WhatsApp channel promoted in the confirmation email. */
+    /** WhatsApp channel promoted in the confirmation email; also where links go after the booking window. */
     whatsappChannelUrl: text("whatsapp_channel_url"),
+    /** After the seminar ends, links keep sending to the consultant's booking link for this many minutes. */
+    bookingKeepMinutes: integer("booking_keep_minutes").notNull().default(1440),
     askPhone: boolean("ask_phone").notNull().default(true),
     phoneRequired: boolean("phone_required").notNull().default(false),
     formFields: jsonb("form_fields").$type<FormField[]>().notNull().default([]),
@@ -171,6 +184,8 @@ export const registrations = pgTable(
     marketingConsent: boolean("marketing_consent").notNull().default(false),
     /** Opt-in for reminders via WhatsApp to the given phone number (DSGVO: separate, optional consent). */
     whatsappConsent: boolean("whatsapp_consent").notNull().default(false),
+    /** Optional consent: the firm's team may contact the registrant (e-mail, phone, WhatsApp) after sign-up. */
+    contactConsent: boolean("contact_consent").notNull().default(false),
     lastEmailSentAt: timestamp("last_email_sent_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
