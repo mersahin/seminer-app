@@ -10,7 +10,7 @@ import type { EmailTemplate, EmailTemplates } from "@/db/schema";
 import { t, type Dict } from "./i18n";
 import { beforeLabel, CUSTOM_KIND_RE, type ReminderStep } from "./reminders";
 
-export type TemplateAudience = "participant" | "consultant";
+export type TemplateAudience = "participant" | "consultant" | "layout";
 
 export type TemplateKindInfo = {
   kind: string;
@@ -32,6 +32,7 @@ export const TEMPLATE_KINDS = [
   { kind: "reminder_waiting", label: "Sizi bekliyoruz", when: "Başlangıçtan X dk sonra, henüz girmeyenlere", audience: "participant", optional: true },
   { kind: "reminder_missed", label: "Sizi göremedik", when: "Seminer bitince, hiç girmeyenlere (randevu linkiyle)", audience: "participant", optional: true },
   { kind: "consultant_notice", label: "Danışmana yeni katılımcı bildirimi", when: "Danışmanın linkiyle kayıt olunca veya havuzdan/elle danışmana atanınca (danışmanın e-postasına; boşsa gitmez)", audience: "consultant", optional: true },
+  { kind: "footer", label: "Alt bilgi (tüm e-postalar)", when: "Katılımcı e-postalarının altında: WhatsApp kanalı ve abonelikten çıkma linkleri", audience: "layout", optional: false },
 ] as const satisfies readonly TemplateKindInfo[];
 
 export type TemplateKind = (typeof TEMPLATE_KINDS)[number]["kind"];
@@ -95,7 +96,19 @@ export const CONSULTANT_PLACEHOLDERS: PlaceholderInfo[] = [
   { key: "brand", label: "Marka adı" },
 ];
 
+/** Extra values available in the footer (and in every body, for custom placements). */
+export const FOOTER_PLACEHOLDERS: PlaceholderInfo[] = [
+  { key: "whatsapp_box", label: "WhatsApp kanalı kutusu", html: true },
+  { key: "whatsapp_link", label: "WhatsApp kanalı linki" },
+  { key: "unsubscribe_links", label: "Abonelikten çıkma linkleri", html: true },
+  { key: "unsubscribe_url", label: "Tüm e-postalardan çıkma linki" },
+  { key: "unsubscribe_category_url", label: "Bu türden çıkma linki" },
+  { key: "category", label: "E-postanın türü" },
+  { key: "brand", label: "Marka adı" },
+];
+
 export function placeholdersFor(kind: string): PlaceholderInfo[] {
+  if (kind === "footer") return FOOTER_PLACEHOLDERS;
   const info = TEMPLATE_KINDS.find((k) => k.kind === kind) as TemplateKindInfo | undefined;
   return info?.audience === "consultant" ? CONSULTANT_PLACEHOLDERS : PARTICIPANT_PLACEHOLDERS;
 }
@@ -152,12 +165,14 @@ export function defaultTemplate(kind: string, locale: string): { subject: string
           `<p style="font-size:12px;color:#71717a">${esc(d.consultantFooter)}</p>`,
         ),
       };
+    case "footer":
+      return { subject: "", html: body("{whatsapp_box}", "{unsubscribe_links}") };
     default:
       if (CUSTOM_KIND_RE.test(kind))
         return { subject: d.reminderSubjectCustom, html: body(hello, p(d.reminderBody), p(d.reminderExtraCustom), when, linkIntro, buttonHtml(d.emailButton), linkLine) };
       return {
         subject: d.emailSubject,
-        html: body(hello, p(d.emailBody), when, linkIntro, buttonHtml(d.emailButton), linkLine, `<p style="font-size:14px">${esc(d.emailCalendar)}</p>`, "{whatsapp_box}"),
+        html: body(hello, p(d.emailBody), when, linkIntro, buttonHtml(d.emailButton), linkLine, `<p style="font-size:14px">${esc(d.emailCalendar)}</p>`),
       };
   }
 }
@@ -238,14 +253,31 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
-/** The fixed frame around every email body: card layout + legal footer. */
-export function wrapLayout(bodyHtml: string, footer: { text: string; appUrl: string; brand: string }): string {
+/** A footer must always let people leave: add the links when an edited footer dropped them. */
+export function ensureUnsubscribe(footerHtml: string): string {
+  return /\{unsubscribe_(links|url)\}/.test(footerHtml) ? footerHtml : `${footerHtml}\n{unsubscribe_links}`;
+}
+
+/** Small grey line with "leave this type" (when the email has one) and "leave all" links. */
+export function unsubscribeLinksHtml(locale: string, urls: { all: string; category?: string | null; categoryLabel?: string | null }): string {
+  const de = locale === "de";
+  const a = (href: string, label: string) => `<a href="${esc(href)}" style="color:#71717a;text-decoration:underline">${esc(label)}</a>`;
+  const parts = [
+    urls.category && urls.categoryLabel ? a(urls.category, de ? `Keine „${urls.categoryLabel}“ mehr` : `"${urls.categoryLabel}" almak istemiyorum`) : "",
+    a(urls.all, de ? "Von allen E-Mails abmelden" : "Tüm e-postalardan çık"),
+  ].filter(Boolean);
+  return `<p style="font-size:12px;color:#71717a;margin:16px 0 0">${parts.join(" · ")}</p>`;
+}
+
+/** The fixed frame around every email body: card layout + (editable) footer + legal links. */
+export function wrapLayout(bodyHtml: string, footer: { text: string; appUrl: string; brand: string; html?: string }): string {
   const a = (path: string, label: string) => `<a href="${footer.appUrl}${path}" style="color:#71717a">${label}</a>`;
   return `<!doctype html><html><body style="margin:0;background:#f4f4f5;font-family:Arial,Helvetica,sans-serif;color:#18181b">
 <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px">
 <table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border-radius:12px;padding:32px">
 <tr><td>
 ${bodyHtml}
+${footer.html ?? ""}
 <hr style="border:none;border-top:1px solid #e4e4e7;margin:24px 0">
 <p style="font-size:12px;color:#71717a">${esc(footer.text)} ${esc(footer.brand)}<br>
 ${a("/impressum", "Impressum")} · ${a("/datenschutz", "Datenschutz")} · ${a("/erstinformation", "Erstinformation")}</p>

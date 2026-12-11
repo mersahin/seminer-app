@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { DB } from "@/db";
-import { consultants, registrations, seminars, type tenants } from "@/db/schema";
+import { consultants, emailMessages, registrations, seminars, type tenants } from "@/db/schema";
 import { audit } from "./audit";
 import { layoutFor, senderFor } from "./email";
 import { fillHtml, fillSubject, htmlToText, resolveTemplate, type TemplateVars } from "./email-templates";
@@ -101,10 +101,16 @@ export function sampleConsultantNotice(locale: string): { consultant: Consultant
   };
 }
 
-async function brevoSend(tenant: Tenant, to: { email: string; name?: string }, m: { subject: string; html: string; text: string }, tags: string[]) {
+async function brevoSend(
+  tenant: Tenant,
+  to: { email: string; name?: string },
+  m: { subject: string; html: string; text: string },
+  tags: string[],
+  emailMessageId?: string,
+): Promise<{ ok: boolean; status: string; messageId?: string }> {
   const env = getEnv();
   const sender = senderFor(tenant);
-  if (!env.BREVO_API_KEY || !sender.email) return { ok: false as const, status: "skipped" };
+  if (!env.BREVO_API_KEY || !sender.email) return { ok: false, status: "skipped" };
   const res = await fetch(`${env.BREVO_API_URL}/v3/smtp/email`, {
     method: "POST",
     headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
@@ -116,11 +122,12 @@ async function brevoSend(tenant: Tenant, to: { email: string; name?: string }, m
       htmlContent: m.html,
       textContent: m.text,
       tags,
+      headers: emailMessageId ? { "X-Mailin-custom": JSON.stringify({ emailMessageId }) } : undefined,
     }),
   });
-  const body = (await res.json().catch(() => ({}))) as { message?: string };
+  const body = (await res.json().catch(() => ({}))) as { message?: string; messageId?: string };
   if (!res.ok) throw new Error(`Brevo ${res.status}: ${body.message ?? "error"}`);
-  return { ok: true as const, status: "sent" };
+  return { ok: true, status: "sent", messageId: body.messageId };
 }
 
 /** "Send me a test" from the template editor: sample data, goes to the admin only. */
@@ -199,8 +206,17 @@ export async function notifyConsultants(
         continue;
       }
       const m = renderConsultantNotice({ tenant, seminar, consultant, people, via });
+      // Logged for "Gönderilenler" and delivery tracking; tied to the first participant so it is purged with that registration.
+      const [msg] = await db
+        .insert(emailMessages)
+        .values({ tenantId: tenant.id, registrationId: people[0].id, kind: "consultant_notice", status: "queued", toEmail: to, subject: m.subject, bodyHtml: m.html })
+        .returning({ id: emailMessages.id });
       try {
-        const r = await brevoSend(tenant, { email: to, name: consultant.name }, m, ["consultant_notice", `seminar:${seminar.slug}`]);
+        const r = await brevoSend(tenant, { email: to, name: consultant.name }, m, ["consultant_notice", `seminar:${seminar.slug}`], msg.id);
+        await db
+          .update(emailMessages)
+          .set(r.ok ? { status: "sent", providerMessageId: r.messageId ?? null, sentAt: new Date() } : { status: "skipped", error: "BREVO_API_KEY or sender missing" })
+          .where(eq(emailMessages.id, msg.id));
         if (r.ok) out.sent++;
         else {
           out.skipped++;
@@ -215,6 +231,11 @@ export async function notifyConsultants(
         });
       } catch (e) {
         out.failed++;
+        await db
+          .update(emailMessages)
+          .set({ status: "failed", error: e instanceof Error ? e.message.slice(0, 500) : "error" })
+          .where(eq(emailMessages.id, msg.id))
+          .catch(() => {});
         log.error("consultant notice failed", { to: maskEmail(to), error: e });
         await audit({
           actor: { type: "system", tenantId: tenant.id },

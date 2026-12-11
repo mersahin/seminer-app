@@ -7,6 +7,7 @@ import {
   createConsultant,
   createSeminar,
   db,
+  emailRowsOf,
   fillRegistration,
   inbox,
   registrationByEmail,
@@ -38,6 +39,11 @@ test.describe("Danışmana yeni katılımcı bildirimi", () => {
     expect(m.htmlContent).toContain(`/s/${s.slug}/${c.code}`);
     expect(m.htmlContent).not.toMatch(BRAND_FORBIDDEN);
     expect(m.sender.name).not.toMatch(BRAND_FORBIDDEN);
+    // Logged for "Gönderilenler" (not counted in the participant email stats).
+    const reg = await registrationByEmail(s.id, email);
+    await expect
+      .poll(async () => (await emailRowsOf(reg!.id)).filter((x) => x.kind === "consultant_notice").map((x) => [x.toEmail, x.status]))
+      .toEqual([[mail, "sent"]]);
   });
 
   test("havuzdan otomatik atama: izin yoksa e-posta adresi paylaşılmaz", async ({ page }) => {

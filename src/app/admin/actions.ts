@@ -553,7 +553,7 @@ export async function saveEmailTemplateAction(_: FormState, form: FormData): Pro
   const subject = String(form.get("subject") ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, 200);
   const html = sanitizeTemplateHtml(String(form.get("html") ?? "").replace(/\r\n/g, "\n").trim());
   const off = info.optional && form.get("off") === "on";
-  if (intent !== "reset" && (!subject || !html.replace(/<[^>]+>/g, "").trim())) return { error: "Konu ve metin boş olamaz. Varsayılana dönmek için ilgili butonu kullanın." };
+  if (intent !== "reset" && kind !== "footer" && (!subject || !html.replace(/<[^>]+>/g, "").trim())) return { error: "Konu ve metin boş olamaz. Varsayılana dönmek için ilgili butonu kullanın." };
 
   // What applies when this level has no own version.
   const inherited =

@@ -26,12 +26,16 @@ export default async function EmailTemplatesPage() {
   };
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h1 className="text-2xl font-bold">E-posta şablonları</h1>
         <p className="text-sm text-ink-soft">
           Buradaki <b>varsayılan şablonlar</b> tüm seminerlerde kullanılır. Bir seminere özel metin için seminer sayfasında <b>E-postalar</b>&apos;a girin:
           seminere özel şablon, varsayılanın önüne geçer. Seminerin diline göre Türkçe veya Almanca şablon kullanılır.
+          En alttaki <b>Alt bilgi</b>, her katılımcı e-postasının altına eklenen WhatsApp kanalı kutusu ve abonelikten çıkma linkleridir.
         </p>
+      </div>
+      <Link href="/admin/emails/sent" className="btn-secondary whitespace-nowrap">Gönderilen e-postalar</Link>
       </div>
       <section className="card overflow-x-auto p-0">
         <table className="w-full text-sm">
