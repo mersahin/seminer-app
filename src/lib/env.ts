@@ -13,6 +13,11 @@ export type AppEnv = {
   DEFAULT_TENANT_SLUG?: string;
   EMAIL_FROM?: string;
   EMAIL_FROM_NAME?: string;
+  /** Primary email provider: "smtp2go" | "cloudflare" (binding MAILER) | "brevo" (default). Brevo is the fallback. */
+  MAIL_PROVIDER?: string;
+  SMTP2GO_API_KEY?: string;
+  /** Defaults to the EU endpoint (data stays in the EU); tests point it at the fake inbox. */
+  SMTP2GO_API_URL?: string;
   TEST_ENV?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET?: string;
@@ -38,6 +43,9 @@ export function getEnv(): AppEnv {
     DEFAULT_TENANT_SLUG: pick("DEFAULT_TENANT_SLUG") ?? "default",
     EMAIL_FROM: pick("EMAIL_FROM"),
     EMAIL_FROM_NAME: pick("EMAIL_FROM_NAME"),
+    MAIL_PROVIDER: pick("MAIL_PROVIDER"),
+    SMTP2GO_API_KEY: pick("SMTP2GO_API_KEY"),
+    SMTP2GO_API_URL: (pick("SMTP2GO_API_URL") ?? "https://eu-api.smtp2go.com/v3").replace(/\/$/, ""),
     TEST_ENV: pick("TEST_ENV"),
     TURNSTILE_SITE_KEY: pick("TURNSTILE_SITE_KEY"),
     TURNSTILE_SECRET: pick("TURNSTILE_SECRET"),

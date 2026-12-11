@@ -99,3 +99,4 @@ npm run e2e:report                         # HTML raporu
 5. `wrangler.jsonc` → `vars.APP_URL` = canlı adres; domain için `routes` / custom domain ekle.
 6. `CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npm run cf:deploy`
 7. Brevo: gönderici domaini doğrula (SPF/DKIM/DMARC), Ayarlar sayfasında gönderici e-postasını gir, transactional webhook URL'si: `{APP_URL}/api/brevo/webhook?secret={BREVO_WEBHOOK_SECRET}`.
+8. Gönderim servisi (`src/lib/mail-transport.ts`): `MAIL_PROVIDER` = `brevo` (varsayılan) | `smtp2go` (secret `SMTP2GO_API_KEY`, `SMTP2GO_API_URL` varsayılan AB uç noktası) | `cloudflare` (`send_email` binding `MAILER`, alan adı Cloudflare Email Sending'de onaylı olmalı). Seçilen servis hata verirse Brevo yedek. Brevo linkleri kendi takip alan adına çevirir (kapatılamaz); Outlook bunu spam işareti sayar. Teslim/açılma durumları (webhook) şu an yalnızca Brevo için işleniyor.
