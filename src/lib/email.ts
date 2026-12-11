@@ -12,8 +12,10 @@ import { formatInZone, isValidTimeZone, sameOffset } from "./time";
 type Seminar = typeof seminars.$inferSelect;
 type Tenant = typeof tenants.$inferSelect;
 export type EmailKind = (typeof emailMessages.$inferInsert)["kind"];
+/** Kinds with an editable template: every registrant email plus the notice to the consultant (not stored in email_messages). */
+export type TemplatableKind = EmailKind | "consultant_notice";
 
-const esc = (s: string) =>
+export const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export function personalLink(token: string) {
@@ -30,21 +32,24 @@ export const TEMPLATE_KINDS = [
   { kind: "starting_now", label: "Başlıyoruz (giriş açılınca)" },
   { kind: "reminder_waiting", label: "Sizi bekliyoruz (katılmayanlara, seminer sırasında)" },
   { kind: "reminder_missed", label: "Sizi göremedik (katılmayanlara, randevu linkiyle)" },
-] as const satisfies readonly { kind: EmailKind; label: string }[];
+  { kind: "consultant_notice", label: "Danışmana: yeni katılımcı bildirimi" },
+] as const satisfies readonly { kind: TemplatableKind; label: string }[];
 
 export type TemplateKind = (typeof TEMPLATE_KINDS)[number]["kind"];
 export const TEMPLATE_FIELDS = ["subject", "intro", "extra", "button"] as const;
-export const TEMPLATE_PLACEHOLDERS = ["{title}", "{name}", "{date}"] as const;
+export const TEMPLATE_PLACEHOLDERS = ["{title}", "{name}", "{date}", "{consultant}", "{count}"] as const;
 
-export function templateKey(locale: string, kind: EmailKind): string {
+export function templateKey(locale: string, kind: TemplatableKind): string {
   return `${locale === "de" ? "de" : "tr"}:${kind === "resend" ? "confirmation" : kind}`;
 }
 
 type Copy = { subject: string; intro: string; extra: string | null; button: string };
 
 /** Built-in copy per kind (placeholders not yet filled): every reminder has its own angle. */
-export function defaultCopy(kind: EmailKind, d: Dict): Copy {
+export function defaultCopy(kind: TemplatableKind, d: Dict): Copy {
   switch (kind) {
+    case "consultant_notice":
+      return { subject: d.consultantSubject, intro: d.consultantBody, extra: d.consultantExtra, button: d.consultantButton };
     case "reminder_5d":
       return { subject: d.reminderSubject5, intro: d.reminderBody5, extra: d.reminderExtra5, button: d.emailButton };
     case "reminder_3d":
@@ -68,13 +73,18 @@ export function defaultCopy(kind: EmailKind, d: Dict): Copy {
  * Subject and copy for one email: the admin's template (Ayarlar > E-postalar) where a field is filled,
  * the built-in text otherwise. "-" as extra text removes the extra paragraph.
  */
-export function emailCopy(kind: EmailKind, d: Dict, vars: { title: string; name?: string; date?: string }, tpl?: EmailTemplate): Copy {
+export function emailCopy(
+  kind: TemplatableKind,
+  d: Dict,
+  vars: { title: string; name?: string; date?: string; consultant?: string; count?: number },
+  tpl?: EmailTemplate,
+): Copy {
   const base = defaultCopy(kind, d);
   const pick = (k: keyof Copy) => {
     const own = tpl?.[k]?.trim();
     return own ? own : base[k];
   };
-  const v = { title: vars.title, name: vars.name ?? "", date: vars.date ?? "" };
+  const v = { title: vars.title, name: vars.name ?? "", date: vars.date ?? "", consultant: vars.consultant ?? "", count: vars.count ?? 1 };
   const one = (s: string) => fill(s, v).replace(/[\r\n]+/g, " ").trim();
   const extra = pick("extra");
   return {
@@ -86,7 +96,7 @@ export function emailCopy(kind: EmailKind, d: Dict, vars: { title: string; name?
 }
 
 /** Paragraphs typed in the admin editor: blank line = new paragraph, single line break kept. */
-function paragraphs(text: string, style: string): string {
+export function paragraphs(text: string, style: string): string {
   return text
     .split(/\n\s*\n/)
     .map((p) => p.trim())

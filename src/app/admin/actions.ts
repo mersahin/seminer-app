@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { adminUsers, consultants, registrations, seminarConsultants, seminars, tenants, type FormField } from "@/db/schema";
+import { adminUsers, consultants, registrations, seminarConsultants, seminars, tenants, type EmailTemplate, type FormField } from "@/db/schema";
 import { createSession, destroySession, hashPassword, requireAdmin, requireSuperadmin, verifyPassword } from "@/lib/auth";
 import { adminActor, audit } from "@/lib/audit";
 import { getTenant } from "@/lib/data";
@@ -14,6 +14,7 @@ import { defaultCopy, sendRegistrationEmail, sendTestEmail, TEMPLATE_FIELDS, TEM
 import { t as dict } from "@/lib/i18n";
 import { syncSeminarConsultants } from "@/lib/registration";
 import { deleteConsultant, restoreConsultant } from "@/lib/consultants";
+import { notifyConsultants, sendConsultantNoticeTest } from "@/lib/consultant-notice";
 import { isValidTimeZone, zonedLocalToUtc } from "@/lib/time";
 import { slugify } from "@/lib/tokens";
 import { adminErrorMessage, dbErrorDetails, isConstraintError } from "@/lib/db-errors";
@@ -259,12 +260,14 @@ export async function reassignRegistrationAction(form: FormData) {
       .limit(1);
     if (!c) return;
   }
+  // Only a real change counts (and notifies the new consultant).
   const [r] = await getDb()
     .update(registrations)
     .set({ consultantId })
-    .where(and(eq(registrations.id, id), eq(registrations.tenantId, tenant.id)))
+    .where(and(eq(registrations.id, id), eq(registrations.tenantId, tenant.id), sql`${registrations.consultantId} is distinct from ${consultantId}`))
     .returning({ seminarId: registrations.seminarId });
   await audit({ actor: adminActor(me), action: "registration.reassign", entityType: "registration", entityId: id, details: { consultantId, seminarId: r?.seminarId } });
+  if (r && consultantId) await notifyConsultants(getDb(), { tenant, seminarId: r.seminarId, registrationIds: [id], via: "manual" });
   if (r) revalidatePath(`/admin/seminars/${r.seminarId}`);
 }
 
@@ -290,9 +293,18 @@ export async function bulkAssignAction(form: FormData) {
   const updated = await db
     .update(registrations)
     .set({ consultantId })
-    .where(and(eq(registrations.tenantId, tenant.id), eq(registrations.seminarId, seminarId), inArray(registrations.id, ids)))
+    .where(
+      and(
+        eq(registrations.tenantId, tenant.id),
+        eq(registrations.seminarId, seminarId),
+        inArray(registrations.id, ids),
+        sql`${registrations.consultantId} is distinct from ${consultantId}`,
+      ),
+    )
     .returning({ id: registrations.id });
   await audit({ actor: adminActor(me), action: "registration.bulk_assign", entityType: "seminar", entityId: seminarId, details: { consultantId, count: updated.length } });
+  // One summary email to the consultant for the whole batch.
+  if (consultantId && updated.length) await notifyConsultants(db, { tenant, seminarId, registrationIds: updated.map((u) => u.id), via: "manual" });
   revalidatePath(`/admin/seminars/${seminarId}`);
 }
 
@@ -381,7 +393,12 @@ export async function deleteConsultantAction(form: FormData) {
   const me = await requireAdmin();
   const tenant = await getTenant();
   const redistribute = form.get("redistribute") === "on";
-  const result = await deleteConsultant(getDb(), tenant.id, str(form, "id"), { redistribute });
+  const reassigned: { registrationId: string; seminarId: string }[] = [];
+  const result = await deleteConsultant(getDb(), tenant.id, str(form, "id"), { redistribute, reassigned });
+  // Registrations moved to other pool consultants: tell each of them (one email per seminar and consultant).
+  for (const seminarId of new Set(reassigned.map((x) => x.seminarId))) {
+    await notifyConsultants(getDb(), { tenant, seminarId, registrationIds: reassigned.filter((x) => x.seminarId === seminarId).map((x) => x.registrationId), via: "pool" });
+  }
   await audit({ actor: adminActor(me), action: "consultant.delete", level: "warn", entityType: "consultant", entityId: str(form, "id"), details: { result, redistribute } });
   revalidatePath("/admin/consultants");
   revalidatePath("/admin");
@@ -523,12 +540,14 @@ export async function saveEmailTemplateAction(_: FormState, form: FormData): Pro
   const next = { ...(tenant.emailTemplates ?? {}) };
   if (intent === "reset") delete next[key];
   else {
-    const tpl: Record<string, string> = {};
+    const tpl: Record<string, string | boolean> = {};
     for (const f of TEMPLATE_FIELDS) {
       const v = String(form.get(f) ?? "").replace(/\r\n/g, "\n").trim();
       if (v && v !== (base[f] ?? "").trim()) tpl[f] = v.slice(0, f === "subject" || f === "button" ? 200 : 4000);
     }
-    if (Object.keys(tpl).length) next[key] = tpl;
+    // Optional emails (consultant notice) can be switched off entirely.
+    if (form.get("hasToggle") === "1" && form.get("enabled") !== "on") tpl.off = true;
+    if (Object.keys(tpl).length) next[key] = tpl as EmailTemplate;
     else delete next[key];
   }
   try {
@@ -543,7 +562,10 @@ export async function saveEmailTemplateAction(_: FormState, form: FormData): Pro
       const sample = sem
         ? { ...sem, locale }
         : ({ id: "x", slug: "ornek", title: locale === "de" ? "Immobilien in Deutschland" : "Almanya'da Ev Sahibi Olmak", description: "", locale, timezone: "Europe/Berlin", startsAt: new Date(Date.now() + 7 * 86400_000), durationMinutes: 90, meetingOpensBeforeMin: 15, whatsappChannelUrl: null } as unknown as typeof seminars.$inferSelect);
-      const r = await sendTestEmail({ tenant: { ...tenant, emailTemplates: next }, seminar: sample, kind, to: me.email });
+      const r =
+        kind === "consultant_notice"
+          ? await sendConsultantNoticeTest({ tenant: { ...tenant, emailTemplates: next }, seminar: sample, to: me.email })
+          : await sendTestEmail({ tenant: { ...tenant, emailTemplates: next }, seminar: sample, kind, to: me.email });
       await audit({ actor: adminActor(me), action: "email_template.test", entityType: "tenant", entityId: tenant.id, details: { key, ok: r.ok } });
       return r.ok ? { ok: `Test e-postası ${me.email} adresine gönderildi. Gelen kutusunu ve spam klasörünü kontrol edin.` } : { error: r.error };
     }

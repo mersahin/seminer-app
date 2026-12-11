@@ -13,6 +13,7 @@ const WHEN: Record<string, string> = {
   starting_now: "Giriş açılınca",
   reminder_waiting: "Başlangıçtan X dk sonra, girmeyenlere",
   reminder_missed: "Seminer bitince, girmeyenlere",
+  consultant_notice: "Danışmanın linkiyle kayıt olunca veya havuzdan atanınca (danışmanın e-postasına)",
 };
 
 export default async function EmailTemplatesPage({ searchParams }: PageProps<"/admin/emails">) {
@@ -24,7 +25,7 @@ export default async function EmailTemplatesPage({ searchParams }: PageProps<"/a
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">E-posta metinleri</h1>
-          <p className="text-sm text-ink-soft">Katılımcılara giden her e-postanın konusunu ve metnini buradan değiştirin. Değişiklik bir sonraki gönderimden itibaren geçerlidir.</p>
+          <p className="text-sm text-ink-soft">Katılımcılara ve danışmanlara giden her e-postanın konusunu ve metnini buradan değiştirin. Değişiklik bir sonraki gönderimden itibaren geçerlidir.</p>
         </div>
         <div className="flex gap-2 text-sm">
           <Link href="/admin/emails?lang=tr" className={lang === "tr" ? "btn" : "btn-secondary"}>Türkçe seminerler</Link>
@@ -34,6 +35,7 @@ export default async function EmailTemplatesPage({ searchParams }: PageProps<"/a
       {TEMPLATE_KINDS.map(({ kind, label }) => {
         const base = defaultCopy(kind, d);
         const own = (tenant.emailTemplates ?? {})[templateKey(lang, kind)] ?? {};
+        const ownText = Object.keys(own).filter((k) => k !== "off");
         const defaults = { subject: base.subject, intro: base.intro, extra: base.extra ?? "", button: base.button };
         const current = {
           subject: own.subject ?? defaults.subject,
@@ -50,8 +52,10 @@ export default async function EmailTemplatesPage({ searchParams }: PageProps<"/a
             when={WHEN[kind] ?? ""}
             current={current}
             defaults={defaults}
-            customized={Object.keys(own).length > 0}
+            customized={ownText.length > 0}
             hasExtra={!!base.extra}
+            toggle={kind === "consultant_notice" ? { enabled: !own.off } : undefined}
+            placeholders={kind === "consultant_notice" ? "consultant" : "registrant"}
             previewHref={`/admin/emails/preview?kind=${kind}&lang=${lang}`}
           />
         );

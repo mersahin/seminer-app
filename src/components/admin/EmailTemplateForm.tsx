@@ -20,6 +20,9 @@ export function EmailTemplateForm(props: {
   customized: boolean;
   hasExtra: boolean;
   previewHref: string;
+  /** Optional emails: a "send this email" switch. */
+  toggle?: { enabled: boolean };
+  placeholders?: "registrant" | "consultant";
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveEmailTemplateAction, {});
   const ref = useRef<HTMLFormElement>(null);
@@ -40,6 +43,12 @@ export function EmailTemplateForm(props: {
         <span className="text-xs text-zinc-500">{props.when}</span>
         {props.customized && <span className="rounded bg-gold/20 px-2 py-0.5 text-xs font-semibold">Düzenlenmiş</span>}
       </div>
+      {props.toggle && (
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input type="hidden" name="hasToggle" value="1" />
+          <input type="checkbox" name="enabled" defaultChecked={props.toggle.enabled} /> Bu e-postayı gönder
+        </label>
+      )}
       <div>
         <label className="label">Konu</label>
         <input className="input" name="subject" defaultValue={props.current.subject} maxLength={200} />
@@ -56,10 +65,19 @@ export function EmailTemplateForm(props: {
         <label className="label">Buton yazısı</label>
         <input className="input" name="button" defaultValue={props.current.button} maxLength={200} />
       </div>
-      <p className="text-xs text-zinc-500">
-        Yer tutucular: <code>{"{title}"}</code> seminer adı, <code>{"{name}"}</code> kişinin adı, <code>{"{date}"}</code> tarih ve saat. Selamlama, tarih
-        kutusu, kişisel link, takvim dosyası ve Impressum/Datenschutz satırı otomatik eklenir. Boş bırakılan alan varsayılan metni kullanır.
-      </p>
+      {props.placeholders === "consultant" ? (
+        <p className="text-xs text-zinc-500">
+          Yer tutucular: <code>{"{consultant}"}</code> danışmanın adı, <code>{"{name}"}</code> katılımcının adı soyadı (toplu atamada “Ayşe Örnek ve 2 kişi
+          daha”), <code>{"{count}"}</code> kişi sayısı, <code>{"{title}"}</code> seminer adı, <code>{"{date}"}</code> tarih ve saat. Katılımcı tablosu ve
+          danışmanın davet linki otomatik eklenir. E-posta ve telefon yalnızca iletişim izni veren katılımcılar için gösterilir; ek paragraf sadece izinsiz
+          katılımcı varsa görünür. Danışmanın e-postası boşsa bildirim gitmez.
+        </p>
+      ) : (
+        <p className="text-xs text-zinc-500">
+          Yer tutucular: <code>{"{title}"}</code> seminer adı, <code>{"{name}"}</code> kişinin adı, <code>{"{date}"}</code> tarih ve saat. Selamlama, tarih
+          kutusu, kişisel link, takvim dosyası ve Impressum/Datenschutz satırı otomatik eklenir. Boş bırakılan alan varsayılan metni kullanır.
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <button className="btn" name="intent" value="save" disabled={pending}>{pending ? "Kaydediliyor…" : "Kaydet"}</button>
         <button className="btn-secondary" name="intent" value="test" disabled={pending} title="Formdaki metinle size bir test e-postası gönderir (kaydetmez)">

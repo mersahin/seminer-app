@@ -35,6 +35,7 @@ export function ConsultantForm({ initial }: { initial: ConsultantValues }) {
       <div>
         <label className="label">E-posta</label>
         <input className="input" type="email" name="email" defaultValue={initial.email} />
+        <p className="mt-1 text-xs text-zinc-500">Yeni katılımcı bildirimleri bu adrese gider. Boşsa bildirim gönderilmez.</p>
       </div>
       <div>
         <label className="label">Telefon</label>

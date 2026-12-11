@@ -35,7 +35,7 @@ export const tenants = pgTable("tenants", {
   createdAt: createdAt(),
 });
 
-export type EmailTemplate = { subject?: string; intro?: string; extra?: string; button?: string };
+export type EmailTemplate = { subject?: string; intro?: string; extra?: string; button?: string; /** true = this email is not sent at all (only offered for optional emails). */ off?: boolean };
 export type EmailTemplates = Record<string, EmailTemplate>;
 
 export type LegalInfo = {

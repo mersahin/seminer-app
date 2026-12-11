@@ -57,7 +57,7 @@ export default async function ConsultantsPage() {
                   <Link className="text-blue-700 hover:underline" href={`/admin/consultants/${c.id}`}>{c.name}</Link>
                 </td>
                 <td className="p-3 font-mono">{c.code}</td>
-                <td className="p-3">{c.email}</td>
+                <td className="p-3">{c.email || <span className="text-amber-700" title="Yeni katılımcı bildirimi gitmez">e-posta yok</span>}</td>
                 <td className="p-3 max-w-[240px] truncate">{c.bookingUrl ?? <span className="text-zinc-400">varsayılan</span>}</td>
                 <td className="p-3">{c.weight}</td>
                 <td className="p-3 text-right">{counts.get(c.id)?.total ?? 0}</td>
