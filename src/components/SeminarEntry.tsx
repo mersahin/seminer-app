@@ -23,7 +23,7 @@ import { RegistrationForm } from "./RegistrationForm";
 import { SeminarHeader } from "./SeminarHeader";
 
 /** Handles both the default link /s/{slug} and referral links /s/{slug}/{code}. */
-export async function SeminarEntry({ slug, code }: { slug: string; code?: string }) {
+export async function SeminarEntry({ slug, code, join = false }: { slug: string; code?: string; join?: boolean }) {
   const tenant = await getTenant();
   const seminar = await getPublicSeminar(tenant.id, slug);
   if (!seminar) notFound();
@@ -53,6 +53,12 @@ export async function SeminarEntry({ slug, code }: { slug: string; code?: string
   }
 
   if (decision.action === "meeting" && seminar.meetingUrl) {
+    await logClick({ ...base, action: "meeting" });
+    redirect(seminar.meetingUrl);
+  }
+
+  // Live seminar, visitor chose "join without registering" on the quick form (?join=1): straight to the meeting.
+  if (join && decision.action === "quick_form" && seminar.meetingUrl) {
     await logClick({ ...base, action: "meeting" });
     redirect(seminar.meetingUrl);
   }
@@ -115,6 +121,7 @@ export async function SeminarEntry({ slug, code }: { slug: string; code?: string
                 seminarSlug={seminar.slug}
                 refCode={refConsultant?.code}
                 quick={quick}
+                joinHref={quick && seminar.meetingUrl ? `/s/${seminar.slug}${refConsultant ? `/${refConsultant.code}` : ""}?join=1` : undefined}
                 askPhone={seminar.askPhone}
                 phoneRequired={seminar.phoneRequired}
                 fields={seminar.formFields}

@@ -3,12 +3,14 @@ import { eq } from "drizzle-orm";
 import { consultants, linkClicks, seminars } from "../../src/db/schema";
 import {
   clicksOf,
+  count,
   createConsultant,
   createSeminar,
   db,
   fillRegistration,
   insertRegistration,
   registrationByEmail,
+  setSeminarStart,
   submitRegistration,
   uid,
   waitForEmails,
@@ -155,6 +157,41 @@ test.describe("Danışman ve genel link aşamaları", () => {
     const r = await registrationByEmail(s.id, email);
     expect(r!.consultantId).toBe(c.id);
     await waitForEmails(email, 1, "confirmation");
+  });
+
+  test("canlı 11 Ara vakası: linksiz kaydedilip sonradan toplantı linki eklenen seminerde kayıtsız kişi 'Kayıt olmadan katıl' ile toplantıya girer", async ({ page }) => {
+    // Seminar started 25 min ago and was saved without a meeting link: no skip link yet.
+    const s = await createSeminar({ startsInMin: -25, meetingUrl: "" });
+    await page.goto(`/s/${s.slug}`);
+    await expect(page.getByRole("button", { name: "Seminere katıl" })).toBeVisible();
+    await expect(page.getByTestId("join-without-registration")).toHaveCount(0);
+    expect(await page.goto(`/s/${s.slug}?join=1`)).toBeTruthy();
+    await expect(page.getByRole("button", { name: "Seminere katıl" })).toBeVisible(); // nothing to join yet
+
+    // Admin adds the meeting link afterwards: the same link now offers the direct join.
+    const meetingUrl = `${E2E.stubURL}/meet/sonradan-${uid()}`;
+    await db.update(seminars).set({ meetingUrl }).where(eq(seminars.id, s.id));
+    await page.goto(`/s/${s.slug}`);
+    await page.getByTestId("join-without-registration").click();
+    await expect(page).toHaveURL(meetingUrl);
+    const rows = await db.select().from(linkClicks).where(eq(linkClicks.seminarId, s.id));
+    expect(rows.filter((r) => r.action === "meeting")).toHaveLength(1);
+    expect(await count("registrations", s.id)).toBe(0);
+  });
+
+  test("'Kayıt olmadan katıl' danışman linkinde de çalışır ve seminer öncesinde işe yaramaz", async ({ page }) => {
+    const c = await createConsultant();
+    const s = await createSeminar({ startsInMin: 3 * 24 * 60, consultantIds: [c.id] });
+    await page.goto(`/s/${s.slug}/${c.code}?join=1`);
+    await expect(page.getByRole("button", { name: "Kaydımı tamamla" })).toBeVisible();
+    await expect(page.getByTestId("join-without-registration")).toHaveCount(0);
+    await setSeminarStart(s.id, 5);
+    await page.goto(`/s/${s.slug}/${c.code}`);
+    await expect(page.getByTestId("join-without-registration")).toHaveAttribute("href", `/s/${s.slug}/${c.code}?join=1`);
+    await page.getByTestId("join-without-registration").click();
+    await expect(page).toHaveURL(s.meetingUrl);
+    const rows = await db.select().from(linkClicks).where(eq(linkClicks.seminarId, s.id));
+    expect(rows.find((r) => r.action === "meeting")?.consultantId).toBe(c.id);
   });
 
   test("kayıtlı kişi (çerezle) danışman linkine dönünce seminerden önce kişisel sayfasına, sırasında toplantıya gider", async ({ page }) => {
