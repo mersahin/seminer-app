@@ -9,7 +9,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return s ? seminarMetadata(s, { path: `/s/${s.slug}` }) : {};
 }
 
-export default async function Page({ params, searchParams }: PageProps<"/s/[slug]">) {
+export default async function Page({ params }: PageProps<"/s/[slug]">) {
   const { slug } = await params;
-  return <SeminarEntry slug={slug} join={(await searchParams).join === "1"} />;
+  return <SeminarEntry slug={slug} />;
 }

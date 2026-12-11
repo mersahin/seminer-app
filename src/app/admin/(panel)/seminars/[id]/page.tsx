@@ -23,7 +23,7 @@ import { formatInZone } from "@/lib/time";
 
 const phaseLabel = {
   before: "Kayıt açık (seminer öncesi)",
-  live: "Kayıtlılar direkt toplantıya; yeni gelenler hızlı kayıt formu veya \"Kayıt olmadan katıl\" ile toplantıya",
+  live: "Kayıtlılar direkt toplantıya; yeni gelenler kısa formu doldurup toplantıya",
   booking: "Linkler randevu sayfalarına yönleniyor",
   ended: "Seminer bitti, randevu süresi doldu",
 };

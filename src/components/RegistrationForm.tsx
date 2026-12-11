@@ -22,11 +22,9 @@ type Props = {
   lang?: string;
   /** Who may contact the registrant after sign-up (optional consent text). */
   contactTeam: string;
-  /** Live seminar only: link that skips registration and goes straight to the meeting. */
-  joinHref?: string;
 };
 
-export function RegistrationForm({ seminarSlug, refCode, quick, askPhone, phoneRequired, fields, d, turnstileSiteKey, lang = "tr", contactTeam, joinHref }: Props) {
+export function RegistrationForm({ seminarSlug, refCode, quick, askPhone, phoneRequired, fields, d, turnstileSiteKey, lang = "tr", contactTeam }: Props) {
   const [state, action, pending] = useActionState<RegisterState, FormData>(registerAction, { status: "idle" });
   const tz = useTimeZone();
   const v = state.values ?? {};
@@ -155,13 +153,6 @@ export function RegistrationForm({ seminarSlug, refCode, quick, askPhone, phoneR
       <button className="btn w-full py-4 text-lg" disabled={pending}>
         {pending ? d.submitting : quick ? d.quickSubmit : d.submit}
       </button>
-      {joinHref && (
-        <p className="text-center text-sm">
-          <a href={joinHref} rel="nofollow" className="text-ink-soft underline underline-offset-4 hover:text-ink" data-testid="join-without-registration">
-            {d.quickSkip}
-          </a>
-        </p>
-      )}
     </form>
   );
 }
