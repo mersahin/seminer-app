@@ -289,6 +289,25 @@ export function EmailHtmlEditor(p: Props) {
         {state.error && <span className="text-sm text-red-600">{state.error}</span>}
         {state.ok && <span className="text-sm text-green-700">{state.ok}</span>}
       </div>
+      <details className="text-sm">
+        <summary className="cursor-pointer text-zinc-600">Test gönderimi ayarları (spam testi)</summary>
+        <div className="mt-2 flex flex-wrap items-end gap-3">
+          <label className="grid gap-1">
+            <span className="text-xs text-zinc-500">Alıcılar (boşsa siz; en fazla 5, virgülle)</span>
+            <input name="testTo" className="input w-80" placeholder="ornek@hotmail.com, ornek@gmail.com" />
+          </label>
+          <label className="grid gap-1">
+            <span className="text-xs text-zinc-500">Gönderim servisi</span>
+            <select name="testProvider" className="input" defaultValue="">
+              <option value="">Varsayılan</option>
+              <option value="brevo">Brevo</option>
+              <option value="smtp2go">SMTP2GO</option>
+              <option value="cloudflare">Cloudflare</option>
+            </select>
+          </label>
+        </div>
+        <p className="mt-1 text-xs text-zinc-500">Aynı e-postayı farklı servislerle gönderip hangisinin gelen kutusuna düştüğünü karşılaştırmak için. Konu satırında servis adı yazar.</p>
+      </details>
     </form>
   );
 }
