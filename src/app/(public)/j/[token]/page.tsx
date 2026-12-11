@@ -15,6 +15,8 @@ import { decideLink, getPhase, phaseBoundaries } from "@/lib/phase";
 import { allowRequest } from "@/lib/ratelimit";
 import { formatInZone } from "@/lib/time";
 import { ClearFormDrafts } from "@/components/formDraft";
+import { LiveSeminarWatch } from "@/components/LiveSeminarWatch";
+import { seminarVersion } from "@/lib/seminarVersion";
 
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
   const { token } = await params;
@@ -71,6 +73,7 @@ export default async function PersonalLinkPage({ params, searchParams }: PagePro
       <div className="grid gap-10 lg:grid-cols-[1fr_1fr] lg:items-start">
         <div className="space-y-6">
           <ClearFormDrafts prefix="reg:" kind="session" />
+          {!bot && <LiveSeminarWatch query={`j=${r.token}`} version={seminarVersion(s)} reloadTo={`/j/${r.token}?auto=1`} />}
           {welcome && (
             <div className="animate-fade-up flex items-start gap-4 rounded-2xl border border-sage/30 bg-sage/10 p-5">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sage text-xl text-white">✓</span>

@@ -176,6 +176,33 @@ test.describe("Danışman ve genel link aşamaları", () => {
     expect(await registrationByEmail(s.id, email)).toBeTruthy();
   });
 
+  test("admin saati değiştirince açık duran kişisel sayfa ve kayıt sayfası kendiliğinden yeni saate geçer (tıklama sayılmaz)", async ({ page, context }) => {
+    const s = await createSeminar({ startsInMin: 60 * 24 });
+    const r = await insertRegistration(s.id);
+    await page.clock.install();
+    await page.goto(`/j/${r.token}`);
+    const fmt = (d: Date) => new Intl.DateTimeFormat("tr-TR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" }).format(d);
+    await expect(page.getByText(fmt(s.startsAt)).first()).toBeVisible();
+    const form = await context.newPage();
+    await form.clock.install();
+    await form.goto(`/s/${s.slug}`);
+    await form.locator("#firstName").fill("Yazdığım");
+
+    const newStart = new Date(s.startsAt.getTime() + 95 * 60_000);
+    await db.update(seminars).set({ startsAt: newStart }).where(eq(seminars.id, s.id));
+    await page.clock.runFor(75_000);
+    await expect(page).toHaveURL(new RegExp(`/j/${r.token}\\?auto=1$`));
+    await expect(page.getByText(fmt(newStart)).first()).toBeVisible();
+    expect((await clicksOf(r.id)).map((c) => c.action)).toEqual(["info"]); // the reload is not a new visit
+
+    await form.clock.runFor(75_000);
+    await expect(form).toHaveURL(new RegExp(`/s/${s.slug}\\?auto=1$`));
+    await expect(form.getByText(fmt(newStart)).first()).toBeVisible();
+    await expect(form.locator("#firstName")).toHaveValue("Yazdığım"); // typed input survives
+    const formClicks = (await db.select().from(linkClicks).where(eq(linkClicks.seminarId, s.id))).filter((c) => c.action === "form");
+    expect(formClicks).toHaveLength(1);
+  });
+
   test("kayıtlı kişi (çerezle) danışman linkine dönünce seminerden önce kişisel sayfasına, sırasında toplantıya gider", async ({ page }) => {
     const c = await createConsultant();
     const s = await createSeminar({ consultantIds: [c.id] });

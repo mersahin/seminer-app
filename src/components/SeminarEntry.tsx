@@ -19,11 +19,13 @@ import { getEnv } from "@/lib/env";
 import { t } from "@/lib/i18n";
 import { contactTeam } from "@/lib/legal";
 import { decideLink, getPhase, phaseBoundaries } from "@/lib/phase";
+import { seminarVersion } from "@/lib/seminarVersion";
+import { LiveSeminarWatch } from "./LiveSeminarWatch";
 import { RegistrationForm } from "./RegistrationForm";
 import { SeminarHeader } from "./SeminarHeader";
 
 /** Handles both the default link /s/{slug} and referral links /s/{slug}/{code}. */
-export async function SeminarEntry({ slug, code }: { slug: string; code?: string }) {
+export async function SeminarEntry({ slug, code, auto = false }: { slug: string; code?: string; auto?: boolean }) {
   const tenant = await getTenant();
   const seminar = await getPublicSeminar(tenant.id, slug);
   if (!seminar) notFound();
@@ -81,7 +83,8 @@ export async function SeminarEntry({ slug, code }: { slug: string; code?: string
 
   // form, quick_form, or fallbacks when a URL is missing
   const quick = decision.action === "quick_form" || (decision.action === "meeting" && !seminar.meetingUrl);
-  if (!bot) await logClick({ ...base, action: quick ? "quick_form" : "form" });
+  // auto: the open page reloading itself after an admin edit, not a new visit.
+  if (!bot && !auto) await logClick({ ...base, action: quick ? "quick_form" : "form" });
   const d = t(seminar.locale);
   const { endAt } = phaseBoundaries(seminar);
   const closed = now > endAt;
@@ -96,6 +99,13 @@ export async function SeminarEntry({ slug, code }: { slug: string; code?: string
       <div className="pointer-events-none absolute -right-40 -top-40 h-[480px] w-[480px] rounded-full bg-gold/20 blur-3xl animate-drift" />
       <div className="relative mx-auto grid max-w-6xl gap-10 px-5 py-10 sm:py-14 lg:grid-cols-[1.15fr_1fr] lg:gap-14">
         <div className="space-y-8">
+          {!bot && (
+            <LiveSeminarWatch
+              query={`s=${seminar.slug}`}
+              version={seminarVersion(seminar)}
+              reloadTo={`/s/${seminar.slug}${refConsultant ? `/${refConsultant.code}` : ""}?auto=1`}
+            />
+          )}
           <SeminarHeader seminar={seminar} consultantName={refConsultant?.name} />
           <ul className="space-y-3">
             {benefits.map((b, i) => (

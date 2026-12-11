@@ -9,7 +9,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return s ? seminarMetadata(s, { path: `/s/${s.slug}` }) : {};
 }
 
-export default async function Page({ params }: PageProps<"/s/[slug]">) {
+export default async function Page({ params, searchParams }: PageProps<"/s/[slug]">) {
   const { slug } = await params;
-  return <SeminarEntry slug={slug} />;
+  return <SeminarEntry slug={slug} auto={(await searchParams).auto === "1"} />;
 }
