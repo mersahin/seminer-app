@@ -11,8 +11,9 @@ import { adminActor, audit } from "@/lib/audit";
 import { getTenant } from "@/lib/data";
 import { maskEmail } from "@/lib/privacy";
 import { sampleSeminar, sendRegistrationEmail, sendTestEmail } from "@/lib/email";
-import { defaultTemplate, isTemplateKind, resolveTemplate, sanitizeTemplateHtml, TEMPLATE_KINDS, tenantTemplateKey } from "@/lib/email-templates";
+import { defaultTemplate, isTemplateKind, kindInfo, resolveTemplate, sanitizeTemplateHtml, tenantTemplateKey } from "@/lib/email-templates";
 import { syncSeminarConsultants } from "@/lib/registration";
+import { BUILTIN_STEPS, normalizeSteps } from "@/lib/reminders";
 import { deleteConsultant, restoreConsultant } from "@/lib/consultants";
 import { notifyConsultants, sendConsultantNoticeTest } from "@/lib/consultant-notice";
 import { isValidTimeZone, zonedLocalToUtc } from "@/lib/time";
@@ -539,7 +540,7 @@ export async function saveEmailTemplateAction(_: FormState, form: FormData): Pro
   const tenant = await getTenant();
   const kind = str(form, "kind");
   if (!isTemplateKind(kind)) return { error: "Bilinmeyen e-posta türü." };
-  const info = TEMPLATE_KINDS.find((k) => k.kind === kind)!;
+  const info = kindInfo(kind);
   const scope = str(form, "scope") === "seminar" ? "seminar" : "tenant";
   const intent = str(form, "intent");
   const db = getDb();
@@ -612,4 +613,45 @@ export async function saveEmailTemplateAction(_: FormState, form: FormData): Pro
   if (intent === "reset") return { ok: scope === "seminar" ? "Seminere özel şablon kaldırıldı; varsayılan şablon kullanılıyor." : "Yerleşik şablona dönüldü." };
   if (!Object.keys(own).length) return { ok: "Kaydedildi (varsayılanla aynı, ayrıca saklanmadı)." };
   return { ok: scope === "seminar" ? "Kaydedildi. Bu seminerin e-postaları bu şablonu kullanır." : "Kaydedildi. Seminere özel şablonu olmayan tüm seminerler bunu kullanır." };
+}
+
+/** Reminder schedule: default for all seminars (scope "tenant") or one seminar's own (scope "seminar"). */
+export async function saveReminderScheduleAction(_: FormState, form: FormData): Promise<FormState> {
+  const me = await requireAdmin();
+  const tenant = await getTenant();
+  const db = getDb();
+  let raw: unknown;
+  try {
+    raw = JSON.parse(String(form.get("steps") ?? "[]"));
+  } catch {
+    return { error: "Takvim okunamadı. Sayfayı yenileyip tekrar deneyin." };
+  }
+  const steps = normalizeSteps(raw);
+  if (Array.isArray(raw) && raw.length !== steps.length) {
+    return { error: "Her hatırlatma farklı bir zamanda, en az 5 dakika ve en çok 30 gün önce olmalı. Girdikleriniz korunuyor." };
+  }
+  const sameAs = (a: { kind: string; beforeMin: number }[], b: { kind: string; beforeMin: number }[]) => JSON.stringify(a) === JSON.stringify(b);
+  const times = new Set(steps.map((x) => x.beforeMin));
+  if (times.size !== steps.length) return { error: "İki hatırlatma aynı zamanda olamaz. Girdikleriniz korunuyor." };
+  try {
+    if (str(form, "scope") === "seminar") {
+      const [sem] = await db.select({ id: seminars.id }).from(seminars).where(and(eq(seminars.id, str(form, "seminarId")), eq(seminars.tenantId, tenant.id))).limit(1);
+      if (!sem) return { error: "Seminer bulunamadı." };
+      const own = form.get("own") === "on";
+      await db.update(seminars).set({ reminderSteps: own ? steps : null }).where(eq(seminars.id, sem.id));
+      await audit({ actor: adminActor(me), action: "reminders.update", entityType: "seminar", entityId: sem.id, details: { own, steps } });
+      revalidatePath(`/admin/seminars/${sem.id}/emails`);
+      revalidatePath(`/admin/seminars/${sem.id}`);
+      return { ok: own ? "Kaydedildi. Bu seminer kendi hatırlatma takvimini kullanır." : "Kaydedildi. Bu seminer varsayılan takvimi kullanır." };
+    }
+    const value = sameAs(steps, BUILTIN_STEPS) ? null : steps;
+    await db.update(tenants).set({ reminderSteps: value }).where(eq(tenants.id, tenant.id));
+    await audit({ actor: adminActor(me), action: "reminders.update", entityType: "tenant", entityId: tenant.id, details: { steps } });
+  } catch (e) {
+    log.error("save reminder schedule failed", { error: e });
+    await audit({ actor: adminActor(me), action: "reminders.save_failed", level: "error", details: dbErrorDetails(e) });
+    return { error: adminErrorMessage(e) };
+  }
+  revalidatePath("/admin/emails");
+  return { ok: "Kaydedildi. Kendi takvimi olmayan tüm seminerler bu takvimi kullanır." };
 }

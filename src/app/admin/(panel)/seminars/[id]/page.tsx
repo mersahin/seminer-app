@@ -11,7 +11,7 @@ import {
 import { CopyButton } from "@/components/CopyButton";
 import { ClearFormDrafts } from "@/components/formDraft";
 import { SelectAll } from "@/components/admin/SelectAll";
-import { reminderSchedule } from "@/lib/reminders";
+import { effectiveSteps, reminderSchedule } from "@/lib/reminders";
 import { getDb } from "@/db";
 import { consultants, registrations, seminars } from "@/db/schema";
 import { afterUrlFor, getTenant } from "@/lib/data";
@@ -159,7 +159,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
         <h2 className="text-lg font-semibold">E-posta serisi</h2>
         <p className="text-ink-soft">Kayıtta onay e-postası (takvim dosyası{s.whatsappChannelUrl ? " ve WhatsApp kanal linki" : ""} ile), ardından:</p>
         <ul className="grid gap-1 sm:grid-cols-2">
-          {reminderSchedule(s.startsAt).map((r) => (
+          {reminderSchedule(s.startsAt, effectiveSteps(tenant.reminderSteps, s.reminderSteps)).map((r) => (
             <li key={r.kind}>
               <b>{r.label}</b>: {formatInZone(r.at, tz)}
             </li>
