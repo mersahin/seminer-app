@@ -40,7 +40,7 @@
   "vars": {
     "DEFAULT_TENANT_SLUG": "default",
     "ALERT_FROM": "monitor@almanyada-emlak.com",
-    "MAIL_PROVIDER": "brevo"
+    "MAIL_PROVIDER": "smtp2go"
   },
   // Test environment: test.almanyada-emlak.com, separate database, no emails, no cron.
   "env": {
