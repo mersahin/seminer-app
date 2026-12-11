@@ -8,8 +8,10 @@ import {
   createSeminar,
   db,
   fillRegistration,
+  inbox,
   insertRegistration,
   registrationByEmail,
+  runCron,
   submitRegistration,
   tenant,
   uid,
@@ -119,24 +121,24 @@ test.describe("WhatsApp link önizlemesi", () => {
   });
 });
 
-test.describe("E-posta metinlerini düzenleme", () => {
-  test("admin onay e-postasının konusunu ve metnini değiştirir; yeni kayıtta değişmiş metin gider; varsayılana dönülür", async ({ page, browser }) => {
+test.describe("E-posta şablonları (varsayılan + seminere özel, HTML editörü)", () => {
+  test("varsayılan şablon HTML modunda düzenlenir, canlı önizlemede görünür, yeni kayıtta bu HTML gider; yerleşike dönülür", async ({ page, browser }) => {
     const t = await tenant();
     try {
       await adminLogin(page);
       await page.getByRole("link", { name: "E-postalar" }).click();
-      await expect(page).toHaveURL(/\/admin\/emails/);
-      const form = page.locator("#tpl-confirmation");
-      await expect(form.locator('input[name="subject"]')).toHaveValue("Kaydınız onaylandı: {title}");
-      await form.locator('input[name="subject"]').fill("Yeriniz ayrıldı {name}: {title}");
-      await form.locator('textarea[name="intro"]').fill("Harika haber, {name}!\n\nİkinci paragraf burada.");
-      await form.getByRole("button", { name: "Kaydet" }).click();
-      await expect(form.getByText("Kaydedildi")).toBeVisible();
-      await expect(form.getByText("Düzenlenmiş")).toBeVisible({ timeout: 10_000 }).catch(() => {});
-
-      // preview
-      const prev = await page.request.get("/admin/emails/preview?kind=confirmation&lang=tr");
-      expect(await prev.text()).toContain("İkinci paragraf burada.");
+      await expect(page.getByRole("heading", { name: "E-posta şablonları" })).toBeVisible();
+      await page.getByRole("link", { name: "Kayıt onayı Türkçe düzenle" }).click();
+      await expect(page.locator("#tpl-subject")).toHaveValue("Kaydınız onaylandı: {title}");
+      await page.locator("#tpl-subject").fill("Yeriniz ayrıldı {name}: {title}");
+      await page.getByRole("button", { name: "HTML", exact: true }).click();
+      await page.getByLabel("HTML kodu").fill('<h2 style="color:#c8553d">Harika haber, {name}!</h2>\n<p>İkinci paragraf <b>kalın</b>.</p>\n{date_box}\n<p><a href="{link}">Katıl</a></p>');
+      // live preview with example data
+      await expect(page.getByTestId("preview-subject")).toHaveText(/^Yeriniz ayrıldı Ayşe: /);
+      await expect(page.frameLocator('iframe[title="E-posta önizlemesi"]').getByText("Harika haber, Ayşe!")).toBeVisible();
+      await expect(page.frameLocator('iframe[title="E-posta önizlemesi"]').getByText("Impressum")).toBeVisible();
+      await page.getByRole("button", { name: "Kaydet" }).click();
+      await expect(page.getByText(/Kaydedildi\. Seminere özel şablonu olmayan/)).toBeVisible();
 
       const s = await createSeminar();
       const email = `sablon-${uid()}@e2e.test`;
@@ -147,16 +149,16 @@ test.describe("E-posta metinlerini düzenleme", () => {
       await expect(visitor).toHaveURL(/\/j\//);
       const [mail] = await waitForEmails(email, 1);
       expect(mail.subject).toBe(`Yeriniz ayrıldı Zeynep: ${s.title}`);
-      expect(mail.htmlContent).toContain("<p style=\"font-size:16px\">Harika haber, Zeynep!</p>");
-      expect(mail.htmlContent).toContain("İkinci paragraf burada.");
-      expect(mail.htmlContent).toContain("/j/"); // personal link still added automatically
+      expect(mail.htmlContent).toContain('<h2 style="color:#c8553d">Harika haber, Zeynep!</h2>');
+      expect(mail.htmlContent).toContain("<b>kalın</b>");
+      expect(mail.htmlContent).toContain("/datenschutz"); // legal footer always added
+      expect(mail.textContent).toContain("Katıl: ");
       await visitor.close();
 
-      // reset
       await page.reload();
-      await page.locator("#tpl-confirmation").getByRole("button", { name: "Varsayılana dön" }).click();
-      await expect(page.locator("#tpl-confirmation").getByText("Varsayılan metne dönüldü")).toBeVisible();
-      await expect(page.locator("#tpl-confirmation").locator('input[name="subject"]')).toHaveValue("Kaydınız onaylandı: {title}");
+      await page.getByRole("button", { name: "Yerleşik şablona dön" }).click();
+      await expect(page.getByText("Yerleşik şablona dönüldü.")).toBeVisible();
+      await expect(page.locator("#tpl-subject")).toHaveValue("Kaydınız onaylandı: {title}");
       const [row] = await db.select().from(tenants).where(eq(tenants.id, t.id));
       expect(row.emailTemplates["tr:confirmation"]).toBeUndefined();
     } finally {
@@ -164,13 +166,74 @@ test.describe("E-posta metinlerini düzenleme", () => {
     }
   });
 
-  test("'Bana test gönder' formdaki metni kaydetmeden adminin adresine gönderir", async ({ page }) => {
+  test("görsel modda araç çubuğu ve yer tutucu ekleme çalışır", async ({ page }) => {
+    const t = await tenant();
+    try {
+      await adminLogin(page);
+      await page.goto("/admin/emails/edit?kind=reminder_24h&lang=tr");
+      const box = page.getByRole("textbox", { name: "E-posta metni" });
+      await box.click();
+      await page.keyboard.press("ControlOrMeta+End");
+      await page.keyboard.type(" Not: ");
+      await page.getByLabel("Yer tutucu ekle").selectOption("consultant");
+      await expect(page.frameLocator('iframe[title="E-posta önizlemesi"]').getByText("Not: Elif Örnek")).toBeVisible();
+      await page.getByRole("button", { name: "Kaydet" }).click();
+      await expect(page.getByText(/Kaydedildi/)).toBeVisible();
+      const [row] = await db.select().from(tenants).where(eq(tenants.id, t.id));
+      expect(row.emailTemplates["tr:reminder_24h"]?.html).toContain("Not: {consultant}");
+    } finally {
+      await db.update(tenants).set({ emailTemplates: {} }).where(eq(tenants.id, t.id));
+    }
+  });
+
+  test("seminere özel şablon yalnızca o seminerde kullanılır; kapatılan hatırlatma gönderilmez; kopyalanan seminere aktarılır", async ({ page, request }) => {
+    const special = await createSeminar({ startsInMin: 60 - 10 }); // 1 h reminder is due
+    const normal = await createSeminar({ startsInMin: 60 - 10 });
     await adminLogin(page);
-    await page.goto("/admin/emails");
-    const form = page.locator("#tpl-reminder_24h");
-    await form.locator('input[name="subject"]').fill("Deneme konusu {title}");
-    await form.getByRole("button", { name: "Bana test gönder" }).click();
-    await expect(form.getByText(/Test e-postası .* gönderildi/)).toBeVisible();
+    await page.goto(`/admin/seminars/${special.id}`);
+    await page.locator(`main a[href="/admin/seminars/${special.id}/emails"]`).first().click();
+    await expect(page).toHaveURL(new RegExp(`/admin/seminars/${special.id}/emails$`));
+    await page.getByRole("link", { name: "Hatırlatma: 1 saat kala düzenle" }).click();
+    await page.locator("#tpl-subject").fill("Özel seminer: {title} 1 saat sonra");
+    await page.getByRole("button", { name: "Kaydet" }).click();
+    await expect(page.getByText("Kaydedildi. Bu seminerin e-postaları bu şablonu kullanır.")).toBeVisible();
+
+    const r1 = await insertRegistration(special.id, { email: `ozel-${uid()}@e2e.test`, createdMinAgo: 60 * 24 });
+    const r2 = await insertRegistration(normal.id, { email: `normal-${uid()}@e2e.test`, createdMinAgo: 60 * 24 });
+    await runCron(request);
+    const [m1] = await waitForEmails(r1.email, 1, "reminder_1h");
+    const [m2] = await waitForEmails(r2.email, 1, "reminder_1h");
+    expect(m1.subject).toBe(`Özel seminer: ${special.title} 1 saat sonra`);
+    expect(m2.subject).toBe(`1 saat sonra başlıyoruz: ${normal.title}`);
+
+    // switch the 1 h reminder off for another seminar
+    const quiet = await createSeminar({ startsInMin: 60 - 10 });
+    await page.goto(`/admin/seminars/${quiet.id}/emails/edit?kind=reminder_1h`);
+    await page.getByLabel(/Bu e-postayı gönderme/).check();
+    await page.getByRole("button", { name: "Kaydet" }).click();
+    await expect(page.getByText(/Kaydedildi/)).toBeVisible();
+    await expect.poll(async () => (await db.select().from(seminars).where(eq(seminars.id, quiet.id)))[0].emailTemplates.reminder_1h?.off).toBe(true);
+    const r3 = await insertRegistration(quiet.id, { email: `sessiz-${uid()}@e2e.test`, createdMinAgo: 60 * 24 });
+    await runCron(request);
+    expect((await inbox(r3.email)).filter((m) => m.tags?.includes("reminder_1h"))).toHaveLength(0);
+
+    // copy as template: own emails come along
+    await page.goto(`/admin/seminars/new?from=${special.id}`);
+    await expect(page.getByText("1 seminere özel e-posta şablonu da yeni seminere aktarılacak")).toBeVisible();
+    const title = `Kopya ${uid()}`;
+    await page.locator('input[name="title"]').fill(title);
+    await page.getByRole("button", { name: /^Kaydet/ }).click();
+    await expect(page).toHaveURL(/\/admin\/seminars\/[0-9a-f-]{36}/);
+    const [copy] = await db.select().from(seminars).where(eq(seminars.title, title));
+    expect(copy.emailTemplates.reminder_1h?.subject).toBe("Özel seminer: {title} 1 saat sonra");
+  });
+
+  test("'Bana test gönder' ekrandaki metni kaydetmeden adminin adresine gönderir", async ({ page }) => {
+    await adminLogin(page);
+    await page.goto("/admin/emails/edit?kind=reminder_24h&lang=tr");
+    await page.locator("#tpl-subject").fill("Deneme konusu {title}");
+    await page.getByRole("button", { name: "Bana test gönder" }).click();
+    await expect(page.getByText(/Test e-postası .* gönderildi/)).toBeVisible();
     const mails = await waitForEmails(E2E.admin.email, 1);
     expect(mails.at(-1)!.subject).toMatch(/^\[TEST\] Deneme konusu /);
     const [row] = await db.select().from(tenants).where(eq(tenants.id, (await tenant()).id));

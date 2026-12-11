@@ -28,14 +28,15 @@ export const tenants = pgTable("tenants", {
   replyToEmail: text("reply_to_email"),
   /** Legal info for Impressum / Datenschutz pages. */
   legal: jsonb("legal").$type<LegalInfo>().notNull().default({}),
-  /** Admin-edited email copy, keyed "{locale}:{kind}". Missing keys use the built-in text. */
+  /** Default email templates (all seminars), keyed "{locale}:{kind}". Missing keys use the built-in template. */
   emailTemplates: jsonb("email_templates").$type<EmailTemplates>().notNull().default({}),
   /** Where every link goes once a seminar's booking window is over (seminar setting wins). */
   whatsappChannelUrl: text("whatsapp_channel_url"),
   createdAt: createdAt(),
 });
 
-export type EmailTemplate = { subject?: string; intro?: string; extra?: string; button?: string; /** true = this email is not sent at all (only offered for optional emails). */ off?: boolean };
+/** One email: subject line and HTML body with {placeholders}. Layout and legal footer are added around it. */
+export type EmailTemplate = { subject?: string; html?: string; /** Optional emails only: don't send this kind. */ off?: boolean };
 export type EmailTemplates = Record<string, EmailTemplate>;
 
 export type LegalInfo = {
@@ -135,6 +136,8 @@ export const seminars = pgTable(
     whatsappChannelUrl: text("whatsapp_channel_url"),
     /** After the seminar ends, links keep sending to the consultant's booking link for this many minutes. */
     bookingKeepMinutes: integer("booking_keep_minutes").notNull().default(1440),
+    /** Seminar-specific email templates, keyed by kind. Missing kinds use the tenant default, then the built-in one. */
+    emailTemplates: jsonb("email_templates").$type<EmailTemplates>().notNull().default({}),
     askPhone: boolean("ask_phone").notNull().default(true),
     phoneRequired: boolean("phone_required").notNull().default(false),
     formFields: jsonb("form_fields").$type<FormField[]>().notNull().default([]),

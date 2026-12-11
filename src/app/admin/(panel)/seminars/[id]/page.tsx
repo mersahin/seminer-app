@@ -111,6 +111,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
           <Link href={`/admin/seminars/${s.id}/edit`} className="btn-secondary">Düzenle</Link>
           <a href={`/admin/seminars/${s.id}/export`} className="btn-secondary">CSV indir</a>
           <Link href={`/admin/seminars/${s.id}/whatsapp`} className="btn-secondary">WhatsApp listesi ({waCount})</Link>
+          <Link href={`/admin/seminars/${s.id}/emails`} className="btn-secondary">E-postalar{Object.keys(s.emailTemplates ?? {}).length ? ` (${Object.keys(s.emailTemplates).length} özel)` : ""}</Link>
           <Link href={`/admin/seminars/new?from=${s.id}`} className="btn-secondary" title="Bu seminerin tüm ayarlarıyla yeni seminer formu açılır">
             Kopyala (şablon)
           </Link>
@@ -169,6 +170,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
           )}
           {s.missedEmailEnabled && <li><b>Sizi göremedik</b> (katılmayanlara, randevu linkiyle): {formatInZone(b.endAt, tz)}</li>}
         </ul>
+        <p className="text-sm"><Link href={`/admin/seminars/${s.id}/emails`} className="underline">Bu seminerin e-posta metinlerini düzenle →</Link></p>
         <p className="text-xs text-zinc-500">Bir hatırlatma zamanından sonra kayıt olanlar o hatırlatmayı almaz (onay e-postası yeterli). Brevo anahtarı yoksa e-postalar gönderilmez, &quot;skipped&quot; görünür.</p>
       </section>
 

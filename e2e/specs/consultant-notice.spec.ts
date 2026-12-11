@@ -113,15 +113,13 @@ test.describe("Danışmana yeni katılımcı bildirimi", () => {
     try {
       await adminLogin(page);
       await page.goto("/admin/emails");
-      const form = page.locator("#tpl-consultant_notice");
-      await expect(form.getByText("Danışmana: yeni katılımcı bildirimi")).toBeVisible();
-      await form.locator('input[name="subject"]').fill("{count} yeni kişi var, {consultant}");
-      await form.getByRole("button", { name: "Kaydet" }).click();
-      await expect(form.getByText(/Kaydedildi/)).toBeVisible();
-
-      const preview = await page.request.get("/admin/emails/preview?kind=consultant_notice&lang=tr");
-      expect(preview.status()).toBe(200);
-      expect(await preview.text()).toContain("2 yeni kişi var, Ahmet");
+      await page.getByRole("link", { name: "Danışmana yeni katılımcı bildirimi Türkçe düzenle" }).click();
+      await page.locator("#tpl-subject").fill("{count} yeni kişi var, {consultant}");
+      // live preview filled with a sample consultant and 2 sample participants
+      await expect(page.getByTestId("preview-subject")).toHaveText("2 yeni kişi var, Ahmet");
+      await expect(page.frameLocator('iframe[title="E-posta önizlemesi"]').getByText("izin yok, paylaşılmadı").first()).toBeVisible();
+      await page.getByRole("button", { name: "Kaydet" }).click();
+      await expect(page.getByText(/Kaydedildi/)).toBeVisible();
 
       const mail = `tpl-${uid()}@e2e.test`;
       const c = await createConsultant({ name: `Kemal ${uid()}`, email: mail });
@@ -129,16 +127,16 @@ test.describe("Danışmana yeni katılımcı bildirimi", () => {
       await register(page, `/s/${s.slug}/${c.code}`, `tpl-k-${uid()}@e2e.test`);
       const [m] = await waitForEmails(mail, 1, "consultant_notice");
       expect(m.subject).toBe("1 yeni kişi var, Kemal");
+      expect(m.htmlContent).toContain("/datenschutz"); // legal footer always added
 
       // Switch off: next registration sends no notice; the text stays saved.
       await adminLogin(page); // registering cleared the cookies
-      await page.goto("/admin/emails");
-      await form.locator('input[name="enabled"]').uncheck();
-      await form.getByRole("button", { name: "Kaydet" }).click();
-      await expect(form.getByText(/Kaydedildi/)).toBeVisible();
-      await page.reload();
-      await expect(form.locator('input[name="enabled"]')).not.toBeChecked();
-      await expect(form.locator('input[name="subject"]')).toHaveValue("{count} yeni kişi var, {consultant}");
+      await page.goto("/admin/emails/edit?kind=consultant_notice&lang=tr");
+      await page.getByLabel(/Bu e-postayı gönderme/).check();
+      await page.getByRole("button", { name: "Kaydet" }).click();
+      await expect(page.getByText(/Kaydedildi/)).toBeVisible();
+      await expect.poll(async () => (await tenant()).emailTemplates["tr:consultant_notice"]?.off).toBe(true);
+      expect((await tenant()).emailTemplates["tr:consultant_notice"]?.subject).toBe("{count} yeni kişi var, {consultant}");
       await register(page, `/s/${s.slug}/${c.code}`, `tpl-k2-${uid()}@e2e.test`);
       await page.waitForTimeout(1000);
       expect((await inbox(mail)).filter((x) => x.tags.includes("consultant_notice"))).toHaveLength(1);
