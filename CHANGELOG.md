@@ -2,6 +2,12 @@
 
 Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
+## 2026-12-11
+
+- **Akıllı seminer formu**: uyarılar artık Kaydet'e basmadan, yazarken ilgili alanın hemen altında çıkıyor. Slug: dolu mu, boş mu, sadece başlık yazılınca hangi linkin kullanılacağı ("test dolu, kaydedince test-5 kullanılacak"). Linkler (geçersiz, http, bilinen toplantı adresi mi, WhatsApp linki mi), süre, randevu geçişi süreden uzun mu, geçmiş tarih, saat dilimi, manuel dağıtımda yedek link önerisi, telefon zorunlu. Hatalı alan varken Kaydet göndermez, imleci o alana götürür.
+- **Paylaşım görseli önizlemesi**: WhatsApp/Instagram/Facebook görseli başlık ve tarih yazılırken, kaydetmeden önce formda oluşup görünüyor.
+- **Başlangıç tarihi için hızlı seçimler**: seminer formunda tarih alanının altında tek tıkla Bugün, Yarın, −1 gün, +1 gün, Haftaya (+7), +14 gün, +1 ay ve saat için Sabah 10:00, Öğle 13:00, Akşam 19:00, Akşam 20:00, 21:00. Seçilen tarih altında "20 Mart 2027 Cumartesi 20:00" gibi okunur şekilde görünür.
+
 ## 2026-12-10
 
 - **Düzeltme: seminer detay sayfası açılmıyor, "Kaydediliyor…" takılı kalıyordu**: Cloudflare üzerinde veritabanına aynı anda bağlantı sayısından fazla sorgu gidince fazlası hiç cevap almıyor, istek asılı kalıyordu (detay sayfası 7 sorgu atıyor). Artık sorgular boş bağlantı bekliyor; test ortamında 8 eşzamanlı sorguyla doğrulandı. /api/health?parallel=N ile ölçülebiliyor.

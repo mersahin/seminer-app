@@ -84,7 +84,8 @@ test.describe("Admin paneli", () => {
     await page.locator('input[name="slug"]').fill(s.slug);
     await page.locator('input[name="startsAt"]').fill("2027-07-15T20:00");
     await page.getByRole("button", { name: "Kaydet" }).click();
-    await expect(page.locator('p[role="alert"]')).toContainText("bağlantı adresi zaten");
+    // inline under the slug while typing, or (if Save was faster than the live check) from the server
+    await expect(page.locator('[data-hint-tone="error"], p[role="alert"]').filter({ hasText: "zaten" }).first()).toBeVisible();
     // what the admin typed must survive the error
     await expect(page.locator('input[name="title"]')).toHaveValue("Çakışan slug");
     await expect(page.locator('input[name="startsAt"]')).toHaveValue("2027-07-15T20:00");
@@ -306,11 +307,14 @@ test.describe("Seminer kaydetme hatası (10 Aralık canlı olayı)", () => {
     await page.locator('input[name="listed"]').check();
     await page.getByRole("button", { name: "+ Alan ekle" }).click();
     await page.getByPlaceholder("Soru / alan adı").fill("test alan");
+    await expect(page.locator('input[name="slug"] ~ [data-hint-tone="error"]')).toBeVisible(); // already while typing
     await page.getByRole("button", { name: "Kaydet" }).click();
 
-    const alert = page.locator('p[role="alert"]');
-    await expect(alert).toContainText(`“${slug}” bağlantı adresi zaten “Persembe Test” seminerinde kullanılıyor`);
-    await expect(alert).toContainText(`${slug}-2`);
+    // the clash is shown right under the slug field (already while typing) and saving is held back
+    const slugHint = page.locator('input[name="slug"] ~ [data-hint-tone="error"]');
+    await expect(slugHint).toContainText(`“${slug}” zaten “Persembe Test” seminerinde kullanılıyor`);
+    await expect(slugHint).toContainText(`${slug}-2`);
+    await expect(page.locator('input[name="slug"]')).toBeFocused();
     await expect(page.getByText("Failed query")).toHaveCount(0);
     await expect(page.getByText("insert into")).toHaveCount(0);
 
@@ -488,5 +492,120 @@ test.describe("Seminer şablonu ve form taslakları (hiçbir girdi kaybolmaz)", 
     await expect(page.locator('input[name="title"]')).toHaveValue("Atılacak taslak");
     await page.getByRole("button", { name: "Taslağı sil" }).click();
     await expect(page.locator('input[name="title"]')).toHaveValue("");
+  });
+});
+
+test.describe("Başlangıç tarihi hızlı seçimleri", () => {
+  test.beforeEach(async ({ page }) => adminLogin(page));
+
+  test("yarın / akşam 20:00 / haftaya / −1 gün / +1 ay tek tıkla doğru tarihi verir ve kaydedilir", async ({ page }) => {
+    await page.goto("/admin/seminars/new");
+    const start = page.locator('input[name="startsAt"]');
+    const tomorrow = await page.evaluate(() => {
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    });
+    await page.getByRole("button", { name: "Yarın" }).click();
+    await expect(start).toHaveValue(`${tomorrow}T20:00`);
+    await page.getByRole("button", { name: "Sabah 10:00" }).click();
+    await expect(start).toHaveValue(`${tomorrow}T10:00`);
+
+    await start.fill("2027-01-31T19:00");
+    await page.getByRole("button", { name: "+1 ay" }).click();
+    await expect(start).toHaveValue("2027-02-28T19:00"); // month end is clamped
+    await page.getByRole("button", { name: "Haftaya (+7)" }).click();
+    await expect(start).toHaveValue("2027-03-07T19:00");
+    await page.getByRole("button", { name: "−1 gün" }).click();
+    await page.getByRole("button", { name: "+14 gün" }).click();
+    await page.getByRole("button", { name: "Akşam 20:00" }).click();
+    await expect(start).toHaveValue("2027-03-20T20:00");
+    await expect(page.getByText("20 Mart 2027 Cumartesi")).toBeVisible();
+
+    const title = `Hızlı Tarih ${uid()}`;
+    await page.locator('input[name="title"]').fill(title);
+    await page.getByRole("button", { name: "Kaydet" }).click();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    const [s] = await db.select().from(seminars).where(eq(seminars.title, title));
+    expect(s.startsAt.toISOString()).toBe("2027-03-20T19:00:00.000Z"); // 20:00 Berlin (CET)
+  });
+});
+
+test.describe("Akıllı form: alanların altında anında uyarılar", () => {
+  test.beforeEach(async ({ page }) => adminLogin(page));
+
+  test("slug yazarken kontrol edilir: dolu, otomatik öneri, boş", async ({ page }) => {
+    const base = `canli${uid()}`;
+    await createSeminar({ slug: base, title: "Dolu Seminer" });
+    await page.goto("/admin/seminars/new");
+    const slugHint = page.locator('input[name="slug"] ~ p[data-hint-tone]');
+
+    // only the title: the automatic link is taken -> says which one it will use, no error
+    await page.locator('input[name="title"]').fill(base);
+    await expect(slugHint).toHaveAttribute("data-hint-tone", "warn");
+    await expect(slugHint).toContainText(`Kaydedince ${base}-2 kullanılacak`);
+
+    // typing the taken slug by hand -> immediate error, before pressing save
+    await page.locator('input[name="slug"]').fill(base);
+    await expect(slugHint).toHaveAttribute("data-hint-tone", "error");
+    await expect(slugHint).toContainText("Dolu Seminer");
+
+    // a free slug -> green
+    await page.locator('input[name="slug"]').fill(`${base}-yeni`);
+    await expect(slugHint).toHaveAttribute("data-hint-tone", "ok");
+    await expect(slugHint).toContainText(`/s/${base}-yeni`);
+
+    // back to the taken one -> error again, and Save does not submit
+    await page.locator('input[name="slug"]').fill(base);
+    await expect(slugHint).toHaveAttribute("data-hint-tone", "error");
+    await page.locator('input[name="startsAt"]').fill("2027-05-05T20:00");
+    await page.getByRole("button", { name: "Kaydet" }).click();
+    await expect(page).toHaveURL(/\/admin\/seminars\/new$/);
+    await expect(page.locator('input[name="slug"]')).toBeFocused();
+  });
+
+  test("link, sayı ve tarih alanları yazarken uyarı verir", async ({ page }) => {
+    await page.goto("/admin/seminars/new");
+    await page.locator('input[name="meetingUrl"]').fill("zoom toplantı");
+    await expect(page.locator('input[name="meetingUrl"] ~ p[data-hint-tone="error"]')).toContainText("Geçerli bir link değil");
+    await page.locator('input[name="meetingUrl"]').fill("https://example.org/x");
+    await expect(page.locator('input[name="meetingUrl"] ~ p[data-hint-tone="warn"]')).toContainText("Bilinen bir toplantı adresi değil");
+    await page.locator('input[name="meetingUrl"]').fill("https://us02web.zoom.us/j/123");
+    await expect(page.locator('input[name="meetingUrl"] ~ p[data-hint-tone]')).toHaveCount(0);
+
+    await page.locator('input[name="durationMinutes"]').fill("60");
+    await page.locator('input[name="bookingSwitchAfterMin"]').fill("75");
+    await expect(page.locator('input[name="bookingSwitchAfterMin"] ~ p[data-hint-tone="warn"]')).toContainText("Seminer süresinden (60 dk) uzun");
+
+    await page.locator('input[name="startsAt"]').fill("2020-01-01T20:00");
+    await expect(page.getByText("Bu tarih geçmişte")).toBeVisible();
+
+    await page.locator('input[name="timezone"]').fill("Avrupa/Berlin");
+    await expect(page.locator('input[name="timezone"] ~ p[data-hint-tone="error"]')).toContainText("Geçersiz saat dilimi");
+
+    await page.locator('input[name="whatsappChannelUrl"]').fill("https://example.org/kanal");
+    await expect(page.locator('input[name="whatsappChannelUrl"] ~ p[data-hint-tone="warn"]')).toContainText("WhatsApp linki değil");
+
+    await page.locator('input[name="distributionMode"][value="manual"]').check();
+    await expect(page.locator('input[name="poolFallbackUrl"] ~ p[data-hint-tone="warn"]')).toContainText("Manuel dağıtımda önerilir");
+  });
+
+  test("paylaşım görseli kaydetmeden önce oluşur ve önizlenir", async ({ page }) => {
+    await page.goto("/admin/seminars/new");
+    await page.locator('input[name="title"]').fill("Önizleme Semineri");
+    await page.locator('input[name="startsAt"]').fill("2027-06-10T20:00");
+    const img = page.getByAltText("Paylaşım görseli önizlemesi");
+    await expect(img).toHaveAttribute("src", /title=%C3%96nizleme\+Semineri/);
+    await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBe(1200);
+    const res = await page.request.get((await img.getAttribute("src"))!);
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toContain("image/png");
+  });
+
+  test("önizleme adresi girişsiz açılmaz", async ({ browser }) => {
+    const ctx = await browser.newContext();
+    const res = await ctx.request.get("/admin/og-preview?title=x");
+    expect(res.status()).toBe(401);
+    await ctx.close();
   });
 });

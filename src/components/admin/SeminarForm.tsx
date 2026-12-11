@@ -2,7 +2,10 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { DraftBanner, useFormDraft } from "@/components/formDraft";
-import { saveSeminarAction, type FormState } from "@/app/admin/actions";
+import { QuickDateTime } from "./QuickDateTime";
+import { checkSlugAction, saveSeminarAction, type FormState, type SlugCheck } from "@/app/admin/actions";
+import { slugify } from "@/lib/tokens";
+import { blocking, seminarHints, type Hint, type Hints } from "./seminarHints";
 import { keepValuesOnSubmit } from "./keepValues";
 import type { FormField } from "@/db/schema";
 
@@ -57,10 +60,71 @@ export function SeminarForm({ initial, draftKey }: { initial: SeminarFormValues;
   useEffect(() => {
     if (state.error) ref.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [state]);
+  // Live, inline hints for every field (no need to press Save to find out).
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const [slugCheck, setSlugCheck] = useState<SlugCheck | null>(null);
+  const [touched, setTouched] = useState(false);
+  const [nowMs, setNowMs] = useState(0);
+  useEffect(() => {
+    const form = ref.current;
+    if (!form) return;
+    const read = () => {
+      const fd = new FormData(form);
+      const v: Record<string, string> = {};
+      for (const [k, x] of fd.entries()) if (typeof x === "string" && !k.startsWith("$")) v[k] = x;
+      setVals(v);
+      setNowMs(Date.now());
+    };
+    const later = () => setTimeout(read, 0);
+    const t = setTimeout(read, 60); // after a restored draft was applied
+    form.addEventListener("input", later);
+    form.addEventListener("change", later);
+    return () => {
+      clearTimeout(t);
+      form.removeEventListener("input", later);
+      form.removeEventListener("change", later);
+    };
+  }, []);
+  const slugInput = vals.slug ?? "";
+  const titleInput = vals.title ?? "";
+  useEffect(() => {
+    if (!slugInput.trim() && !titleInput.trim()) return;
+    let live = true;
+    const t = setTimeout(() => {
+      checkSlugAction({ slug: slugInput, title: titleInput, id: initial.id })
+        .then((r) => live && setSlugCheck(r))
+        .catch(() => live && setSlugCheck(null));
+    }, 350);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [slugInput, titleInput, initial.id]);
+  // only trust a check that belongs to what is in the fields right now (otherwise: "checking…")
+  const wanted = slugify(slugInput) || slugify(titleInput);
+  const currentSlugCheck = slugCheck && slugCheck.slug === wanted && slugCheck.auto === !slugify(slugInput) ? slugCheck : null;
+  const hints: Hints = nowMs ? seminarHints(vals, currentSlugCheck, nowMs) : {};
+  const hint = (name: string) => <FieldHint hint={hints[name]} show={touched || hints[name]?.tone !== "error" || !!vals[name]} />;
+  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    setTouched(true);
+    const bad = blocking(hints);
+    if (bad.length) {
+      e.preventDefault();
+      ref.current?.querySelector<HTMLElement>(`[name="${bad[0][0]}"]`)?.focus();
+      return;
+    }
+    keepValuesOnSubmit(action)(e);
+  };
+  // OG preview of the not-yet-saved values (debounced so the image is not re-rendered on every key).
+  const previewSrc = useDebounced(
+    `/admin/og-preview?${new URLSearchParams({ title: vals.title ?? initial.title, startsAt: vals.startsAt ?? initial.startsAtLocal, tz: vals.timezone ?? initial.timezone, img: vals.ogImageUrl ?? initial.ogImageUrl })}`,
+    700,
+  );
+
   const update = (i: number, patch: Partial<FormField>) => setFields((fs) => fs.map((f, j) => (j === i ? { ...f, ...patch } : f)));
 
   return (
-    <form ref={ref} action={action} onSubmit={keepValuesOnSubmit(action)} className="space-y-6">
+    <form ref={ref} action={action} onSubmit={onSubmit} className="space-y-6" noValidate>
       <DraftBanner show={!!restored} onDiscard={discard} />
       {initial.id && <input type="hidden" name="id" value={initial.id} />}
       <input type="hidden" name="draftKey" value={key} />
@@ -71,10 +135,12 @@ export function SeminarForm({ initial, draftKey }: { initial: SeminarFormValues;
         <div className="sm:col-span-2">
           <label className="label">Başlık *</label>
           <input className="input" name="title" defaultValue={initial.title} required />
+          {hint("title")}
         </div>
         <div>
           <label className="label">Slug (linkte görünür)</label>
           <input className="input font-mono" name="slug" defaultValue={initial.slug} placeholder="otomatik" />
+          {hint("slug")}
         </div>
         <div>
           <label className="label">Durum</label>
@@ -101,11 +167,13 @@ export function SeminarForm({ initial, draftKey }: { initial: SeminarFormValues;
         <h2 className="text-lg font-semibold sm:col-span-2">Zaman ve yönlendirme</h2>
         <div>
           <label className="label">Başlangıç (seminer saat diliminde) *</label>
-          <input className="input" type="datetime-local" name="startsAt" defaultValue={initial.startsAtLocal} required />
+          <QuickDateTime name="startsAt" defaultValue={initial.startsAtLocal} />
+          {hint("startsAt")}
         </div>
         <div>
           <label className="label">Saat dilimi</label>
           <input className="input" name="timezone" defaultValue={initial.timezone} list="tzs" />
+          {hint("timezone")}
           <datalist id="tzs">
             <option value="Europe/Berlin" />
             <option value="Europe/Istanbul" />
@@ -117,23 +185,28 @@ export function SeminarForm({ initial, draftKey }: { initial: SeminarFormValues;
         <div>
           <label className="label">Süre (dk)</label>
           <input className="input" type="number" name="durationMinutes" min={10} defaultValue={initial.durationMinutes} />
+          {hint("durationMinutes")}
         </div>
         <div className="sm:col-span-2">
           <label className="label">Toplantı linki (Zoom / Teams / Meet)</label>
           <input className="input" type="url" name="meetingUrl" defaultValue={initial.meetingUrl} placeholder="https://…" />
+          {hint("meetingUrl")}
           <p className="mt-1 text-xs text-zinc-500">Katılımcılara asla doğrudan gösterilmez; kişisel linkler zamanı gelince buraya yönlenir.</p>
         </div>
         <div>
           <label className="label">Toplantıya yönlendirme: başlangıçtan kaç dk önce</label>
           <input className="input" type="number" name="meetingOpensBeforeMin" min={0} defaultValue={initial.meetingOpensBeforeMin} />
+          {hint("meetingOpensBeforeMin")}
         </div>
         <div>
           <label className="label">Randevu linkine geçiş: başlangıçtan kaç dk sonra</label>
           <input className="input" type="number" name="bookingSwitchAfterMin" min={0} defaultValue={initial.bookingSwitchAfterMin} />
+          {hint("bookingSwitchAfterMin")}
         </div>
         <div className="sm:col-span-2">
           <label className="label">Bu seminer için varsayılan randevu linki (boşsa genel ayar)</label>
           <input className="input" type="url" name="defaultBookingUrl" defaultValue={initial.defaultBookingUrl} placeholder="https://…" />
+          {hint("defaultBookingUrl")}
         </div>
       </section>
 
@@ -159,6 +232,7 @@ export function SeminarForm({ initial, draftKey }: { initial: SeminarFormValues;
         <div className="sm:col-span-2">
           <label className="label">Danışmanı olmayanların randevu linki (ör. koordinatörün WhatsApp linki)</label>
           <input className="input" type="url" name="poolFallbackUrl" defaultValue={initial.poolFallbackUrl} placeholder="https://wa.me/49…" />
+          {hint("poolFallbackUrl")}
           <p className="mt-1 text-xs text-zinc-500">Atanmamış kayıtlılar ve genel link, randevu aşamasında buraya yönlenir. Boşsa yukarıdaki varsayılan randevu linki kullanılır.</p>
         </div>
       </section>
@@ -172,6 +246,7 @@ export function SeminarForm({ initial, draftKey }: { initial: SeminarFormValues;
           <input className="input py-1" style={{ width: "5rem" }} type="number" name="waitingEmailAfterMin" min={1} max={120} defaultValue={initial.waitingEmailAfterMin ?? 10} />
           dk sonra (katılma linkiyle)
         </label>
+        {hint("waitingEmailAfterMin")}
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="missedEmailEnabled" defaultChecked={initial.missedEmailEnabled} />
           <span><span className="font-semibold">&quot;Sizi göremedik&quot;</span> e-postası seminer bitince (ücretsiz randevu linkiyle)</span>
@@ -182,6 +257,7 @@ export function SeminarForm({ initial, draftKey }: { initial: SeminarFormValues;
         <h2 className="text-lg font-semibold">WhatsApp kanalı</h2>
         <p className="text-sm text-ink-soft">Doluysa onay e-postasında &quot;WhatsApp kanalına katıl&quot; kutusu görünür.</p>
         <input className="input" type="url" name="whatsappChannelUrl" defaultValue={initial.whatsappChannelUrl} placeholder="https://whatsapp.com/channel/…" />
+          {hint("whatsappChannelUrl")}
       </section>
 
       <section className="card space-y-2">
@@ -198,10 +274,12 @@ export function SeminarForm({ initial, draftKey }: { initial: SeminarFormValues;
         <h2 className="text-lg font-semibold">Paylaşım önizlemesi (WhatsApp, Instagram, Facebook)</h2>
         <p className="text-sm text-ink-soft">Boş bırakırsan başlık ve tarihle otomatik markalı bir görsel üretilir. Kendi görselin için 1200×630 bir resmin linkini gir.</p>
         <input className="input" type="url" name="ogImageUrl" defaultValue={initial.ogImageUrl} placeholder="https://…/gorsel.jpg" />
-        {initial.id && initial.slug && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={`/s/${initial.slug}/opengraph-image`} alt="Önizleme" className="w-full max-w-md rounded-xl border border-ink/10" />
-        )}
+          {hint("ogImageUrl")}
+        <div className="space-y-1">
+          <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Önizleme (kaydetmeden önce de güncellenir)</p>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={previewSrc} alt="Paylaşım görseli önizlemesi" width={1200} height={630} className="h-auto w-full max-w-md rounded-xl border border-ink/10 bg-zinc-100" />
+        </div>
       </section>
 
       <section className="card space-y-4">
@@ -211,6 +289,7 @@ export function SeminarForm({ initial, draftKey }: { initial: SeminarFormValues;
           <label className="flex items-center gap-2"><input type="checkbox" name="askPhone" defaultChecked={initial.askPhone} /> Telefon sor</label>
           <label className="flex items-center gap-2"><input type="checkbox" name="phoneRequired" defaultChecked={initial.phoneRequired} /> Telefon zorunlu</label>
         </div>
+        {hint("phoneRequired")}
         {fields.map((f, i) => (
           <div key={i} className="grid gap-2 rounded-lg border border-zinc-200 p-3 sm:grid-cols-[2fr_1fr_auto_auto]">
             <input className="input" placeholder="Soru / alan adı" value={f.label} onChange={(e) => update(i, { label: e.target.value })} />
@@ -242,4 +321,30 @@ export function SeminarForm({ initial, draftKey }: { initial: SeminarFormValues;
       <button className="btn" disabled={pending}>{pending ? "Kaydediliyor…" : "Kaydet"}</button>
     </form>
   );
+}
+
+function FieldHint({ hint, show }: { hint?: Hint; show: boolean }) {
+  if (!hint || !show) return null;
+  const tone = {
+    error: "text-red-700",
+    warn: "text-amber-700",
+    ok: "text-green-700",
+    info: "text-zinc-500",
+  }[hint.tone];
+  const icon = { error: "✗ ", warn: "⚠ ", ok: "✓ ", info: "" }[hint.tone];
+  return (
+    <p className={`mt-1 text-xs ${tone}`} data-hint-tone={hint.tone} aria-live="polite">
+      {icon}
+      {hint.text}
+    </p>
+  );
+}
+
+function useDebounced<T>(value: T, ms: number): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
 }
