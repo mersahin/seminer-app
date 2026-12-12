@@ -81,8 +81,9 @@ test.describe("Danışmana yeni katılımcı bildirimi", () => {
     // Same consultant again via the single-row form: no change, no second email.
     await page.goto(`/admin/seminars/${s.id}#kayitlar`);
     const row = page.locator("tr", { hasText: e1 });
+    await row.getByRole("button", { name: /danışmanı değiştir/i }).click();
     await row.locator('select[name="consultantId"]').selectOption(c.id);
-    await row.getByRole("button", { name: "Ata" }).click();
+    await row.getByRole("button", { name: "Kaydet" }).click();
     await page.waitForTimeout(1000);
     expect((await inbox(mail)).filter((x) => x.tags.includes("consultant_notice"))).toHaveLength(1);
     expect((await registrationByEmail(s.id, e1))!.consultantId).toBe(c.id);
@@ -98,8 +99,9 @@ test.describe("Danışmana yeni katılımcı bildirimi", () => {
     await adminLogin(page);
     await page.goto(`/admin/seminars/${s.id}`);
     const row = page.locator("tr", { hasText: email });
+    await row.getByRole("button", { name: /danışmanı değiştir/i }).click();
     await row.locator('select[name="consultantId"]').selectOption(b.id);
-    await row.getByRole("button", { name: "Ata" }).click();
+    await row.getByRole("button", { name: "Kaydet" }).click();
     const [m] = await waitForEmails(bMail, 1, "consultant_notice");
     expect(m.htmlContent).toContain("Yönetici size atadı");
   });

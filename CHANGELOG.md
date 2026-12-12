@@ -2,6 +2,10 @@
 
 Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
+## 2026-12-12
+
+- **Daha sade kayıt listesi**: seminer sayfasındaki kayıtlarda "Danışman" sütunu artık her satırda açılır liste + "Ata" yerine danışmanın adını düz yazı olarak gösteriyor (atanmamışsa "Atanmamış"). Yanındaki kalem simgesine (veya isme) tıklayınca o satır düzenleme moduna geçer: danışman seçilir, **Kaydet** ile kaydedilir, **Vazgeç** veya Esc ile değişiklik yapmadan kapanır. Klavye ve telefonda da çalışır. Aynı düzen "Danışmanlar ve linkleri" tablosundaki **Havuz** sütununda: "Havuzda · en fazla 3" / "Havuz dışı" yazıyor, kalemle havuz ve limit ayarı açılıyor. Kaydedilemezse girilen değerler kaybolmaz.
+
 ## 2026-12-11
 
 - **Kayıt e-postaları artık SMTP2GO ile gidiyor** (AB sunucusu, linkler değiştirilmeden, açılma/tıklama takibi yok). Gönderen alan adı SMTP2GO'da doğrulandı (DKIM + dönüş adresi). SMTP2GO hata verirse e-posta otomatik olarak Brevo'dan gider. Testte şirket Outlook'unda gelen kutusuna düştü. Not: Hotmail/Outlook.com yeni alan adlarına (almanyada-emlak.com 30 Kasım 2026'da alındı) itibar oluşana kadar temkinli davranıyor.

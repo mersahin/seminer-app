@@ -115,8 +115,39 @@ test.describe("Havuz dağıtımı", () => {
     await adminLogin(page);
     await page.goto(`/admin/seminars/${s.id}`);
     const row = page.locator("tr", { hasText: email });
+    await row.getByRole("button", { name: /danışmanı değiştir/i }).click();
     await row.locator('select[name="consultantId"]').selectOption(b.id);
-    await row.getByRole("button", { name: "Ata" }).click();
+    await row.getByRole("button", { name: "Kaydet" }).click();
     await expect.poll(async () => (await registrationByEmail(s.id, email))!.consultantId).toBe(b.id);
+    // Back to text view with the new name; Esc closes the editor without saving.
+    await expect(row.locator('select[name="consultantId"]')).toHaveCount(0);
+    await expect(row.getByRole("button", { name: /danışmanı değiştir/i })).toContainText(b.name);
+    await row.getByRole("button", { name: /danışmanı değiştir/i }).click();
+    await row.locator('select[name="consultantId"]').selectOption(a.id);
+    await page.keyboard.press("Escape");
+    await expect(row.locator('select[name="consultantId"]')).toHaveCount(0);
+    expect((await registrationByEmail(s.id, email))!.consultantId).toBe(b.id);
+  });
+
+  test("havuz sütunu: yazı olarak görünür, kalemle havuz ve limit değiştirilir", async ({ page }) => {
+    const a = await createConsultant({ name: `Havuz ${uid()}` });
+    const s = await createSeminar({ consultantIds: [a.id] });
+    await adminLogin(page);
+    await page.goto(`/admin/seminars/${s.id}`);
+    const row = page.locator("tr", { hasText: a.name });
+    const edit = row.getByRole("button", { name: /havuz ayarını değiştir/i });
+    await expect(edit).toContainText("Havuzda");
+    await edit.click();
+    await row.locator('input[name="capacity"]').fill("2");
+    await row.getByRole("button", { name: "Kaydet" }).click();
+    await expect(edit).toContainText("en fazla 2");
+    const sc = async () =>
+      (await db.select().from(seminarConsultants).where(and(eq(seminarConsultants.seminarId, s.id), eq(seminarConsultants.consultantId, a.id))))[0];
+    expect((await sc()).capacity).toBe(2);
+    await edit.click();
+    await row.getByLabel("Havuzdan alsın").uncheck();
+    await row.getByRole("button", { name: "Kaydet" }).click();
+    await expect(edit).toContainText("Havuz dışı");
+    expect((await sc()).inPool).toBe(false);
   });
 });
