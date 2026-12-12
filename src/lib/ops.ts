@@ -221,7 +221,8 @@ export async function runChecks(db: DB, opts: { tenantId: string; now?: Date; ba
       checks.push({
         id: "backup.stale",
         ok: age < 9 * 60 * MIN,
-        severity: age > 26 * 60 * MIN ? "critical" : "warning",
+        // No backup yet right after a deploy is expected (next 4-hourly slot): warning only.
+        severity: bk && age > 26 * 60 * MIN ? "critical" : "warning",
         title: "Veritabanı yedeği gecikti",
         detail: bk ? `Son başarılı yedek ${Math.round(age / (60 * MIN))} saat önce (normalde 4 saatte bir).` : "Henüz hiç başarılı yedek yok.",
       });
@@ -274,4 +275,9 @@ export async function activeAlerts(db: DB) {
     severity: (r.value.severity === "warning" ? "warning" : "critical") as "warning" | "critical",
     since: new Date(Number(r.value.firstAt ?? r.updatedAt.getTime())),
   }));
+}
+
+/** Drop open alerts whose cause is known to be fixed (e.g. after a successful backup). */
+export async function clearAlerts(db: DB, ids: string[]) {
+  for (const id of ids) await db.delete(opsState).where(eq(opsState.key, `alert:${id}`));
 }

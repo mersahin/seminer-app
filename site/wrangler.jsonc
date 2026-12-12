@@ -1,0 +1,31 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  // Brand website "Almanya'da Emlak" (coming-soon page + contact form).
+  // Separate from the seminar app (Worker "seminer-app" on seminer.almanyada-emlak.com).
+  "name": "almanyada-emlak-site",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "html_handling": "drop-trailing-slash",
+    "run_worker_first": true
+  },
+  "routes": [
+    // Zone routes: apex + www already have proxied A records (old origin), the Worker takes over.
+    { "pattern": "almanyada-emlak.com/*", "zone_name": "almanyada-emlak.com" },
+    { "pattern": "www.almanyada-emlak.com/*", "zone_name": "almanyada-emlak.com" }
+  ],
+  "observability": { "enabled": true },
+  // Fallback mailer when BREVO_API_KEY is not set: Cloudflare Email Routing (verified destinations only).
+  "send_email": [{ "name": "MAILER" }],
+  // Secrets: BREVO_API_KEY (send-only key, same as the seminar app).
+  "vars": {
+    "CONTACT_TO": "dmn@ersah.in",
+    "MAIL_FROM": "dmn@ersah.in",
+    "MAIL_FROM_NAME": "Almanya'da Emlak",
+    "CF_MAIL_FROM": "iletisim@almanyada-emlak.com",
+    "CANONICAL_HOST": "almanyada-emlak.com"
+  }
+}
