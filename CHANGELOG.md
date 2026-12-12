@@ -2,6 +2,12 @@
 
 Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
+## 2026-12-12
+
+- **Danışman sayfasında "Bu danışmanla gelenler"**: Danışmanlar → isim. Danışman bilgileri formu sayfanın altına taşındı (üstte "Bilgileri düzenle ↓"). Üstte toplam kayıt, kendi linkinden, havuzdan atanan, toplantıya katılan ve randevu tıklaması. **Seminerlere göre** tablosu: her seminer için link açılma, kendi linki, havuz, toplam, katılım oranı, randevu tıklaması; seminer adına tıklayınca aşağıdaki liste o seminere süzülür, "Seminer sayfasında →" seminerin kayıt listesini bu danışmana göre açar. **Kişi listesi**: ad, e-posta/telefon (WA onayı), seminer, nasıl geldi (*Kendi linki* / *Havuz* / *Admin* renkli etiket), kayıt zamanı, toplantıya ilk giriş ve randevu linkine ilk tıklama zamanı (Almanya saati). Filtreler: seminer, nasıl geldi, kayıt tarihi aralığı, katılım (katıldı / katılmadı / randevuya tıkladı), arama. Filtreler adres satırında durur: sayfa yenilense veya link paylaşılsa da kaybolmaz.
+- **Silinen danışmanın sayfası açılır**: önceden listeye geri atıyordu. Artık "silindi" etiketi, kayıtları, istatistikleri ve "Geri al" düğmesi görünür (düzenleme formu gizli). Silinen danışmanlar listesinde isimler tıklanabilir.
+- **Seminer sayfasından danışmana çapraz geçiş**: "Danışmanlar ve linkleri" tablosunda isim danışman sayfasını o seminere süzülmüş açar; yanındaki "kayıtlar ↓" seminerin kayıt listesini o danışmana göre süzer (filtre etiketi "× kaldır" ile kaldırılır, arama ve diğer filtrelerle birlikte çalışır).
+
 ## 2026-12-11
 
 - **Kayıt e-postaları artık SMTP2GO ile gidiyor** (AB sunucusu, linkler değiştirilmeden, açılma/tıklama takibi yok). Gönderen alan adı SMTP2GO'da doğrulandı (DKIM + dönüş adresi). SMTP2GO hata verirse e-posta otomatik olarak Brevo'dan gider. Testte şirket Outlook'unda gelen kutusuna düştü. Not: Hotmail/Outlook.com yeni alan adlarına (almanyada-emlak.com 30 Kasım 2026'da alındı) itibar oluşana kadar temkinli davranıyor.
