@@ -35,6 +35,8 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
   const f = (await searchParams).f;
   const unassignedOnly = f === "unassigned";
   const absentOnly = f === "absent";
+  const cRaw = (await searchParams).c;
+  const cFilter = typeof cRaw === "string" && /^[0-9a-f-]{36}$/i.test(cRaw) ? cRaw : null;
   const tenant = await getTenant();
   const db = getDb();
   const [s] = await db.select().from(seminars).where(and(eq(seminars.id, id), eq(seminars.tenantId, tenant.id))).limit(1);
@@ -58,6 +60,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
           eq(registrations.seminarId, s.id),
           q ? sql`(${registrations.firstName} || ' ' || ${registrations.lastName} || ' ' || ${registrations.email} || ' ' || coalesce(${registrations.phone}, '') || ' ' || coalesce(${consultants.name}, '')) ilike ${"%" + q + "%"}` : undefined,
           unassignedOnly ? sql`(${registrations.consultantId} is null or ${consultants.deletedAt} is not null)` : undefined,
+          cFilter ? eq(registrations.consultantId, cFilter) : undefined,
           absentOnly ? sql`not exists (select 1 from link_clicks l where l.registration_id = ${registrations.id} and l.action = 'meeting')` : undefined,
         ),
       )
@@ -221,7 +224,16 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
               const link = c.code && !c.deleted ? `${appUrl}/s/${s.slug}/${c.code}` : null;
               return (
                 <tr key={c.consultantId ?? "none"} className="border-t border-zinc-100 align-middle">
-                  <td className="p-3 font-medium">{c.name ?? <span className="text-zinc-400">Atanmamış</span>}</td>
+                  <td className="p-3 font-medium">
+                    {c.consultantId ? (
+                      <Link href={`/admin/consultants/${c.consultantId}?s=${s.id}#kayitlar`} className="text-blue-700 hover:underline" title="Danışman sayfasında bu seminerden gelenler">{c.name}</Link>
+                    ) : (
+                      <span className="text-zinc-400">Atanmamış</span>
+                    )}
+                    {c.consultantId && c.totalRegs > 0 && (
+                      <Link href={`/admin/seminars/${s.id}?c=${c.consultantId}#kayitlar`} className="ml-2 text-xs text-ink-soft hover:underline" title="Aşağıdaki listeyi bu danışmana göre filtrele">kayıtlar ↓</Link>
+                    )}
+                  </td>
                   <td className="p-3">
                     {link && (
                       <div className="flex items-center gap-2">
@@ -258,7 +270,13 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
 
       <section className="card overflow-x-auto p-0">
         <div id="kayitlar" className="flex flex-wrap items-center gap-3 p-4">
-          <h2 className="text-lg font-semibold">Kayıtlar ({regs.length}{q || f ? ` / filtre` : ""})</h2>
+          <h2 className="text-lg font-semibold">Kayıtlar ({regs.length}{q || f || cFilter ? ` / filtre` : ""})</h2>
+          {cFilter && (
+            <span className="rounded bg-sand px-2 py-1 text-sm">
+              Danışman: <b>{allConsultants.find((x) => x.id === cFilter)?.name ?? "?"}</b>{" "}
+              <Link href={`/admin/seminars/${s.id}${f && typeof f === "string" ? `?f=${f}` : ""}#kayitlar`} className="ml-1 text-blue-700 hover:underline">× kaldır</Link>
+            </span>
+          )}
           <div className="flex gap-1 text-sm">
             <Link href={`/admin/seminars/${s.id}#kayitlar`} className={`rounded px-2 py-1 ${!unassignedOnly && !absentOnly ? "bg-ink text-cream" : "hover:bg-zinc-100"}`}>Tümü</Link>
             <Link href={`/admin/seminars/${s.id}?f=unassigned#kayitlar`} className={`rounded px-2 py-1 ${unassignedOnly ? "bg-ink text-cream" : "hover:bg-zinc-100"}`}>Atanmamış ({unassignedCount})</Link>
@@ -268,6 +286,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
           </div>
           <form className="ml-auto flex gap-2">
             {f && typeof f === "string" && <input type="hidden" name="f" value={f} />}
+            {cFilter && <input type="hidden" name="c" value={cFilter} />}
             <input name="q" defaultValue={q} placeholder="İsim, e-posta, telefon, danışman…" className="input w-64 py-2 text-sm" />
             <button className="btn-secondary py-2 text-sm">Ara</button>
           </form>
