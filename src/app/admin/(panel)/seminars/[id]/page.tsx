@@ -11,6 +11,7 @@ import {
 import { CopyButton } from "@/components/CopyButton";
 import { ClearFormDrafts } from "@/components/formDraft";
 import { SelectAll } from "@/components/admin/SelectAll";
+import { InlineEdit } from "@/components/admin/InlineEdit";
 import { effectiveSteps, reminderSchedule } from "@/lib/reminders";
 import { getDb } from "@/db";
 import { consultants, registrations, seminars } from "@/db/schema";
@@ -252,13 +253,24 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
                   <td className="p-3 text-right whitespace-nowrap">{c.emailsSent} / {c.emailsDelivered} / {c.emailsOpened}</td>
                   <td className="p-3">
                     {c.consultantId && !c.deleted && (
-                      <form action={updatePoolMemberAction} className="flex items-center gap-2">
+                      <InlineEdit
+                        action={updatePoolMemberAction}
+                        editLabel="Havuz ayarını değiştir"
+                        display={
+                          c.inPool ? (
+                            <span className="whitespace-nowrap">Havuzda{c.capacity != null && <span className="text-zinc-500"> · en fazla {c.capacity}</span>}</span>
+                          ) : (
+                            <span className="text-zinc-400">Havuz dışı</span>
+                          )
+                        }
+                      >
                         <input type="hidden" name="seminarId" value={s.id} />
                         <input type="hidden" name="consultantId" value={c.consultantId} />
-                        <input type="checkbox" name="inPool" defaultChecked={!!c.inPool} title="Havuzdan kayıt alsın" />
-                        <input name="capacity" type="number" min={0} defaultValue={c.capacity ?? ""} placeholder="limit" className="w-16 rounded border border-zinc-300 px-1 py-0.5" />
-                        <button className="text-xs text-blue-700 hover:underline">Kaydet</button>
-                      </form>
+                        <label className="flex items-center gap-1 whitespace-nowrap text-xs">
+                          <input type="checkbox" name="inPool" defaultChecked={!!c.inPool} /> Havuzdan alsın
+                        </label>
+                        <input name="capacity" type="number" min={0} defaultValue={c.capacity ?? ""} placeholder="limit" aria-label="Havuzdan en fazla kayıt (boş = sınırsız)" title="Havuzdan en fazla kayıt (boş = sınırsız)" className="h-7 w-16 rounded border border-zinc-300 px-1" />
+                      </InlineEdit>
                     )}
                   </td>
                 </tr>
@@ -330,18 +342,32 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
                   {r.phone && <div className="text-zinc-500">{r.phone}{r.whatsappConsent && <span className="ml-1 rounded bg-green-100 px-1 text-[10px] font-semibold text-green-800" title="WhatsApp hatırlatma onayı var">WA</span>}</div>}
                 </td>
                 <td className="p-3">
-                  <form action={reassignRegistrationAction} className="flex gap-1">
-                    <input type="hidden" name="registrationId" value={r.id} />
-                    <select name="consultantId" defaultValue={r.consultantId ?? ""} className="rounded border border-zinc-300 px-1 py-0.5">
-                      <option value="">—</option>
-                      {allConsultants
-                        .filter((c) => !c.deletedAt || c.id === r.consultantId)
-                        .map((c) => (
-                          <option key={c.id} value={c.id} disabled={!!c.deletedAt}>{c.name}{c.deletedAt ? " (silindi)" : ""}</option>
-                        ))}
-                    </select>
-                    <button className="text-xs text-blue-700 hover:underline">Ata</button>
-                  </form>
+                  {(() => {
+                    const cur = r.consultantId ? allConsultants.find((c) => c.id === r.consultantId) : undefined;
+                    return (
+                      <InlineEdit
+                        action={reassignRegistrationAction}
+                        editLabel="Danışmanı değiştir"
+                        display={
+                          cur ? (
+                            <span>{cur.name}{cur.deletedAt && <span className="text-zinc-400"> (silindi)</span>}</span>
+                          ) : (
+                            <span className="text-amber-700">Atanmamış</span>
+                          )
+                        }
+                      >
+                        <input type="hidden" name="registrationId" value={r.id} />
+                        <select name="consultantId" defaultValue={r.consultantId ?? ""} aria-label="Danışman" className="h-7 rounded border border-zinc-300 px-1 text-sm">
+                          <option value="">— Atanmamış (havuz)</option>
+                          {allConsultants
+                            .filter((c) => !c.deletedAt || c.id === r.consultantId)
+                            .map((c) => (
+                              <option key={c.id} value={c.id} disabled={!!c.deletedAt}>{c.name}{c.deletedAt ? " (silindi)" : ""}</option>
+                            ))}
+                        </select>
+                      </InlineEdit>
+                    );
+                  })()}
                 </td>
                 <td className="p-3">{r.source === "pool" ? "Havuz" : r.source === "consultant_link" ? "Danışman linki" : "Admin"}</td>
                 <td className="p-3 whitespace-nowrap">{formatInZone(r.createdAt, tz)}</td>
