@@ -77,7 +77,7 @@ export default async function SentEmailsPage({ searchParams }: PageProps<"/admin
       <form className="card flex flex-wrap items-end gap-3" method="get">
         <div>
           <label className="label" htmlFor="f-q">Alıcı</label>
-          <input id="f-q" name="q" defaultValue={search} placeholder="ad veya e-posta" className="input !w-56" />
+          <input id="f-q" name="q" defaultValue={search} placeholder="ad veya e-posta (danışman da)" className="input !w-56" />
         </div>
         <div>
           <label className="label" htmlFor="f-seminar">Seminer</label>
@@ -98,6 +98,7 @@ export default async function SentEmailsPage({ searchParams }: PageProps<"/admin
             <option value="starting_now">Başlıyoruz</option>
             <option value="reminder_waiting">Sizi bekliyoruz</option>
             <option value="reminder_missed">Sizi göremedik</option>
+            <option value="consultant_notice">Danışman bildirimi</option>
           </select>
         </div>
         <div>
@@ -133,8 +134,17 @@ export default async function SentEmailsPage({ searchParams }: PageProps<"/admin
                 <tr key={r.id} className="border-t border-ink/5 align-top">
                   <td className="whitespace-nowrap p-3 text-zinc-600">{formatInZone(r.createdAt, "Europe/Berlin")}</td>
                   <td className="p-3">
-                    <div className="font-semibold">{r.name}</div>
-                    <div className="text-xs text-zinc-500">{r.toEmail}</div>
+                    {r.kind === "consultant_notice" ? (
+                      <>
+                        <div className="font-semibold">{r.toEmail}</div>
+                        <div className="text-xs text-zinc-500">danışmana · katılımcı: {r.name}</div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="font-semibold">{r.name}</div>
+                        <div className="text-xs text-zinc-500">{r.toEmail}</div>
+                      </>
+                    )}
                   </td>
                   <td className="p-3">
                     <div>{kindLabel(r.kind, steps)}</div>
