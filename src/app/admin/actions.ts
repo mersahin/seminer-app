@@ -14,6 +14,7 @@ import { sampleSeminar, sendRegistrationEmail, sendTestEmail } from "@/lib/email
 import { isProvider } from "@/lib/mail-transport";
 import { defaultTemplate, isTemplateKind, kindInfo, resolveTemplate, sanitizeTemplateHtml, tenantTemplateKey } from "@/lib/email-templates";
 import { syncSeminarConsultants } from "@/lib/registration";
+import { updateRegistrant, type RegistrantPatch } from "@/lib/registrant-edit";
 import { parseAddressList } from "@/lib/inbox";
 import { BUILTIN_STEPS, normalizeSteps } from "@/lib/reminders";
 import { deleteConsultant, restoreConsultant } from "@/lib/consultants";
@@ -318,6 +319,33 @@ export async function reassignRegistrationAction(form: FormData) {
   await audit({ actor: adminActor(me), action: "registration.reassign", entityType: "registration", entityId: id, details: { consultantId, seminarId: r?.seminarId } });
   if (r && consultantId) await notifyConsultants(getDb(), { tenant, seminarId: r.seminarId, registrationIds: [id], via: "manual" });
   if (r) revalidatePath(`/admin/seminars/${r.seminarId}`);
+}
+
+/**
+ * Inline correction of a registrant's name / email / phone / WhatsApp consent (seminar + consultant pages).
+ * Only fields present in the form are touched. Returns { error } so the inline form can show it and keep the input.
+ */
+export async function updateRegistrantAction(form: FormData): Promise<{ error?: string; ok?: true }> {
+  const me = await requireAdmin();
+  const tenant = await getTenant();
+  const id = str(form, "registrationId");
+  const has = (k: string) => form.has(k);
+  const patch: RegistrantPatch = {};
+  if (has("firstName")) patch.firstName = str(form, "firstName");
+  if (has("lastName")) patch.lastName = str(form, "lastName");
+  if (has("email")) patch.email = str(form, "email");
+  if (has("phone")) patch.phone = str(form, "phone");
+  // Checkbox: only meaningful when the form rendered it (marker field), unchecked = no consent.
+  if (has("whatsappConsentField")) patch.whatsappConsent = form.get("whatsappConsent") === "on";
+  const res = await updateRegistrant(getDb(), tenant.id, id, patch);
+  if (!res.ok) return { error: res.error };
+  if (res.changed.length) {
+    await audit({ actor: adminActor(me), action: "registration.update", entityType: "registration", entityId: id, details: { changed: res.changed, ...res.details } });
+    revalidatePath(`/admin/seminars/${res.seminarId}`);
+    revalidatePath(`/admin/seminars/${res.seminarId}/whatsapp`);
+    if (res.consultantId) revalidatePath(`/admin/consultants/${res.consultantId}`);
+  }
+  return { ok: true };
 }
 
 /** Manual distribution: assign many registrations of one seminar to a consultant (or back to unassigned). */

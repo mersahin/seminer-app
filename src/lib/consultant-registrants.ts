@@ -1,3 +1,4 @@
+import { phoneSearchDigits } from "./phone";
 import { sql, type SQL } from "drizzle-orm";
 import type { DB } from "@/db";
 
@@ -88,8 +89,9 @@ export async function consultantRegistrants(
   if (f.attendance === "absent") where.push(sql`j.joined_at is null`);
   if (f.attendance === "booked") where.push(sql`j.booked_at is not null`);
   if (f.q) {
+    const qDigits = phoneSearchDigits(f.q);
     where.push(
-      sql`(r.first_name || ' ' || r.last_name || ' ' || r.email || ' ' || coalesce(r.phone, '')) ilike ${"%" + f.q.replace(/[\\%_]/g, (m) => "\\" + m) + "%"}`,
+      sql`((r.first_name || ' ' || r.last_name || ' ' || r.email || ' ' || coalesce(r.phone, '')) ilike ${"%" + f.q.replace(/[\\%_]/g, (m) => "\\" + m) + "%"}${qDigits ? sql` or regexp_replace(coalesce(r.phone, ''), '[^0-9]', '', 'g') like ${"%" + qDigits + "%"}` : sql``})`,
     );
   }
   const rows = await db.execute<Record<string, unknown>>(sql`

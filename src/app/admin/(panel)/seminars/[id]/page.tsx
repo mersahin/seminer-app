@@ -13,6 +13,7 @@ import { CopyButton } from "@/components/CopyButton";
 import { ClearFormDrafts } from "@/components/formDraft";
 import { SelectAll } from "@/components/admin/SelectAll";
 import { InlineEdit } from "@/components/admin/InlineEdit";
+import { RegistrantContactEdit, RegistrantNameEdit } from "@/components/admin/RegistrantEdit";
 import { SeminarDeleteButton } from "@/components/admin/SeminarDeleteDialog";
 import { PERMANENT_CONFIRM_WORD } from "@/lib/seminar-delete";
 import { effectiveSteps, reminderSchedule } from "@/lib/reminders";
@@ -24,6 +25,7 @@ import { getPhase, phaseBoundaries } from "@/lib/phase";
 import { seminarConsultantStats, seminarDaily, seminarFunnel } from "@/lib/stats";
 import { ConsultantLeaderboard, DailyRegistrations, FunnelChart, RateTile } from "@/components/admin/charts/Charts";
 import { formatInZone } from "@/lib/time";
+import { phoneSearchDigits } from "@/lib/phone";
 
 const phaseLabel = {
   before: "Kayıt açık (seminer öncesi)",
@@ -36,6 +38,8 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
   const { id } = await params;
   const qRaw = (await searchParams).q;
   const q = (Array.isArray(qRaw) ? qRaw[0] : qRaw)?.trim() ?? "";
+  // Phone search independent of format: "0176 123" also finds "+49176123…".
+  const qDigits = phoneSearchDigits(q);
   const f = (await searchParams).f;
   const unassignedOnly = f === "unassigned";
   const absentOnly = f === "absent";
@@ -62,7 +66,11 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
       .where(
         and(
           eq(registrations.seminarId, s.id),
-          q ? sql`(${registrations.firstName} || ' ' || ${registrations.lastName} || ' ' || ${registrations.email} || ' ' || coalesce(${registrations.phone}, '') || ' ' || coalesce(${consultants.name}, '')) ilike ${"%" + q + "%"}` : undefined,
+          q
+            ? qDigits
+              ? sql`((${registrations.firstName} || ' ' || ${registrations.lastName} || ' ' || ${registrations.email} || ' ' || coalesce(${registrations.phone}, '') || ' ' || coalesce(${consultants.name}, '')) ilike ${"%" + q + "%"} or regexp_replace(coalesce(${registrations.phone}, ''), '[^0-9]', '', 'g') like ${"%" + qDigits + "%"})`
+              : sql`(${registrations.firstName} || ' ' || ${registrations.lastName} || ' ' || ${registrations.email} || ' ' || coalesce(${registrations.phone}, '') || ' ' || coalesce(${consultants.name}, '')) ilike ${"%" + q + "%"}`
+            : undefined,
           unassignedOnly ? sql`(${registrations.consultantId} is null or ${consultants.deletedAt} is not null)` : undefined,
           cFilter ? eq(registrations.consultantId, cFilter) : undefined,
           absentOnly ? sql`not exists (select 1 from link_clicks l where l.registration_id = ${registrations.id} and l.action = 'meeting')` : undefined,
@@ -352,15 +360,14 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
           </thead>
           <tbody>
             {regs.map(({ r, joined, emailStatus }) => (
-              <tr key={r.id} className="border-t border-zinc-100">
+              <tr key={r.id} className="border-t border-zinc-100" data-registration={r.id}>
                 <td className="p-3"><input type="checkbox" name="ids" value={r.id} form="bulk-assign" aria-label={`${r.firstName} ${r.lastName} seç`} /></td>
                 <td className="p-3 font-medium">
-                  {r.firstName} {r.lastName}
+                  <RegistrantNameEdit r={r} />
                   {joined && <span className="ml-1 rounded bg-sage/20 px-1 text-[10px] font-semibold text-ink" title="Toplantıya girdi">katıldı</span>}
                 </td>
                 <td className="p-3">
-                  <div>{r.email}</div>
-                  {r.phone && <div className="text-zinc-500">{r.phone}{r.whatsappConsent && <span className="ml-1 rounded bg-green-100 px-1 text-[10px] font-semibold text-green-800" title="WhatsApp hatırlatma onayı var">WA</span>}</div>}
+                  <RegistrantContactEdit r={r} />
                 </td>
                 <td className="p-3">
                   {(() => {

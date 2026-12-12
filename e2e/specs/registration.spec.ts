@@ -35,7 +35,7 @@ test.describe("Kayıt formu", () => {
     expect(r).not.toBeNull();
     expect(r!.consultantId).toBe(c.id);
     expect(r!.source).toBe("consultant_link");
-    expect(r!.phone).toBe("+49 170 1234567");
+    expect(r!.phone).toBe("+491701234567"); // stored normalised (E.164)
     expect(r!.consentPrivacyAt).toBeTruthy();
     expect(r!.consentVersion).toBeTruthy();
     expect(r!.timezone).toBe("Europe/Berlin");

@@ -13,7 +13,8 @@ function PencilIcon() {
 /**
  * Shows a value as plain text with a pencil button. Clicking switches the cell to a small
  * form (the given fields + ✓ Kaydet / ✕ Vazgeç icon buttons); after a successful save it returns to text.
- * Esc cancels. On error the form stays open with everything the user entered.
+ * Esc cancels. On error the form stays open with everything the user entered; an action may return
+ * { error: "…" } to show its own message.
  */
 export function InlineEdit({
   action,
@@ -78,7 +79,13 @@ export function InlineEdit({
         setError(null);
         startTransition(async () => {
           try {
-            await action(fd);
+            const res = await action(fd);
+            // An action may return { error } for a validation message the admin should see.
+            const msg = res && typeof res === "object" && "error" in res ? (res as { error?: unknown }).error : undefined;
+            if (typeof msg === "string" && msg) {
+              setError(msg);
+              return;
+            }
             close();
           } catch {
             setError("Kaydedilemedi, tekrar deneyin.");

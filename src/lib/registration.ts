@@ -3,6 +3,7 @@ import type { DB } from "@/db";
 import { consultants, registrations, seminarConsultants, seminars } from "@/db/schema";
 import { choosePoolConsultant, type PoolCandidate } from "./pool";
 import { normalizeEmail, personalCode } from "./tokens";
+import { normalizePhone } from "./phone";
 
 export const CONSENT_VERSION = "2026-12-11";
 
@@ -92,6 +93,10 @@ export async function createRegistration(
 ): Promise<CreateResult> {
   const { tenantId, seminarId, input } = args;
   const emailNormalized = normalizeEmail(input.email);
+  // Store a recognisable number in one canonical form (+49…/+90…); anything else stays as typed
+  // (never reject a registration over the phone format).
+  const parsedPhone = normalizePhone(input.phone);
+  const phone = parsedPhone?.ok ? parsedPhone.e164 : input.phone?.trim() || null;
 
   const existing = await findRegistration(db, seminarId, emailNormalized);
   if (existing) return { status: "duplicate", registration: existing };
@@ -118,14 +123,14 @@ export async function createRegistration(
           lastName: input.lastName.trim(),
           email: input.email.trim(),
           emailNormalized,
-          phone: input.phone?.trim() || null,
+          phone,
           answers: input.answers ?? {},
           timezone: input.timezone || null,
           token: personalCode(),
           consentPrivacyAt: new Date(),
           consentVersion: CONSENT_VERSION,
           marketingConsent: input.marketingConsent ?? false,
-          whatsappConsent: !!(input.whatsappConsent && input.phone?.trim()),
+          whatsappConsent: !!(input.whatsappConsent && phone),
           contactConsent: input.contactConsent ?? false,
         })
         .onConflictDoNothing({ target: [registrations.seminarId, registrations.emailNormalized] })
