@@ -18,6 +18,11 @@ export type AppEnv = {
   SMTP2GO_API_KEY?: string;
   /** Defaults to the EU endpoint (data stays in the EU); tests point it at the fake inbox. */
   SMTP2GO_API_URL?: string;
+  /** Password in the SMTP2GO webhook URL (?secret=…); SMTP2GO does not sign webhooks. */
+  SMTP2GO_WEBHOOK_SECRET?: string;
+  /** Plan limits (free: 1000 / 200). 0 = no limit. Near the limit mail goes via Brevo. */
+  SMTP2GO_MONTHLY_LIMIT?: string;
+  SMTP2GO_DAILY_LIMIT?: string;
   TEST_ENV?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET?: string;
@@ -46,6 +51,9 @@ export function getEnv(): AppEnv {
     MAIL_PROVIDER: pick("MAIL_PROVIDER"),
     SMTP2GO_API_KEY: pick("SMTP2GO_API_KEY"),
     SMTP2GO_API_URL: (pick("SMTP2GO_API_URL") ?? "https://eu-api.smtp2go.com/v3").replace(/\/$/, ""),
+    SMTP2GO_WEBHOOK_SECRET: pick("SMTP2GO_WEBHOOK_SECRET"),
+    SMTP2GO_MONTHLY_LIMIT: pick("SMTP2GO_MONTHLY_LIMIT"),
+    SMTP2GO_DAILY_LIMIT: pick("SMTP2GO_DAILY_LIMIT"),
     TEST_ENV: pick("TEST_ENV"),
     TURNSTILE_SITE_KEY: pick("TURNSTILE_SITE_KEY"),
     TURNSTILE_SECRET: pick("TURNSTILE_SECRET"),

@@ -6,3 +6,4 @@ BREVO_WEBHOOK_SECRET=change-me
 # BREVO_API_KEY=xkeysib-...
 # EMAIL_FROM=seminer@example.com
 # EMAIL_FROM_NAME=Seminer
+SMTP2GO_WEBHOOK_SECRET=change-me
