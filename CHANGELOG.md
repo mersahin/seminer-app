@@ -2,6 +2,11 @@
 
 Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
+## 2026-12-12
+
+- **SMTP2GO teslim durumları**: SMTP2GO'dan giden e-postalar "Gönderilenler" ekranında artık "Gönderildi"de kalmıyor; SMTP2GO bildirimiyle **Teslim edildi**, **Geçici/Kalıcı iade**, **Spam bildirildi** ve **Engellendi** olarak güncelleniyor. Bildirimler geç veya karışık sırada gelse de durum geri gitmez (ör. teslimden sonra gelen geçici iade "Teslim edildi"yi silmez). E-posta ayrıntısında hangi servisle (SMTP2GO / Brevo) gittiği görünür.
+- **SMTP2GO limit uyarısı ve otomatik Brevo'ya geçiş**: ücretsiz pakette ayda 1.000, günde 200 e-posta sınırı var; sınır aşılınca SMTP2GO e-postayı reddediyor. Uygulama kendi gönderimlerini sayıyor: kullanım %80'i geçince yöneticilere uyarı e-postası ve durum panelinde uyarı, Gönderilenler ekranında güncel kullanım. Sınıra 5 e-posta kala gönderim kendiliğinden Brevo'ya geçer, e-posta kaybolmaz. Üst pakete geçince sınırlar `SMTP2GO_MONTHLY_LIMIT` / `SMTP2GO_DAILY_LIMIT` ile güncellenir.
+
 ## 2026-12-11
 
 - **Kayıt e-postaları artık SMTP2GO ile gidiyor** (AB sunucusu, linkler değiştirilmeden, açılma/tıklama takibi yok). Gönderen alan adı SMTP2GO'da doğrulandı (DKIM + dönüş adresi). SMTP2GO hata verirse e-posta otomatik olarak Brevo'dan gider. Testte şirket Outlook'unda gelen kutusuna düştü. Not: Hotmail/Outlook.com yeni alan adlarına (almanyada-emlak.com 30 Kasım 2026'da alındı) itibar oluşana kadar temkinli davranıyor.

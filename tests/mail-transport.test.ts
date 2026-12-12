@@ -16,6 +16,7 @@ const mail: OutgoingMail = {
 };
 
 const env = (over: Partial<AppEnv> = {}): AppEnv => ({ BREVO_API_URL: "https://brevo.test", BREVO_API_KEY: "k", ...over }) as AppEnv;
+const room = async () => true;
 const okFetch = () => vi.fn(async () => new Response(JSON.stringify({ messageId: "<brevo-1>" }), { status: 201 })) as unknown as typeof fetch;
 
 describe("mail transport", () => {
@@ -74,7 +75,7 @@ describe("mail transport", () => {
 
   it("MAIL_PROVIDER=smtp2go posts to the EU API with sender, reply-to and attachments, no link rewriting", async () => {
     const f = vi.fn(async () => new Response(JSON.stringify({ data: { succeeded: 1, failed: 0, failures: [], email_id: "s2g-1" } }), { status: 200 })) as unknown as typeof fetch;
-    const r = await deliver(mail, { env: env({ MAIL_PROVIDER: "smtp2go", SMTP2GO_API_KEY: "api-x", SMTP2GO_API_URL: "https://eu-api.smtp2go.com/v3" }), mailer: null, fetch: f });
+    const r = await deliver(mail, { env: env({ MAIL_PROVIDER: "smtp2go", SMTP2GO_API_KEY: "api-x", SMTP2GO_API_URL: "https://eu-api.smtp2go.com/v3" }), mailer: null, fetch: f, smtp2goRoom: room });
     expect(r).toEqual({ ok: true, provider: "smtp2go", messageId: "s2g-1" });
     const [url, init] = (f as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0];
     expect(url).toBe("https://eu-api.smtp2go.com/v3/email/send");
@@ -89,7 +90,7 @@ describe("mail transport", () => {
 
   it("SMTP2GO fastaccept answer (only email_id) counts as sent", async () => {
     const f = vi.fn(async () => new Response(JSON.stringify({ request_id: "r", data: { email_id: "1x-abc" } }), { status: 200 })) as unknown as typeof fetch;
-    const r = await deliver(mail, { env: env({ MAIL_PROVIDER: "smtp2go", SMTP2GO_API_KEY: "api-x", SMTP2GO_API_URL: "https://eu-api.smtp2go.com/v3" }), mailer: null, fetch: f });
+    const r = await deliver(mail, { env: env({ MAIL_PROVIDER: "smtp2go", SMTP2GO_API_KEY: "api-x", SMTP2GO_API_URL: "https://eu-api.smtp2go.com/v3" }), mailer: null, fetch: f, smtp2goRoom: room });
     expect(r).toEqual({ ok: true, provider: "smtp2go", messageId: "1x-abc" });
   });
 
@@ -99,7 +100,14 @@ describe("mail transport", () => {
         ? new Response(JSON.stringify({ data: { succeeded: 0, failed: 1, failures: ["sender not verified"] } }), { status: 200 })
         : new Response(JSON.stringify({ messageId: "<brevo-2>" }), { status: 201 }),
     ) as unknown as typeof fetch;
-    const r = await deliver(mail, { env: env({ MAIL_PROVIDER: "smtp2go", SMTP2GO_API_KEY: "api-x", SMTP2GO_API_URL: "https://eu-api.smtp2go.com/v3" }), mailer: null, fetch: f });
+    const r = await deliver(mail, { env: env({ MAIL_PROVIDER: "smtp2go", SMTP2GO_API_KEY: "api-x", SMTP2GO_API_URL: "https://eu-api.smtp2go.com/v3" }), mailer: null, fetch: f, smtp2goRoom: room });
     expect(r).toEqual({ ok: true, provider: "brevo", messageId: "<brevo-2>" });
+  });
+
+  it("hands over to Brevo when the SMTP2GO plan limit is (almost) used up", async () => {
+    const f = okFetch();
+    const r = await deliver(mail, { env: env({ MAIL_PROVIDER: "smtp2go", SMTP2GO_API_KEY: "api-x", SMTP2GO_API_URL: "https://eu-api.smtp2go.com/v3" }), mailer: null, fetch: f, smtp2goRoom: async () => false });
+    expect(r).toEqual({ ok: true, provider: "brevo", messageId: "<brevo-1>" });
+    expect((f as unknown as { mock: { calls: [string][] } }).mock.calls[0][0]).toContain("brevo.test");
   });
 });

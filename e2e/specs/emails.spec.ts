@@ -5,6 +5,7 @@ import {
   clicksOf,
   createConsultant,
   createSeminar,
+  db,
   emailRowsOf,
   failNextEmails,
   fillRegistration,
@@ -16,6 +17,8 @@ import {
   uid,
   waitForEmails,
 } from "../helpers";
+import { eq } from "drizzle-orm";
+import { emailMessages } from "../../src/db/schema";
 import { E2E } from "../env";
 
 const H = 60;
@@ -170,5 +173,57 @@ test.describe("E-posta gönderim hataları ve admin", () => {
     expect(row.deliveredAt).toBeTruthy();
     expect(row.openedAt).toBeTruthy();
     expect(row.status).toBe("opened");
+  });
+
+  test("SMTP2GO webhook teslim/iade durumlarını email_id ile işler (JSON ve form), sırası karışsa da geri gitmez", async ({ page, request }) => {
+    const s = await createSeminar();
+    const email = `smtp2go-${uid()}@e2e.test`;
+    await page.goto(`/s/${s.slug}`);
+    await fillRegistration(page, { email });
+    await submitRegistration(page);
+    await waitForEmails(email, 1, "confirmation");
+    const r = await registrationByEmail(s.id, email);
+    // As if SMTP2GO had sent it: the send API returns email_id, stored as provider_message_id.
+    const emailId = `1v${uid()}-${uid()}-Ab`;
+    await db.update(emailMessages).set({ providerMessageId: emailId }).where(eq(emailMessages.registrationId, r!.id));
+    const url = `/api/smtp2go/webhook?secret=${E2E.webhookSecret}`;
+
+    expect((await request.post(`/api/smtp2go/webhook?secret=yanlis`, { data: { event: "delivered", email_id: emailId } })).status()).toBe(403);
+    // processed is ignored; delivered as form-encoded (one of SMTP2GO's two body formats).
+    expect((await request.post(url, { data: { event: "processed", email_id: emailId } })).status()).toBe(200);
+    expect((await request.post(url, { form: { event: "delivered", email_id: emailId, rcpt: email, time: "2026-12-12T06:00:00Z" } })).status()).toBe(200);
+    let [row] = await emailRowsOf(r!.id);
+    expect(row.status).toBe("delivered");
+    expect(row.deliveredAt?.toISOString()).toBe("2026-12-12T06:00:00.000Z");
+
+    // A late soft bounce must not hide the delivery; a spam complaint always shows.
+    await request.post(url, { data: { event: "bounce", bounce: "soft", email_id: emailId } });
+    [row] = await emailRowsOf(r!.id);
+    expect(row.status).toBe("delivered");
+    await request.post(url, { data: { event: "spam", email_id: emailId } });
+    [row] = await emailRowsOf(r!.id);
+    expect(row.status).toBe("spam");
+
+    await adminLogin(page);
+    await page.goto(`/admin/emails/sent?status=problem`);
+    await expect(page.locator("tr", { hasText: email }).getByText("Spam bildirildi")).toBeVisible();
+    await page.locator("tr", { hasText: email }).getByRole("link", { name: "Görüntüle" }).click();
+    await page.waitForURL(/\/admin\/emails\/sent\/[0-9a-f-]{36}$/);
+    await expect(page.getByText(/· SMTP2GO/)).toBeVisible();
+  });
+
+  test("SMTP2GO hard bounce kalıcı iade olarak görünür", async ({ page, request }) => {
+    const s = await createSeminar();
+    const email = `smtp2go-hb-${uid()}@e2e.test`;
+    await page.goto(`/s/${s.slug}`);
+    await fillRegistration(page, { email });
+    await submitRegistration(page);
+    await waitForEmails(email, 1, "confirmation");
+    const r = await registrationByEmail(s.id, email);
+    const emailId = `1v${uid()}-${uid()}-Hb`;
+    await db.update(emailMessages).set({ providerMessageId: emailId }).where(eq(emailMessages.registrationId, r!.id));
+    await request.post(`/api/smtp2go/webhook?secret=${E2E.webhookSecret}`, { data: { event: "bounce", bounce: "hard", email_id: emailId, host: "mx.example" } });
+    const [row] = await emailRowsOf(r!.id);
+    expect(row.status).toBe("hard_bounce");
   });
 });
