@@ -4,7 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { emailMessages, registrations, seminars } from "@/db/schema";
 import { getTenant } from "@/lib/data";
-import { kindLabel, statusLabel } from "@/lib/email-log";
+import { kindLabel, providerOf, statusLabel } from "@/lib/email-log";
 import { effectiveSteps } from "@/lib/reminders";
 import { formatInZone } from "@/lib/time";
 
@@ -22,6 +22,7 @@ export default async function SentEmailPage({ params }: PageProps<"/admin/emails
       bodyHtml: emailMessages.bodyHtml,
       createdAt: emailMessages.createdAt,
       sentAt: emailMessages.sentAt,
+      providerMessageId: emailMessages.providerMessageId,
       deliveredAt: emailMessages.deliveredAt,
       openedAt: emailMessages.openedAt,
       clickedAt: emailMessages.clickedAt,
@@ -48,7 +49,7 @@ export default async function SentEmailPage({ params }: PageProps<"/admin/emails
         <div><span className="text-zinc-500">Tür:</span> {kindLabel(m.kind, effectiveSteps(tenant.reminderSteps))}</div>
         <div><span className="text-zinc-500">Durum:</span> <b>{st.label}</b>{m.error ? ` · ${m.error}` : ""}</div>
         <div><span className="text-zinc-500">Oluşturuldu:</span> {t(m.createdAt)}</div>
-        <div><span className="text-zinc-500">Gönderildi:</span> {t(m.sentAt)}</div>
+        <div><span className="text-zinc-500">Gönderildi:</span> {t(m.sentAt)}{m.providerMessageId && providerOf(m.providerMessageId) ? ` · ${providerOf(m.providerMessageId)}` : ""}</div>
         <div><span className="text-zinc-500">Teslim:</span> {t(m.deliveredAt)}</div>
         <div><span className="text-zinc-500">Açıldı / tıklandı:</span> {t(m.openedAt)} / {t(m.clickedAt)}</div>
       </section>
