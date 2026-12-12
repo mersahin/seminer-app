@@ -5,6 +5,8 @@ import { emailMessages, registrations, seminars } from "@/db/schema";
 import { getTenant } from "@/lib/data";
 import { kindLabel, STATUS_LABELS, statusLabel } from "@/lib/email-log";
 import { effectiveSteps } from "@/lib/reminders";
+import { getEnv } from "@/lib/env";
+import { smtp2goShare, smtp2goUsage } from "@/lib/smtp2go-quota";
 import { formatInZone } from "@/lib/time";
 
 const PAGE = 50;
@@ -58,6 +60,8 @@ export default async function SentEmailsPage({ searchParams }: PageProps<"/admin
     .limit(100);
 
   const total = rows[0]?.total ?? 0;
+  const usage = getEnv().MAIL_PROVIDER === "smtp2go" ? await smtp2goUsage(getDb()).catch(() => null) : null;
+  const usageShare = usage ? smtp2goShare(usage) : 0;
   const steps = effectiveSteps(tenant.reminderSteps);
   const href = (p: number) => {
     const u = new URLSearchParams(Object.entries({ q: search, kind, status, seminar: seminarId, page: String(p) }).filter(([, v]) => v && v !== "1"));
@@ -69,7 +73,14 @@ export default async function SentEmailsPage({ searchParams }: PageProps<"/admin
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Gönderilen e-postalar</h1>
-          <p className="text-sm text-ink-soft">Sistemin gönderdiği tüm e-postalar (en yeni üstte). Durum Brevo&apos;dan gelen bildirimlerle güncellenir.</p>
+          <p className="text-sm text-ink-soft">Sistemin gönderdiği tüm e-postalar (en yeni üstte). Durum (teslim edildi, iade, spam) e-posta servisinden (SMTP2GO, yedekte Brevo) gelen bildirimlerle güncellenir.</p>
+          {usage && (
+            <p data-testid="smtp2go-usage" className={`mt-1 text-sm ${usageShare >= 0.8 ? "font-semibold text-red-700" : "text-ink-soft"}`}>
+              SMTP2GO kullanımı: son 30 gün {usage.month}{usage.monthlyLimit ? ` / ${usage.monthlyLimit}` : ""}
+              {usage.dailyLimit ? ` · son 24 saat ${usage.day} / ${usage.dailyLimit}` : ""}
+              {usageShare >= 0.8 ? " · limit dolmak üzere, limitte gönderim Brevo'ya geçer" : ""}
+            </p>
+          )}
         </div>
         <Link href="/admin/emails" className="btn-secondary">E-posta şablonları</Link>
       </div>

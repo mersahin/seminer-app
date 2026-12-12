@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { DB } from "@/db";
 import { opsState } from "@/db/schema";
 import { getEnv } from "./env";
+import { smtp2goShare, smtp2goUsage } from "./smtp2go-quota";
 import { APP_VERSION } from "./version";
 
 /** Ops state helpers (heartbeats, alert de-dup, last backup). */
@@ -70,7 +71,7 @@ export async function runChecks(db: DB, opts: { tenantId: string; now?: Date }):
     ok: mail.failed === 0,
     severity: "critical",
     title: "E-posta gönderimi başarısız",
-    detail: `Son 1 saatte ${mail.failed} e-posta gönderilemedi (Brevo API hatası). Admin > Kayıtlar'da ayrıntı.`,
+    detail: `Son 1 saatte ${mail.failed} e-posta gönderilemedi (e-posta servisi hata verdi). Admin > Gönderilen e-postalar'da ayrıntı.`,
   });
   checks.push({
     id: "email.bounced",
@@ -86,6 +87,25 @@ export async function runChecks(db: DB, opts: { tenantId: string; now?: Date }):
       severity: "critical",
       title: "E-posta gönderimi kapalı",
       detail: "BREVO_API_KEY tanımlı değil, kayıt e-postaları gitmiyor.",
+    });
+  }
+
+  // 3b. SMTP2GO plan limit (free: 1000/month, 200/day). SMTP2GO mails its own 80 % notice only to
+  // the account login; this one reaches the admins and says what happens next.
+  if (env.MAIL_PROVIDER === "smtp2go" && env.TEST_ENV !== "1") {
+    const u = await smtp2goUsage(db, now, env);
+    const share = smtp2goShare(u);
+    metrics.smtp2go = u;
+    const parts = [
+      u.monthlyLimit > 0 ? `son 30 gün ${u.month}/${u.monthlyLimit}` : `son 30 gün ${u.month}`,
+      u.dailyLimit > 0 ? `son 24 saat ${u.day}/${u.dailyLimit}` : null,
+    ].filter(Boolean);
+    checks.push({
+      id: "email.smtp2go_quota",
+      ok: share < 0.8,
+      severity: share >= 0.95 ? "critical" : "warning",
+      title: "SMTP2GO gönderim limiti dolmak üzere",
+      detail: `SMTP2GO kullanımı: ${parts.join(", ")} (%${Math.round(share * 100)}). Limite 5 e-posta kala gönderim otomatik olarak Brevo'ya geçer (Brevo linkleri Outlook'ta spam'e düşebilir). Kalıcı çözüm: SMTP2GO'da üst pakete geçip SMTP2GO_MONTHLY_LIMIT / SMTP2GO_DAILY_LIMIT değerlerini güncellemek.`,
     });
   }
 

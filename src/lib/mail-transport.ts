@@ -1,6 +1,8 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { getEnv, type AppEnv } from "./env";
+import { getDb } from "@/db";
 import { log } from "./log";
+import { smtp2goHasRoom, smtp2goUsage } from "./smtp2go-quota";
 
 /**
  * One place that hands an email to a provider.
@@ -13,6 +15,7 @@ import { log } from "./log";
  *    (…sendibt2.com/tr/cl/…), which Outlook/Hotmail and company Exchange filters treat as a spam
  *    signal and Brevo cannot switch off.
  * If the primary provider refuses a message we fall back to Brevo so the email still goes out.
+ * SMTP2GO also hands over to Brevo shortly before its plan limit (see smtp2go-quota.ts).
  */
 
 export type MailAddress = { email: string; name?: string };
@@ -50,7 +53,26 @@ export type CfMailer = {
   }): Promise<{ messageId: string }>;
 };
 
-export type TransportDeps = { env?: AppEnv; mailer?: CfMailer | null; fetch?: typeof fetch };
+export type TransportDeps = {
+  env?: AppEnv;
+  mailer?: CfMailer | null;
+  fetch?: typeof fetch;
+  /** Whether the SMTP2GO plan still has room (default: counts our own sends). */
+  smtp2goRoom?: () => Promise<boolean>;
+};
+
+/** True unless we know the SMTP2GO plan limit is (almost) used up. Errors count as "room". */
+async function smtp2goRoomDefault(env: AppEnv): Promise<boolean> {
+  try {
+    const u = await smtp2goUsage(getDb(), new Date(), env);
+    if (smtp2goHasRoom(u)) return true;
+    log.error("smtp2go plan limit reached, sending via Brevo", { ...u });
+    return false;
+  } catch (e) {
+    log.error("smtp2go usage check failed", { error: e });
+    return true;
+  }
+}
 
 function cfMailer(): CfMailer | null {
   try {
@@ -166,14 +188,17 @@ export async function deliver(m: OutgoingMail, deps: TransportDeps = {}): Promis
       log.error("MAIL_PROVIDER=cloudflare but no MAILER binding", { fallback: brevoReady ? "brevo" : "none" });
     }
   } else if (primary === "smtp2go") {
-    if (env.SMTP2GO_API_KEY) {
+    // Over the plan limit SMTP2GO rejects mail (often only later, after fastaccept), so switch to
+    // Brevo before we get there. Without Brevo we still try SMTP2GO.
+    const room = !brevoReady || (await (deps.smtp2goRoom ?? (() => smtp2goRoomDefault(env)))());
+    if (env.SMTP2GO_API_KEY && room) {
       try {
         return { ok: true, provider: "smtp2go", messageId: await viaSmtp2go(env, f, m) };
       } catch (e) {
         log.error("smtp2go email failed", { error: e, fallback: brevoReady ? "brevo" : "none" });
         if (!brevoReady) throw e;
       }
-    } else {
+    } else if (!env.SMTP2GO_API_KEY) {
       log.error("MAIL_PROVIDER=smtp2go but no SMTP2GO_API_KEY", { fallback: brevoReady ? "brevo" : "none" });
     }
   }
