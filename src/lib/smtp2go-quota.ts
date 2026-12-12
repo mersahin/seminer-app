@@ -21,8 +21,9 @@ export function smtp2goLimits(env: AppEnv = getEnv()) {
 export async function smtp2goUsage(db: DB, now = new Date(), env: AppEnv = getEnv()): Promise<Smtp2goUsage> {
   const day = new Date(now.getTime() - 24 * 3600_000).toISOString();
   const month = new Date(now.getTime() - 30 * 24 * 3600_000).toISOString();
+  // "day" and "month" are SQL keywords: as column labels they need AS, otherwise a syntax error.
   const [r] = await db.execute<{ day: number; month: number }>(sql`
-    select count(*) filter (where sent_at > ${day}::timestamptz)::int day, count(*)::int month
+    select count(*) filter (where sent_at > ${day}::timestamptz)::int as day, count(*)::int as month
     from email_messages
     where sent_at > ${month}::timestamptz and provider_message_id is not null and provider_message_id not like '<%'
   `);

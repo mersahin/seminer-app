@@ -5,6 +5,7 @@ import { createDb, type DB } from "@/db";
 import { auditLog, emailMessages, opsState, registrations, seminars, tenants } from "@/db/schema";
 import { alertsFor, runChecks } from "@/lib/ops";
 import { audit } from "@/lib/audit";
+import { smtp2goUsage } from "@/lib/smtp2go-quota";
 
 const url = process.env.TEST_DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -73,4 +74,23 @@ d("ops checks + alerts (Postgres)", () => {
     // invalid uuid makes the insert fail: audit must swallow it
     await expect(audit({ actor: { type: "admin", id: "not-a-uuid", email: "x@y.de", tenantId }, action: "x" })).resolves.toBeUndefined();
   });
+
+  it("smtp2go usage query runs (regression: bare 'day'/'month' labels were a syntax error)", async () => {
+    const u = await smtp2goUsage(db, new Date(), {} as never);
+    expect(u).toMatchObject({ day: expect.any(Number), month: expect.any(Number) });
+  });
+
+  it("runChecks survives with MAIL_PROVIDER=smtp2go", async () => {
+    const prev = process.env.MAIL_PROVIDER;
+    process.env.MAIL_PROVIDER = "smtp2go";
+    try {
+      const { checks } = await runChecks(db, { tenantId });
+      expect(checks.find((c) => c.id === "email.smtp2go_quota")).toBeTruthy();
+      expect(checks.find((c) => c.id === "check.smtp2go_quota")).toBeUndefined();
+    } finally {
+      if (prev === undefined) delete process.env.MAIL_PROVIDER;
+      else process.env.MAIL_PROVIDER = prev;
+    }
+  });
 });
+
