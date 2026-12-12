@@ -16,6 +16,7 @@ import { defaultTemplate, isTemplateKind, kindInfo, resolveTemplate, sanitizeTem
 import { syncSeminarConsultants } from "@/lib/registration";
 import { BUILTIN_STEPS, normalizeSteps } from "@/lib/reminders";
 import { deleteConsultant, restoreConsultant } from "@/lib/consultants";
+import { deleteSeminar, PERMANENT_CONFIRM_WORD, restoreSeminar } from "@/lib/seminar-delete";
 import { notifyConsultants, sendConsultantNoticeTest } from "@/lib/consultant-notice";
 import { isValidTimeZone, zonedLocalToUtc } from "@/lib/time";
 import { slugify } from "@/lib/tokens";
@@ -108,7 +109,7 @@ async function slugAvailability(db: ReturnType<typeof getDb>, tenantId: string, 
   return { clash: clash ? { title: clash.title, status: clash.status } : undefined, free };
 }
 
-export type SlugCheck = { slug: string; auto: boolean; ok: boolean; takenBy?: string; archived?: boolean; willUse?: string; suggestion?: string };
+export type SlugCheck = { slug: string; auto: boolean; ok: boolean; takenBy?: string; archived?: boolean; deleted?: boolean; willUse?: string; suggestion?: string };
 
 /** Live check for the seminar form: which link will this seminar get? */
 export async function checkSlugAction(input: { slug: string; title: string; id?: string }): Promise<SlugCheck> {
@@ -125,6 +126,7 @@ export async function checkSlugAction(input: { slug: string; title: string; id?:
     ok: !typed,
     takenBy: clash.title,
     archived: clash.status === "archived",
+    deleted: clash.status === "deleted",
     willUse: typed ? undefined : free,
     suggestion: free,
   };
@@ -153,7 +155,7 @@ export async function saveSeminarAction(_: FormState, form: FormData): Promise<F
       if (!typedSlug && free) slug = free;
       else
         return {
-          error: `“${slug}” bağlantı adresi zaten “${clash.title}” seminerinde kullanılıyor${clash.status === "archived" ? " (arşivde)" : ""}. Slug alanına farklı bir adres yazın${free ? `, örneğin ${free}` : ""}. Girdiğiniz bilgiler korunuyor.`,
+          error: `“${slug}” bağlantı adresi zaten “${clash.title}” seminerinde kullanılıyor${clash.status === "archived" ? " (arşivde)" : clash.status === "deleted" ? " (Silinenlerde; kalıcı silerseniz adres boşalır)" : ""}. Slug alanına farklı bir adres yazın${free ? `, örneğin ${free}` : ""}. Girdiğiniz bilgiler korunuyor.`,
         };
     }
     const values = {
@@ -239,6 +241,45 @@ export async function duplicateSeminarAction(form: FormData) {
   await syncSeminarConsultants(db, tenant.id, row.id);
   await audit({ actor: adminActor(me), action: "seminar.duplicate", entityType: "seminar", entityId: row.id, details: { from: s.id } });
   redirect(`/admin/seminars/${row.id}/edit`);
+}
+
+/** Bulk delete from the seminar list: each one is removed (no data) or moved to "Silinenler" (with data). One at a time (DB limit). */
+export async function bulkDeleteSeminarsAction(form: FormData) {
+  const me = await requireAdmin();
+  const tenant = await getTenant();
+  const db = getDb();
+  const ids = [...new Set(form.getAll("ids").map(String))].slice(0, 200);
+  const permanent = form.get("permanent") === "on" && str(form, "confirm").toLocaleUpperCase("tr") === PERMANENT_CONFIRM_WORD;
+  let removed = 0;
+  let trashed = 0;
+  for (const id of ids) {
+    const r = await deleteSeminar(db, tenant.id, id, { permanent });
+    if (r.result === "not_found") continue;
+    if (r.result === "removed") removed++;
+    else trashed++;
+    await audit({
+      actor: adminActor(me),
+      action: r.result === "removed" ? "seminar.purge" : "seminar.delete",
+      level: "warn",
+      entityType: "seminar",
+      entityId: id,
+      details: { result: r.result, title: r.title, prevStatus: r.prevStatus, registrations: r.regs, clicks: r.clicks, permanent, bulk: true },
+    });
+  }
+  revalidatePath("/admin");
+  const view = str(form, "view") === "trash" ? "view=trash&" : "";
+  redirect(`/admin?${view}done=bulk&removed=${removed}&trashed=${trashed}`);
+}
+
+/** Restores a seminar from "Silinenler" with its previous status. */
+export async function restoreSeminarAction(form: FormData) {
+  const me = await requireAdmin();
+  const tenant = await getTenant();
+  const id = str(form, "id");
+  const status = await restoreSeminar(getDb(), tenant.id, id);
+  await audit({ actor: adminActor(me), action: "seminar.restore", entityType: "seminar", entityId: id, details: { ok: !!status, status } });
+  revalidatePath("/admin");
+  redirect(status ? `/admin/seminars/${id}?restored=1` : "/admin?view=trash");
 }
 
 export async function updatePoolMemberAction(form: FormData) {
@@ -571,7 +612,7 @@ export async function saveEmailTemplateAction(_: FormState, form: FormData): Pro
         await db
           .select()
           .from(seminars)
-          .where(and(eq(seminars.tenantId, tenant.id), sql`${seminars.status} <> 'draft'`))
+          .where(and(eq(seminars.tenantId, tenant.id), sql`${seminars.status} not in ('draft', 'deleted')`))
           .orderBy(sql`abs(extract(epoch from ${seminars.startsAt} - now()))`)
           .limit(1)
       )[0] ??

@@ -11,7 +11,7 @@ export async function previewSeminar(tenantId: string, locale: string): Promise<
   const [s] = await getDb()
     .select()
     .from(seminars)
-    .where(and(eq(seminars.tenantId, tenantId), sql`${seminars.status} <> 'draft'`))
+    .where(and(eq(seminars.tenantId, tenantId), sql`${seminars.status} not in ('draft', 'deleted')`))
     .orderBy(sql`abs(extract(epoch from ${seminars.startsAt} - now()))`)
     .limit(1);
   return s ? { ...s, locale } : sampleSeminar(locale);

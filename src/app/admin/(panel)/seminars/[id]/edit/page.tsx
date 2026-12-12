@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { SeminarForm } from "@/components/admin/SeminarForm";
 import { getDb } from "@/db";
 import { seminars } from "@/db/schema";
@@ -11,6 +11,7 @@ export default async function EditSeminar({ params }: PageProps<"/admin/seminars
   const tenant = await getTenant();
   const [s] = await getDb().select().from(seminars).where(and(eq(seminars.id, id), eq(seminars.tenantId, tenant.id))).limit(1);
   if (!s) notFound();
+  if (s.status === "deleted") redirect(`/admin/seminars/${s.id}`);
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">Semineri düzenle</h1>

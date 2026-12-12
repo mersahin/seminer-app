@@ -2,6 +2,10 @@
 
 Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
+## 2026-12-12
+
+- **Seminer silme (test seminerleri için)**: Seminerler listesinde her satırın başında seçim kutusu, üstte **"Seçilenleri sil"** ve **"Verisi olmayanları seç"**; satırda ve seminer sayfasında **"Sil"**. Onay penceresi her seminer için ne olacağını yazar. Kaydı ve link tıklaması olmayan seminer (ör. hiç paylaşılmamış taslak) tamamen silinir, link adresi tekrar kullanılabilir. Kaydı olan seminer **"Silinenler"** bölümüne taşınır: linkleri kapanır, hatırlatma gitmez, listede ve istatistiklerde görünmez, kayıtlar silinmez; "geri al" ile eski durumuna (yayında/taslak/arşiv) döner. Kayıtlarıyla birlikte **kalıcı silmek** için pencerede "kalıcı sil" işaretlenip **SİL** yazılır (Silinenler'den de yapılabilir). Her silme ve geri alma işlem kaydına yazılır.
+
 ## 2026-12-11
 
 - **Kayıt e-postaları artık SMTP2GO ile gidiyor** (AB sunucusu, linkler değiştirilmeden, açılma/tıklama takibi yok). Gönderen alan adı SMTP2GO'da doğrulandı (DKIM + dönüş adresi). SMTP2GO hata verirse e-posta otomatik olarak Brevo'dan gider. Testte şirket Outlook'unda gelen kutusuna düştü. Not: Hotmail/Outlook.com yeni alan adlarına (almanyada-emlak.com 30 Kasım 2026'da alındı) itibar oluşana kadar temkinli davranıyor.

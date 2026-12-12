@@ -6,11 +6,14 @@ import {
   deleteRegistrationAction,
   reassignRegistrationAction,
   resendEmailAction,
+  restoreSeminarAction,
   updatePoolMemberAction,
 } from "@/app/admin/actions";
 import { CopyButton } from "@/components/CopyButton";
 import { ClearFormDrafts } from "@/components/formDraft";
 import { SelectAll } from "@/components/admin/SelectAll";
+import { SeminarDeleteButton } from "@/components/admin/SeminarDeleteDialog";
+import { PERMANENT_CONFIRM_WORD } from "@/lib/seminar-delete";
 import { effectiveSteps, reminderSchedule } from "@/lib/reminders";
 import { getDb } from "@/db";
 import { consultants, registrations, seminars } from "@/db/schema";
@@ -92,17 +95,30 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
 
   const savedRaw = (await searchParams).saved;
   const savedDraft = typeof savedRaw === "string" && savedRaw.startsWith("seminar:") ? savedRaw : null;
+  const restored = (await searchParams).restored === "1";
+  const deleted = s.status === "deleted";
+  const totalClicks = funnel.clicks ?? 0;
 
   return (
     <div className="space-y-8">
       {savedDraft && <ClearFormDrafts keys={[savedDraft]} />}
+      {restored && <div className="rounded-lg bg-green-50 p-3 text-sm text-green-800">Seminer geri alındı ({s.status === "published" ? "yayında" : s.status === "archived" ? "arşivde" : "taslak"}).</div>}
+      {deleted && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+          <span>Bu seminer silindi (Silinenler): linkleri kapalı, hatırlatma gitmez, listede görünmez. Kayıtlar duruyor.</span>
+          <form action={restoreSeminarAction}>
+            <input type="hidden" name="id" value={s.id} />
+            <button className="btn-secondary py-1 text-sm">Geri al</button>
+          </form>
+        </div>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">{s.title}</h1>
           <p className="text-zinc-600">{formatInZone(s.startsAt, tz)} ({tz}) · {s.durationMinutes} dk</p>
           <p className="mt-1 text-sm">
             <span className={`rounded px-2 py-0.5 ${s.status === "published" ? "bg-green-100 text-green-800" : "bg-zinc-200 text-zinc-700"}`}>
-              {s.status === "published" ? "Yayında" : s.status === "draft" ? "Taslak: linkler kapalı" : "Arşiv"}
+              {s.status === "published" ? "Yayında" : s.status === "draft" ? "Taslak: linkler kapalı" : deleted ? "Silindi: linkler kapalı" : "Arşiv"}
             </span>
             <span className="ml-2 text-zinc-600">Şu an: {phaseLabel[phase]}</span>
           </p>
@@ -116,6 +132,11 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
             Kopyala (şablon)
           </Link>
           <a href={`/s/${s.slug}`} target="_blank" className="btn-secondary">Sayfayı aç ↗</a>
+          <SeminarDeleteButton
+            confirmWord={PERMANENT_CONFIRM_WORD}
+            seminar={{ id: s.id, title: s.title, status: s.status, regs: total, clicks: totalClicks }}
+            className="btn-secondary text-red-700"
+          />
         </div>
       </div>
 

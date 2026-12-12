@@ -152,6 +152,7 @@ export async function tenantDaily(db: DB, tenantId: string, timeZone: string, da
       count(*) filter (where source = 'pool') pool
     from registrations
     where tenant_id = ${tenantId} and created_at > now() - make_interval(days => ${days})
+      and seminar_id not in (select id from seminars where status = 'deleted')
     group by 1 order by 1
   `);
   const today = todayIn(timeZone);
@@ -160,7 +161,7 @@ export async function tenantDaily(db: DB, tenantId: string, timeZone: string, da
   return fillDays(rows, from.toISOString().slice(0, 10), today);
 }
 
-export type Funnel = { views: number; regs: number; joined: number; booked: number };
+export type Funnel = { views: number; regs: number; joined: number; booked: number; /** All link clicks (any action). */ clicks?: number };
 
 export async function seminarFunnel(db: DB, seminarId: string): Promise<Funnel> {
   const [r] = await db.execute<Record<string, unknown>>(sql`
@@ -168,7 +169,8 @@ export async function seminarFunnel(db: DB, seminarId: string): Promise<Funnel> 
       (select count(*) from link_clicks where seminar_id = ${seminarId} and action in ('form','quick_form')) views,
       (select count(*) from registrations where seminar_id = ${seminarId}) regs,
       (select count(distinct coalesce(registration_id::text, id::text)) from link_clicks where seminar_id = ${seminarId} and action = 'meeting') joined,
-      (select count(distinct coalesce(registration_id::text, id::text)) from link_clicks where seminar_id = ${seminarId} and action = 'booking') booked
+      (select count(distinct coalesce(registration_id::text, id::text)) from link_clicks where seminar_id = ${seminarId} and action = 'booking') booked,
+      (select count(*) from link_clicks where seminar_id = ${seminarId}) clicks
   `);
-  return { views: num(r?.views), regs: num(r?.regs), joined: num(r?.joined), booked: num(r?.booked) };
+  return { views: num(r?.views), regs: num(r?.regs), joined: num(r?.joined), booked: num(r?.booked), clicks: num(r?.clicks) };
 }
