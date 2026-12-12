@@ -125,7 +125,7 @@ export async function runChecks(db: DB, opts: { tenantId: string; now?: Date; ba
     });
   }
 
-  // 3b. SMTP2GO plan limit (free: 1000/month, 200/day). SMTP2GO mails its own 80 % notice only to
+  // 3b. SMTP2GO plan limit (Admin > Ayarlar; default Starter 10000/month, no daily cap). SMTP2GO mails its own 80 % notice only to
   // the account login; this one reaches the admins and says what happens next.
   if (env.MAIL_PROVIDER === "smtp2go" && env.TEST_ENV !== "1") {
     // One broken optional check must not blind all the others: report it as its own finding.
@@ -142,7 +142,7 @@ export async function runChecks(db: DB, opts: { tenantId: string; now?: Date; ba
         ok: share < 0.8,
         severity: share >= 0.95 ? "critical" : "warning",
         title: "SMTP2GO gönderim limiti dolmak üzere",
-        detail: `SMTP2GO kullanımı: ${parts.join(", ")} (%${Math.round(share * 100)}). Limite 5 e-posta kala gönderim otomatik olarak Brevo'ya geçer (Brevo linkleri Outlook'ta spam'e düşebilir). Kalıcı çözüm: SMTP2GO'da üst pakete geçip SMTP2GO_MONTHLY_LIMIT / SMTP2GO_DAILY_LIMIT değerlerini güncellemek.`,
+        detail: `SMTP2GO kullanımı: ${parts.join(", ")} (%${Math.round(share * 100)}). Limite 5 e-posta kala gönderim otomatik olarak Brevo'ya geçer (Brevo linkleri Outlook'ta spam'e düşebilir). Paket yükseltildiyse limitleri Ayarlar > SMTP2GO paket limitleri bölümünden güncelleyin.`,
       });
     } catch (e) {
       checks.push({ id: "check.smtp2go_quota", ok: false, severity: "warning", title: "SMTP2GO limit kontrolü çalışmadı", detail: errorText(e) });

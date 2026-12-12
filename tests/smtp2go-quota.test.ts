@@ -4,8 +4,12 @@ import type { AppEnv } from "../src/lib/env";
 import { providerOf } from "../src/lib/email-log";
 
 describe("smtp2go quota", () => {
-  it("defaults to the free plan and reads overrides (0 = no limit)", () => {
-    expect(smtp2goLimits({} as AppEnv)).toEqual({ monthlyLimit: 1000, dailyLimit: 200 });
+  it("defaults to the Starter plan, reads env and admin overrides (0 = no limit)", () => {
+    expect(smtp2goLimits({} as AppEnv)).toEqual({ monthlyLimit: 10000, dailyLimit: 0 });
+    expect(smtp2goLimits({ SMTP2GO_MONTHLY_LIMIT: "1000", SMTP2GO_DAILY_LIMIT: "200" } as AppEnv)).toEqual({ monthlyLimit: 1000, dailyLimit: 200 });
+    // Admin setting wins over env; junk values fall through.
+    expect(smtp2goLimits({ SMTP2GO_MONTHLY_LIMIT: "1000", SMTP2GO_DAILY_LIMIT: "200" } as AppEnv, { monthlyLimit: 20000, dailyLimit: 0 })).toEqual({ monthlyLimit: 20000, dailyLimit: 0 });
+    expect(smtp2goLimits({} as AppEnv, { monthlyLimit: -1, dailyLimit: "x" })).toEqual({ monthlyLimit: 10000, dailyLimit: 0 });
     expect(smtp2goLimits({ SMTP2GO_MONTHLY_LIMIT: "10000", SMTP2GO_DAILY_LIMIT: "0" } as AppEnv)).toEqual({ monthlyLimit: 10000, dailyLimit: 0 });
   });
   it("stops just before a limit", () => {
