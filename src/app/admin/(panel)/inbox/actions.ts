@@ -8,7 +8,6 @@ import { requireAdmin } from "@/lib/auth";
 import { adminActor, audit } from "@/lib/audit";
 import { getTenant } from "@/lib/data";
 import { senderFor } from "@/lib/email";
-import { getEnv } from "@/lib/env";
 import { sendInboxReply } from "@/lib/inbox";
 import { formatInZone } from "@/lib/time";
 
@@ -21,7 +20,6 @@ export async function replyAction(_: ReplyState, form: FormData): Promise<ReplyS
   const tenant = await getTenant();
   const threadId = String(form.get("threadId") ?? "");
   if (!isId(threadId)) return { error: "Geçersiz konuşma." };
-  const env = getEnv();
   const r = await sendInboxReply({
     db: getDb(),
     tenant,
@@ -29,7 +27,6 @@ export async function replyAction(_: ReplyState, form: FormData): Promise<ReplyS
     threadId,
     text: String(form.get("text") ?? ""),
     sender: senderFor(tenant),
-    brevo: { apiKey: env.BREVO_API_KEY, apiUrl: env.BREVO_API_URL! },
     formatDate: (d) => formatInZone(d, "Europe/Berlin"),
   });
   await audit({

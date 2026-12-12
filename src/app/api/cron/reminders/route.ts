@@ -120,7 +120,8 @@ export async function GET(req: Request) {
     result[f.kind] = sent;
   }
   // DSGVO retention: registrations 12 months after their seminar, link clicks after 90 days,
-  // audit log after 12 months (security logs, Art. 32), digests/heartbeats are tiny ops rows.
+  // audit log after 12 months (security logs, Art. 32), info@ inbox copies 12 months after the last
+  // message of their conversation (the forwarded original stays in the team mailbox), digests/heartbeats are tiny ops rows.
   const purged = await db.execute(sql`
     with old_regs as (
       delete from registrations r using seminars s
@@ -130,13 +131,18 @@ export async function GET(req: Request) {
       delete from link_clicks where created_at < now() - interval '90 days' returning id
     ), old_audit as (
       delete from audit_log where created_at < now() - interval '12 months' returning id
+    ), old_inbox as (
+      delete from inbox_messages where thread_id in (
+        select thread_id from inbox_messages group by thread_id having max(created_at) < now() - interval '12 months'
+      ) returning id
     )
-    select (select count(*)::int from old_regs) regs, (select count(*)::int from old_clicks) clicks, (select count(*)::int from old_audit) audit
+    select (select count(*)::int from old_regs) regs, (select count(*)::int from old_clicks) clicks, (select count(*)::int from old_audit) audit,
+           (select count(*)::int from old_inbox) inbox
   `);
   const summary = { ...result, purged: purged[0] };
   await setState(db, "cron.reminders", summary);
-  const p = purged[0] as { regs: number; clicks: number; audit: number };
-  if (Object.values(result).some((n) => n > 0) || p.regs || p.clicks || p.audit) {
+  const p = purged[0] as { regs: number; clicks: number; audit: number; inbox: number };
+  if (Object.values(result).some((n) => n > 0) || p.regs || p.clicks || p.audit || p.inbox) {
     await audit({ actor: { type: "system", tenantId: tenant.id }, action: "cron.reminders", details: summary });
   }
   log.info("cron reminders done", summary);

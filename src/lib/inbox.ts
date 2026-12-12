@@ -2,6 +2,7 @@ import PostalMime from "postal-mime";
 import { and, count, eq, inArray, isNull } from "drizzle-orm";
 import { getDb, type DB } from "@/db";
 import { inboxMessages, type InboxAttachment, type tenants } from "@/db/schema";
+import { deliver, type TransportDeps } from "./mail-transport";
 
 type Tenant = typeof tenants.$inferSelect;
 
@@ -32,6 +33,13 @@ export type ParsedInbound = {
   htmlBody: string | null;
   attachments: InboxAttachment[];
 };
+
+/** Date header of a raw message (used when importing old mail). */
+export async function headerDate(raw: ArrayBuffer | string): Promise<Date | null> {
+  const m = await PostalMime.parse(raw);
+  const d = m.date ? new Date(m.date) : null;
+  return d && !Number.isNaN(d.getTime()) ? d : null;
+}
 
 const size = (c: ArrayBuffer | Uint8Array | string) => (typeof c === "string" ? c.length : c.byteLength);
 
@@ -79,7 +87,12 @@ async function findThread(db: DB, tenantId: string, p: ParsedInbound): Promise<s
 }
 
 /** Store one incoming mail. A redelivery of the same Message-ID is not stored twice. */
-export async function storeInbound(db: DB, tenantId: string, p: ParsedInbound): Promise<{ id: string; threadId: string; duplicate: boolean }> {
+export async function storeInbound(
+  db: DB,
+  tenantId: string,
+  p: ParsedInbound,
+  opts: { createdAt?: Date | null; read?: boolean; imported?: boolean } = {},
+): Promise<{ id: string; threadId: string; duplicate: boolean }> {
   if (p.messageId) {
     const [dup] = await db
       .select({ id: inboxMessages.id, threadId: inboxMessages.threadId })
@@ -90,8 +103,64 @@ export async function storeInbound(db: DB, tenantId: string, p: ParsedInbound): 
   }
   const id = crypto.randomUUID();
   const threadId = (await findThread(db, tenantId, p)) ?? id;
-  await db.insert(inboxMessages).values({ id, tenantId, threadId, direction: "in", ...p });
+  await db.insert(inboxMessages).values({
+    id,
+    tenantId,
+    threadId,
+    direction: "in",
+    ...p,
+    ...(opts.createdAt ? { createdAt: opts.createdAt } : {}),
+    ...(opts.read ? { readAt: new Date() } : {}),
+    ...(opts.imported ? { forwardedTo: "(içe aktarıldı)" } : {}),
+  });
   return { id, threadId, duplicate: false };
+}
+
+/** Split an mbox file (Gmail / Google Takeout export) into raw messages. A plain .eml is one message. */
+export function splitMbox(text: string): string[] {
+  if (!/^From /.test(text)) return text.trim() ? [text] : [];
+  return text
+    .split(/\r?\n(?=From \S+ .*\d{4}\r?$)/m)
+    .map((chunk) => chunk.replace(/^From [^\n]*\n/, "").replace(/^>(>*From )/gm, "$1"))
+    .filter((x) => x.trim());
+}
+
+/**
+ * One-time import of mail that reached the team before the inbox existed (e.g. exported from Gmail).
+ * Only mail addressed to one of `onlyTo` is kept (others are skipped); original dates are kept,
+ * nothing is forwarded, imported mail counts as read. Oldest first so replies join their threads.
+ */
+export async function importInbound(db: DB, tenantId: string, raws: string[], onlyTo: string[]) {
+  const want = onlyTo.map((x) => x.toLowerCase());
+  const items: { p: ParsedInbound; date: Date | null; all: string }[] = [];
+  let failed = 0;
+  for (const raw of raws) {
+    try {
+      const m = await PostalMime.parse(raw);
+      const all = [...(m.to ?? []), ...(m.cc ?? []), ...(m.bcc ?? []), ...(m.deliveredTo ? [{ address: m.deliveredTo }] : [])]
+        .map((a) => ("address" in a && a.address ? a.address : ""))
+        .join(" ")
+        .toLowerCase();
+      const date = m.date ? new Date(m.date) : null;
+      items.push({ p: await parseInbound(raw), date: date && !Number.isNaN(date.getTime()) ? date : null, all });
+    } catch {
+      failed++;
+    }
+  }
+  items.sort((a, b) => (a.date?.getTime() ?? 0) - (b.date?.getTime() ?? 0));
+  let imported = 0;
+  let duplicates = 0;
+  let skipped = 0;
+  for (const it of items) {
+    if (want.length && !want.some((w) => it.all.includes(w) || it.p.toEmail.includes(w))) {
+      skipped++;
+      continue;
+    }
+    const r = await storeInbound(db, tenantId, it.p, { createdAt: it.date, read: true, imported: true });
+    if (r.duplicate) duplicates++;
+    else imported++;
+  }
+  return { imported, duplicates, skipped, failed };
 }
 
 export async function setForwardResult(db: DB, tenantId: string, id: string, r: { forwardedTo: string[]; error?: string | null }) {
@@ -137,8 +206,9 @@ export function replyReferences(original: { references: string | null; messageId
 export type ReplyResult = { ok: true } | { ok: false; error: string };
 
 /**
- * Send an admin's reply to the latest incoming mail of a thread via Brevo, from the tenant sender (info@),
- * threaded with In-Reply-To / References, and store it in the thread (also when sending failed).
+ * Send an admin's reply to the latest incoming mail of a thread from the tenant sender (info@), through the
+ * same mail transport as all other emails (SMTP2GO / Cloudflare / Brevo), threaded with In-Reply-To /
+ * References, and store it in the thread (also when sending failed).
  */
 export async function sendInboxReply(args: {
   db: DB;
@@ -147,7 +217,7 @@ export async function sendInboxReply(args: {
   threadId: string;
   text: string;
   sender: { email: string | null; name: string };
-  brevo: { apiKey?: string; apiUrl: string };
+  transport?: TransportDeps;
   formatDate: (d: Date) => string;
 }): Promise<ReplyResult> {
   const { db, tenant, sender } = args;
@@ -160,7 +230,7 @@ export async function sendInboxReply(args: {
     .where(and(eq(inboxMessages.tenantId, tenant.id), eq(inboxMessages.threadId, args.threadId)));
   const last = thread.filter((m) => m.direction === "in").sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
   if (!last) return { ok: false, error: "Konuşma bulunamadı." };
-  if (!args.brevo.apiKey || !sender.email) return { ok: false, error: "Brevo anahtarı veya gönderen adresi yok (test ortamında e-posta gönderilmez)." };
+  if (!sender.email) return { ok: false, error: "Gönderen adresi yok (Ayarlar > Gönderen e-posta)." };
   const to = last.replyTo || last.fromEmail;
   const subject = replySubject(last.subject);
   const bodies = replyBodies(text, last, args.formatDate(last.createdAt));
@@ -171,24 +241,22 @@ export async function sendInboxReply(args: {
   let messageId: string | null = null;
   let error: string | null = null;
   try {
-    const res = await fetch(`${args.brevo.apiUrl}/v3/smtp/email`, {
-      method: "POST",
-      headers: { "api-key": args.brevo.apiKey, "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({
-        sender,
-        to: [{ email: to, name: last.replyTo ? undefined : last.fromName || undefined }],
+    const r = await deliver(
+      {
+        from: { email: sender.email, name: sender.name },
+        to: { email: to, name: last.replyTo ? undefined : last.fromName || undefined },
         subject,
-        htmlContent: bodies.html,
-        textContent: bodies.text,
+        html: bodies.html,
+        text: bodies.text,
         headers: Object.keys(headers).length ? headers : undefined,
         tags: ["inbox_reply"],
-      }),
-    });
-    const body = (await res.json().catch(() => ({}))) as { messageId?: string; message?: string };
-    if (!res.ok) error = `Brevo ${res.status}: ${body.message ?? "hata"}`;
-    else messageId = bareId(body.messageId);
-  } catch {
-    error = "Gönderilemedi (ağ hatası).";
+      },
+      args.transport,
+    );
+    if (!r.ok) error = "E-posta servisi ayarlı değil (test ortamında e-posta gönderilmez).";
+    else messageId = bareId(r.messageId);
+  } catch (e) {
+    error = `Gönderilemedi: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500);
   }
   await db.insert(inboxMessages).values({
     tenantId: tenant.id,

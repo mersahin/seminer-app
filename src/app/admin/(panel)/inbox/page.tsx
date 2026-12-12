@@ -17,6 +17,10 @@ type Row = {
   unread: number;
   replied: boolean;
   preview: string | null;
+  /** Latest registration with the sender's address (registered participant). */
+  reg_name: string | null;
+  reg_seminar: string | null;
+  reg_count: number;
   total: number;
 };
 
@@ -49,8 +53,15 @@ export default async function InboxPage({ searchParams }: PageProps<"/admin/inbo
       order by thread_id, created_at desc
     )
     select t.thread_id, first.subject, first.from_email, first.from_name, t.last_at, t.count, t.unread, t.replied, latest.preview,
+           reg.name as reg_name, reg.seminar as reg_seminar, coalesce(reg.n, 0)::int as reg_count,
            count(*) over ()::int as total
     from t join first using (thread_id) join latest using (thread_id)
+    left join lateral (
+      select r.first_name || ' ' || r.last_name as name, s.title as seminar, count(*) over () as n
+      from registrations r join seminars s on s.id = r.seminar_id
+      where r.tenant_id = ${tenant.id} and r.email_normalized = first.from_email
+      order by r.created_at desc limit 1
+    ) reg on true
     where (${search} = '' or first.subject ilike ${like} or first.from_email ilike ${like} or first.from_name ilike ${like}
            or exists (select 1 from inbox_messages m where m.thread_id = t.thread_id and m.text_body ilike ${like}))
       and (${!unreadOnly} or t.unread > 0)
@@ -75,6 +86,13 @@ export default async function InboxPage({ searchParams }: PageProps<"/admin/inbo
           <Link href="/admin/settings#gelen-kutusu" className="underline">Ayarlar</Link>).
         </p>
       </div>
+
+      {(s("imported") || s("import_error")) && (
+        <div className={`card text-sm ${s("import_error") ? "border-l-4 border-l-red-600" : "border-l-4 border-l-green-600"}`}>
+          {s("import_error") ||
+            `İçe aktarıldı: ${s("imported")} e-posta. Zaten vardı: ${s("dup")}. Başka adrese gittiği için atlandı: ${s("skipped")}.${Number(s("failed")) ? ` Okunamadı: ${s("failed")}.` : ""}`}
+        </div>
+      )}
 
       <form className="card flex flex-wrap items-end gap-3" method="get">
         <div>
@@ -104,6 +122,11 @@ export default async function InboxPage({ searchParams }: PageProps<"/admin/inbo
                 <td className="p-3">
                   <div className={r.unread ? "font-bold" : "font-semibold"}>{r.from_name || r.from_email}</div>
                   {r.from_name && <div className="text-xs text-zinc-500">{r.from_email}</div>}
+                  {r.reg_name && (
+                    <div className="mt-1 inline-block rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-800" title={`Kayıtlı: ${r.reg_name} · ${r.reg_seminar}`}>
+                      Kayıtlı katılımcı{r.reg_count > 1 ? ` (${r.reg_count} seminer)` : ""}
+                    </div>
+                  )}
                 </td>
                 <td className="p-3">
                   <Link href={`/admin/inbox/${r.thread_id}`} className={`hover:underline ${r.unread ? "font-bold" : ""}`}>
@@ -128,6 +151,19 @@ export default async function InboxPage({ searchParams }: PageProps<"/admin/inbo
           </tbody>
         </table>
       </section>
+
+      <details className="card text-sm">
+        <summary className="cursor-pointer font-semibold">Eski e-postaları içe aktar (.eml / .mbox)</summary>
+        <p className="mt-2 text-ink-soft">
+          Gelen kutusu kurulmadan önce gelen e-postaları ekler. Gmail&apos;de e-postayı açıp ⋮ &gt; &quot;Mesajı indir&quot; (.eml) veya Google Takeout ile
+          bir etiketi .mbox olarak indirip buraya yükleyin. Yalnızca {tenant.senderEmail ?? "gönderen adres"} adresine gönderilmiş olanlar alınır,
+          tarihleri korunur, kimseye iletilmez ve okunmuş sayılır. Aynı e-posta iki kez eklenmez.
+        </p>
+        <form action="/admin/inbox/import" method="post" encType="multipart/form-data" className="mt-3 flex flex-wrap items-end gap-3">
+          <input type="file" name="files" multiple accept=".eml,.mbox,message/rfc822,application/mbox" className="text-sm" required />
+          <button className="btn-secondary">İçe aktar</button>
+        </form>
+      </details>
 
       {total > PAGE && (
         <div className="flex items-center justify-between text-sm">

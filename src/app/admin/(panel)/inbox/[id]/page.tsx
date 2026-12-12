@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
-import { adminUsers, inboxMessages } from "@/db/schema";
+import { adminUsers, consultants, inboxMessages, registrations, seminars } from "@/db/schema";
 import { getTenant } from "@/lib/data";
 import { senderFor } from "@/lib/email";
 import { formatInZone } from "@/lib/time";
@@ -31,6 +31,29 @@ export default async function InboxThreadPage({ params }: PageProps<"/admin/inbo
   const lastIn = [...msgs].reverse().find((x) => x.m.direction === "in")?.m;
   const sender = senderFor(tenant);
   const subject = msgs.find((x) => x.m.direction === "in")?.m.subject || "(konu yok)";
+  // Registrations of the people who wrote in this conversation (same email address).
+  const senders = [...new Set(msgs.filter((x) => x.m.direction === "in").flatMap((x) => [x.m.fromEmail, x.m.replyTo]).filter((e): e is string => !!e))];
+  const regs = senders.length
+    ? await getDb()
+        .select({
+          id: registrations.id,
+          firstName: registrations.firstName,
+          lastName: registrations.lastName,
+          email: registrations.email,
+          phone: registrations.phone,
+          createdAt: registrations.createdAt,
+          seminarId: seminars.id,
+          seminarTitle: seminars.title,
+          startsAt: seminars.startsAt,
+          consultant: consultants.name,
+        })
+        .from(registrations)
+        .innerJoin(seminars, eq(seminars.id, registrations.seminarId))
+        .leftJoin(consultants, eq(consultants.id, registrations.consultantId))
+        .where(and(eq(registrations.tenantId, tenant.id), inArray(registrations.emailNormalized, senders)))
+        .orderBy(desc(registrations.createdAt))
+        .limit(20)
+    : [];
 
   return (
     <div className="space-y-4">
@@ -42,6 +65,24 @@ export default async function InboxThreadPage({ params }: PageProps<"/admin/inbo
         </form>
       </div>
       <h1 className="text-2xl font-bold">{subject}</h1>
+
+      {regs.length > 0 ? (
+        <section className="card border-l-4 border-l-sky-600 text-sm">
+          <h2 className="mb-1 font-semibold">Kayıtlı katılımcı</h2>
+          <ul className="space-y-1">
+            {regs.map((r) => (
+              <li key={r.id}>
+                <b>{r.firstName} {r.lastName}</b> &lt;{r.email}&gt;{r.phone ? ` · ${r.phone}` : ""} ·{" "}
+                <Link className="underline" href={`/admin/seminars/${r.seminarId}`}>{r.seminarTitle}</Link> ({formatInZone(r.startsAt, "Europe/Berlin").split(",")[0]})
+                {" · "}Danışman: {r.consultant ?? "havuz / atanmadı"}
+                <span className="text-zinc-500"> · kayıt {formatInZone(r.createdAt, "Europe/Berlin")}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : (
+        <p className="text-sm text-zinc-500">Bu gönderen adresle seminer kaydı yok.</p>
+      )}
 
       {msgs.map(({ m, by, byEmail }) => (
         <article key={m.id} className={`card space-y-2 ${m.direction === "out" ? "border-l-4 border-l-green-600" : ""}`}>

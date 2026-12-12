@@ -2,6 +2,12 @@
 
 Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
+## 2026-12-12
+
+- **Gelen kutusu (info@)**: menüde "Gelen kutusu". info@almanyada-emlak.com adresine gelen e-postalar panelde konuşma konuşma listelenir; admin ve süperadminler görür, okunmamışlar menüde sayıyla gösterilir. Gönderen bir seminere kayıtlıysa listede "Kayıtlı katılımcı" etiketi, konuşmada da adı, telefonu, semineri ve danışmanı görünür. Konuşmanın altından cevap yazılır: cevap info@ adresinden (SMTP2GO) gider, orijinal alıntılanır ve karşı tarafta aynı konuşmanın devamı olarak görünür; karşı taraf tekrar yazarsa aynı konuşmaya eklenir. Gelen her e-posta ayrıca Ayarlar > Gelen kutusu'ndaki adres(ler)e iletilir (ör. Betül); uygulama o an çalışmıyorsa bile son bilinen adreslere iletilir.
+- **Eski e-postaları içe aktarma**: Gelen kutusu sayfasında .eml veya .mbox (Gmail / Google Takeout) yüklenebilir. Yalnızca info@'ya gönderilmiş olanlar alınır, tarihleri korunur, kimseye iletilmez, aynı e-posta iki kez eklenmez.
+- **Datenschutz**: "Kontakt per E-Mail" bölümü ve saklama süresi eklendi (gelen e-postalar konuşmanın son mesajından 12 ay sonra panelden otomatik silinir); SMTP2GO alıcılar listesine eklendi.
+
 ## 2026-12-11
 
 - **Kayıt e-postaları artık SMTP2GO ile gidiyor** (AB sunucusu, linkler değiştirilmeden, açılma/tıklama takibi yok). Gönderen alan adı SMTP2GO'da doğrulandı (DKIM + dönüş adresi). SMTP2GO hata verirse e-posta otomatik olarak Brevo'dan gider. Testte şirket Outlook'unda gelen kutusuna düştü. Not: Hotmail/Outlook.com yeni alan adlarına (almanyada-emlak.com 30 Kasım 2026'da alındı) itibar oluşana kadar temkinli davranıyor.

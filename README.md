@@ -92,7 +92,7 @@ npm run e2e:report                         # HTML raporu
 
 ## Gelen kutusu (info@)
 
-Cloudflare > almanyada-emlak.com > Email Routing > Routing rules: `info@` kuralı **Send to a Worker → seminer-app**. `worker.ts` (`email` handler) maili `/api/cron/inbound`'a gönderir (panelde `/admin/inbox`), sonra Ayarlar > Gelen kutusu'ndaki adreslere `forward` eder (adresler Email Routing'de doğrulanmış olmalı; son liste `UPTIME_STATE` KV'de `inbound_forward_to` olarak saklanır, uygulama çökse de iletme sürer). Panelden cevaplar Brevo ile gönderen adresten, `In-Reply-To`/`References` ile gider.
+Cloudflare > almanyada-emlak.com > Email Routing > Routing rules: `info@` kuralı **Send to a Worker → seminer-app**. `worker.ts` (`email` handler) maili `/api/cron/inbound`'a gönderir (panelde `/admin/inbox`), sonra Ayarlar > Gelen kutusu'ndaki adreslere `forward` eder (adresler Email Routing'de doğrulanmış olmalı; son liste `UPTIME_STATE` KV'de `inbound_forward_to` olarak saklanır, uygulama çökse de iletme sürer). Panelden cevaplar diğer e-postalarla aynı servisle (`MAIL_PROVIDER`, şu an SMTP2GO) gönderen adresten, `In-Reply-To`/`References` ile gider. Gönderen adres bir kayıtla eşleşirse konuşmada katılımcı ve seminer gösterilir. Eski e-postalar `/admin/inbox` > "Eski e-postaları içe aktar" ile .eml/.mbox olarak eklenir (yalnızca info@'ya gidenler, tarih korunur, iletilmez). Saklama: konuşmanın son mesajından 12 ay sonra cron siler (Datenschutz 7).
 
 ## Canlıya alma (Cloudflare)
 
