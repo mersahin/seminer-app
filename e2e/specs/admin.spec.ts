@@ -136,9 +136,10 @@ test.describe("Admin paneli", () => {
 
     await page.goto("/admin/consultants");
     await page.locator("tr", { hasText: del.name }).getByRole("button", { name: "Sil" }).click();
-    await expect(page.getByText("1 mevcut kayıt ve geçmiş istatistikler korunur")).toBeVisible();
-    await expect(page.getByText(/Henüz bitmemiş seminerlerdeki 1 kaydı/)).toBeVisible();
-    await page.getByRole("button", { name: "Evet, sil" }).click();
+    const dialog = page.locator("dialog[open]");
+    await expect(dialog.getByText("1 mevcut kayıt ve geçmiş istatistikler korunur")).toBeVisible();
+    await expect(dialog.getByText(/Henüz bitmemiş seminerlerdeki 1 kaydı/)).toBeVisible();
+    await dialog.getByRole("button", { name: "Evet, sil" }).click();
     await expect(page.getByText("Silinen danışmanlar (")).toBeVisible();
 
     const [d] = await db.select().from(consultants).where(eq(consultants.id, del.id));
@@ -153,8 +154,7 @@ test.describe("Admin paneli", () => {
     await page.getByText("Silinen danışmanlar (").click();
     await page.locator("li", { hasText: del.name }).getByRole("button", { name: "Geri al" }).click();
     await expect(page.getByRole("link", { name: del.name })).toBeVisible();
-    const [back] = await db.select().from(consultants).where(eq(consultants.id, del.id));
-    expect(back.deletedAt).toBeNull();
+    await expect.poll(async () => (await db.select().from(consultants).where(eq(consultants.id, del.id)))[0]?.deletedAt ?? null).toBeNull();
     await page.goto(`/s/${s.slug}/${del.code}`);
     await expect(page).toHaveURL(new RegExp(`/s/${s.slug}/${del.code}$`));
   });
