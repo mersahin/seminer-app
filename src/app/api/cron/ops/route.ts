@@ -5,7 +5,7 @@ import { audit } from "@/lib/audit";
 import { isCronRequest } from "@/lib/cron-auth";
 import { getTenant } from "@/lib/data";
 import { log } from "@/lib/log";
-import { alertsFor, runChecks, type Alert } from "@/lib/ops";
+import { alertsFor, errorText, runChecks, type Alert } from "@/lib/ops";
 
 /**
  * Health checks + alerting, called by the Worker cron every 15 minutes (see worker.ts).
@@ -33,7 +33,7 @@ export async function GET(req: Request) {
     log.error("ops checks failed", { error: e });
     alerts.push({
       subject: "🔴 Sağlık kontrolü çalışmadı (veritabanı?)",
-      text: `Kontroller hata verdi: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}\n\nNeon durumunu ve Hyperdrive bağlantısını kontrol edin.`,
+      text: `Kontroller hata verdi: ${errorText(e)}\n\nNeon durumunu ve Hyperdrive bağlantısını kontrol edin.`,
     });
   }
   return Response.json({ ok: true, alerts, to });

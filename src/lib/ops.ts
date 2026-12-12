@@ -18,6 +18,14 @@ export async function getState(db: DB, key: string) {
   return row ?? null;
 }
 
+/** Readable one-line reason. Drizzle wraps DB errors as "Failed query: <sql>": the real reason is in cause. */
+export function errorText(e: unknown): string {
+  if (!(e instanceof Error)) return String(e);
+  const cause = e.cause instanceof Error ? e.cause.message : "";
+  const head = e.message.split("\n")[0];
+  return (cause ? `${cause} (${head.slice(0, 120)})` : head).slice(0, 300);
+}
+
 export type Check = {
   id: string;
   ok: boolean;
@@ -93,20 +101,25 @@ export async function runChecks(db: DB, opts: { tenantId: string; now?: Date }):
   // 3b. SMTP2GO plan limit (free: 1000/month, 200/day). SMTP2GO mails its own 80 % notice only to
   // the account login; this one reaches the admins and says what happens next.
   if (env.MAIL_PROVIDER === "smtp2go" && env.TEST_ENV !== "1") {
-    const u = await smtp2goUsage(db, now, env);
-    const share = smtp2goShare(u);
-    metrics.smtp2go = u;
-    const parts = [
-      u.monthlyLimit > 0 ? `son 30 gün ${u.month}/${u.monthlyLimit}` : `son 30 gün ${u.month}`,
-      u.dailyLimit > 0 ? `son 24 saat ${u.day}/${u.dailyLimit}` : null,
-    ].filter(Boolean);
-    checks.push({
-      id: "email.smtp2go_quota",
-      ok: share < 0.8,
-      severity: share >= 0.95 ? "critical" : "warning",
-      title: "SMTP2GO gönderim limiti dolmak üzere",
-      detail: `SMTP2GO kullanımı: ${parts.join(", ")} (%${Math.round(share * 100)}). Limite 5 e-posta kala gönderim otomatik olarak Brevo'ya geçer (Brevo linkleri Outlook'ta spam'e düşebilir). Kalıcı çözüm: SMTP2GO'da üst pakete geçip SMTP2GO_MONTHLY_LIMIT / SMTP2GO_DAILY_LIMIT değerlerini güncellemek.`,
-    });
+    // One broken optional check must not blind all the others: report it as its own finding.
+    try {
+      const u = await smtp2goUsage(db, now, env);
+      const share = smtp2goShare(u);
+      metrics.smtp2go = u;
+      const parts = [
+        u.monthlyLimit > 0 ? `son 30 gün ${u.month}/${u.monthlyLimit}` : `son 30 gün ${u.month}`,
+        u.dailyLimit > 0 ? `son 24 saat ${u.day}/${u.dailyLimit}` : null,
+      ].filter(Boolean);
+      checks.push({
+        id: "email.smtp2go_quota",
+        ok: share < 0.8,
+        severity: share >= 0.95 ? "critical" : "warning",
+        title: "SMTP2GO gönderim limiti dolmak üzere",
+        detail: `SMTP2GO kullanımı: ${parts.join(", ")} (%${Math.round(share * 100)}). Limite 5 e-posta kala gönderim otomatik olarak Brevo'ya geçer (Brevo linkleri Outlook'ta spam'e düşebilir). Kalıcı çözüm: SMTP2GO'da üst pakete geçip SMTP2GO_MONTHLY_LIMIT / SMTP2GO_DAILY_LIMIT değerlerini güncellemek.`,
+      });
+    } catch (e) {
+      checks.push({ id: "check.smtp2go_quota", ok: false, severity: "warning", title: "SMTP2GO limit kontrolü çalışmadı", detail: errorText(e) });
+    }
   }
 
   // 4. Application errors in the last 15 minutes
