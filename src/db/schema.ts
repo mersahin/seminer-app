@@ -150,7 +150,8 @@ export const seminars = pgTable(
     askPhone: boolean("ask_phone").notNull().default(true),
     phoneRequired: boolean("phone_required").notNull().default(false),
     formFields: jsonb("form_fields").$type<FormField[]>().notNull().default([]),
-    status: text("status").$type<"draft" | "published" | "archived">().notNull().default("draft"),
+    /** "deleted" = in the panel's "Silinenler" (trash): links off, no reminders, hidden from lists; can be restored. */
+    status: text("status").$type<"draft" | "published" | "archived" | "deleted">().notNull().default("draft"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("seminars_tenant_slug_uq").on(t.tenantId, t.slug)],

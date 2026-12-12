@@ -30,7 +30,7 @@ export function seminarHints(v: Record<string, string>, slug: SlugCheck | null, 
     if (slug.takenBy && !slug.auto)
       h.slug = {
         tone: "error",
-        text: `“${slug.slug}” zaten “${slug.takenBy}”${slug.archived ? " (arşiv)" : ""} seminerinde kullanılıyor.${slug.suggestion ? ` Örneğin ${slug.suggestion} yazabilirsiniz.` : ""}`,
+        text: `“${slug.slug}” zaten “${slug.takenBy}”${slug.archived ? " (arşiv)" : slug.deleted ? " (Silinenlerde; kalıcı silerseniz adres boşalır)" : ""} seminerinde kullanılıyor.${slug.suggestion ? ` Örneğin ${slug.suggestion} yazabilirsiniz.` : ""}`,
       };
     else if (slug.takenBy && slug.auto)
       h.slug = { tone: "warn", text: `“${slug.slug}” dolu (“${slug.takenBy}”). Kaydedince ${slug.willUse} kullanılacak: ${link}` };

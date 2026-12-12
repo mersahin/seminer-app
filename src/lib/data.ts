@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, ne, notInArray } from "drizzle-orm";
 import { log } from "./log";
 import { connection } from "next/server";
 import { cache } from "react";
@@ -25,7 +25,7 @@ export const getPublicSeminar = cache(async (tenantId: string, slug: string) => 
   const [s] = await getDb()
     .select()
     .from(seminars)
-    .where(and(eq(seminars.tenantId, tenantId), eq(seminars.slug, slug), ne(seminars.status, "draft")))
+    .where(and(eq(seminars.tenantId, tenantId), eq(seminars.slug, slug), notInArray(seminars.status, ["draft", "deleted"])))
     .limit(1);
   return s ?? null;
 });

@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { cache } from "react";
 import { getDb } from "@/db";
 import { registrations, seminars } from "@/db/schema";
@@ -12,7 +12,7 @@ export const getRegistrationByToken = cache(async (token: string) => {
     .select({ registration: registrations, seminar: seminars })
     .from(registrations)
     .innerJoin(seminars, eq(seminars.id, registrations.seminarId))
-    .where(eq(registrations.token, token))
+    .where(and(eq(registrations.token, token), ne(seminars.status, "deleted")))
     .limit(1);
   return row ?? null;
 });
