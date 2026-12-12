@@ -99,7 +99,10 @@ d("backups (Postgres)", () => {
 
   it("runBackup uploads, verifies and records state", async () => {
     const bucket = memoryBucket();
+    await db.execute(sql`insert into ops_state (key, value) values ('alert:backup.stale', '{"title":"x"}') on conflict do nothing`);
     const res = await runBackup(db, bucket, { actor: { type: "system" }, reason: "test" });
+    const [al] = await db.execute<{ n: number }>(sql`select count(*)::int n from ops_state where key = 'alert:backup.stale'`);
+    expect(al.n).toBe(0);
     expect(res.verified).toBe(true);
     expect(bucket.store.has(res.key)).toBe(true);
     expect(res.counts.registrations).toBe(1);
