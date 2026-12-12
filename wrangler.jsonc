@@ -15,8 +15,8 @@
   ],
 
   "routes": [{ "pattern": "seminer.almanyada-emlak.com", "custom_domain": true }],
-  // */15: reminders + retention + ops checks/alerts. 0 5: nightly backup + daily digest (06/07 Berlin).
-  "triggers": { "crons": ["*/15 * * * *", "0 5 * * *"] },
+  // */15: reminders + retention + ops checks/alerts. 30 */4: verified DB backup to R2. 0 5: daily digest (06/07 Berlin).
+  "triggers": { "crons": ["*/15 * * * *", "30 */4 * * *", "0 5 * * *"] },
   // Alert emails via Cloudflare Email Routing (works even when Brevo is down).
   // Recipients = active superadmins; they must be verified destination addresses in Email Routing.
   // MAILER: participant/consultant emails via Cloudflare Email Sending (MAIL_PROVIDER=cloudflare),
@@ -24,10 +24,9 @@
   "send_email": [{ "name": "ALERTS" }, { "name": "MAILER" }],
   // Shared with the seminer-uptime Worker (uptime/): we publish alert recipients there.
   "kv_namespaces": [{ "binding": "UPTIME_STATE", "id": "8d8cdb071ef9476281a4772ddf291622" }],
-  // Nightly JSON backups, 30 days retention (worker.ts). Private bucket.
-  // Disabled until R2 is enabled on the Cloudflare account (dashboard > R2, accept plan), then:
-  //   npx wrangler r2 bucket create seminer-backups  and restore the line below.
-  // "r2_buckets": [{ "binding": "BACKUP_BUCKET", "bucket_name": "seminer-backups" }],
+  // DB backups every 4 hours (src/lib/backup-store.ts): all kept 30 days, first of each month 12 months.
+  // Private bucket. Create once: npx wrangler r2 bucket create seminer-backups --location weur
+  "r2_buckets": [{ "binding": "BACKUP_BUCKET", "bucket_name": "seminer-backups" }],
   // Neon Frankfurt via Hyperdrive (pooling + edge connection setup).
   "hyperdrive": [
     {
@@ -63,7 +62,7 @@
       "vars": { "DEFAULT_TENANT_SLUG": "default", "TEST_ENV": "1", "ALERT_FROM": "monitor@almanyada-emlak.com" },
       "send_email": [],
       "kv_namespaces": [],
-      "r2_buckets": []
+      "r2_buckets": [{ "binding": "BACKUP_BUCKET", "bucket_name": "seminer-backups-test" }]
     }
   }
 }

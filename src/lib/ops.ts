@@ -37,7 +37,7 @@ export type Check = {
 const MIN = 60_000;
 
 /** Every check the system knows about. Used by the cron alerting and the admin status panel. */
-export async function runChecks(db: DB, opts: { tenantId: string; now?: Date }): Promise<{ checks: Check[]; metrics: Record<string, unknown> }> {
+export async function runChecks(db: DB, opts: { tenantId: string; now?: Date; backupBound?: boolean }): Promise<{ checks: Check[]; metrics: Record<string, unknown> }> {
   const now = opts.now ?? new Date();
   const env = getEnv();
   const checks: Check[] = [];
@@ -49,6 +49,33 @@ export async function runChecks(db: DB, opts: { tenantId: string; now?: Date }):
   const dbMs = Date.now() - t0;
   metrics.dbMs = dbMs;
   checks.push({ id: "db.slow", ok: dbMs < 2000, severity: "warning", title: "Veritabanı yavaş", detail: `select 1 ${dbMs} ms sürdü` });
+
+  // 1b. Database capacity. Neon plan limits (free: 0.5 GB storage per project) and connections.
+  // Set NEON_STORAGE_LIMIT_MB to the plan's limit after an upgrade.
+  const [cap] = await db.execute<{ size: string; conns: number; maxc: number }>(sql`
+    select pg_database_size(current_database())::text as size,
+      (select count(*)::int from pg_stat_activity where datname = current_database()) as conns,
+      current_setting('max_connections')::int as maxc
+  `);
+  const sizeMb = Number(cap.size) / 1024 / 1024;
+  const limitMb = Number(env.NEON_STORAGE_LIMIT_MB ?? "512") || 512;
+  metrics.dbSizeMb = Math.round(sizeMb * 10) / 10;
+  metrics.dbStorageLimitMb = limitMb;
+  metrics.dbConnections = `${cap.conns}/${cap.maxc}`;
+  checks.push({
+    id: "db.storage",
+    ok: sizeMb < limitMb * 0.8,
+    severity: sizeMb >= limitMb * 0.95 ? "critical" : "warning",
+    title: "Veritabanı depolama limiti dolmak üzere",
+    detail: `Veritabanı ${sizeMb.toFixed(0)} MB / ${limitMb} MB (%${Math.round((sizeMb / limitMb) * 100)}). Limit dolunca Neon yazmayı durdurur ve yeni kayıt alınamaz. Neon'da plan yükseltin, sonra NEON_STORAGE_LIMIT_MB değerini güncelleyin.`,
+  });
+  checks.push({
+    id: "db.connections",
+    ok: cap.conns < cap.maxc * 0.8,
+    severity: "warning",
+    title: "Veritabanı bağlantıları dolmak üzere",
+    detail: `Açık bağlantı ${cap.conns} / ${cap.maxc}.`,
+  });
 
   // 2. Cron heartbeat (reminder emails + retention). Only meaningful where the cron is configured.
   if (env.CRON_SECRET && env.TEST_ENV !== "1") {
@@ -176,11 +203,29 @@ export async function runChecks(db: DB, opts: { tenantId: string; now?: Date }):
   }
 
   // 7. Backups (only where a bucket is bound)
+  // 7. Backups (every 4 h to R2, see backup-store.ts). Production must have them.
   const bk = await getState(db, "backup.last");
   metrics.backupLast = bk?.updatedAt.toISOString() ?? null;
-  if (bk) {
-    const age = now.getTime() - bk.updatedAt.getTime();
-    checks.push({ id: "backup.stale", ok: age < 26 * 60 * MIN, severity: "warning", title: "Yedekleme gecikti", detail: `Son yedek ${Math.round(age / (60 * MIN))} saat önce.` });
+  const isProd = !!env.CRON_SECRET && env.TEST_ENV !== "1";
+  if (isProd) {
+    const bound = !!opts.backupBound;
+    checks.push({
+      id: "backup.disabled",
+      ok: bound,
+      severity: "critical",
+      title: "Veritabanı yedeği kapalı",
+      detail: "R2 yedek deposu (BACKUP_BUCKET) bağlı değil: otomatik yedek alınmıyor. Neon'un kısa süreli geri dönüşü dışında kopya yok.",
+    });
+    if (bound) {
+      const age = bk ? now.getTime() - bk.updatedAt.getTime() : Infinity;
+      checks.push({
+        id: "backup.stale",
+        ok: age < 9 * 60 * MIN,
+        severity: age > 26 * 60 * MIN ? "critical" : "warning",
+        title: "Veritabanı yedeği gecikti",
+        detail: bk ? `Son başarılı yedek ${Math.round(age / (60 * MIN))} saat önce (normalde 4 saatte bir).` : "Henüz hiç başarılı yedek yok.",
+      });
+    }
   }
 
   return { checks, metrics };
@@ -207,7 +252,7 @@ export async function alertsFor(db: DB, checks: Check[], now = new Date()): Prom
           subject: `${prefix}${c.severity === "critical" ? "🔴" : "🟠"} ${c.title}`,
           text: `${c.detail}\n\nOrtam: ${app}\nZaman: ${now.toISOString()}\nDurum paneli: ${app}/admin/logs\n\nSorun sürerse 6 saatte bir tekrar hatırlatılır; düzelince ayrıca haber verilir.`,
         });
-        await setState(db, key, { firstAt: prev?.value.firstAt ?? now.getTime(), lastSentAt: now.getTime(), title: c.title });
+        await setState(db, key, { firstAt: prev?.value.firstAt ?? now.getTime(), lastSentAt: now.getTime(), title: c.title, severity: c.severity, detail: c.detail.slice(0, 300) });
       }
     } else if (prev) {
       alerts.push({ subject: `${prefix}✅ Düzeldi: ${String(prev.value.title ?? c.title)}`, text: `Sorun giderildi.\n\nOrtam: ${app}\nZaman: ${now.toISOString()}` });
@@ -218,4 +263,15 @@ export async function alertsFor(db: DB, checks: Check[], now = new Date()): Prom
   // Checks that disappeared (e.g. seminar no longer in the 24h window) count as resolved, silently.
   for (const id of activeIds) await db.delete(opsState).where(eq(opsState.key, `alert:${id}`));
   return alerts;
+}
+
+/** Problems currently alerted on (written by the 15-minute ops run). Cheap: one indexed query. */
+export async function activeAlerts(db: DB) {
+  const rows = await db.select().from(opsState).where(sql`${opsState.key} like 'alert:%'`);
+  return rows.map((r) => ({
+    id: r.key.slice(6),
+    title: String(r.value.title ?? r.key),
+    severity: (r.value.severity === "warning" ? "warning" : "critical") as "warning" | "critical",
+    since: new Date(Number(r.value.firstAt ?? r.updatedAt.getTime())),
+  }));
 }

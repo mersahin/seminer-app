@@ -55,15 +55,20 @@ Seminer kayıt ve akıllı link yönlendirme uygulaması. Next.js 16 (App Router
 | Hata takibi | `src/instrumentation.ts` | Next.js'in yakaladığı her sunucu hatası → log + `audit_log` (`system.error`). |
 | İşlem kaydı | `src/lib/audit.ts`, `audit_log` | Kim, ne, ne zaman. IP yerine aylık değişen anahtarla HMAC özeti, ülke kodu. 12 ay sonra silinir. |
 | Sağlık uç noktası | `GET /api/health` | `{ ok, db.ms, version }`, DB yoksa 503. |
-| Ops kontrolleri | `src/lib/ops.ts`, cron `*/15` | DB gecikmesi, cron nabzı, başarısız/geri dönen e-postalar, 15 dk'daki hatalar, başarısız giriş patlaması, 24 saat içinde başlayan seminerde toplantı/randevu linki eksikliği, yedek gecikmesi. |
+| Ops kontrolleri | `src/lib/ops.ts`, cron `*/15` | DB gecikmesi, **DB depolama limiti** (`NEON_STORAGE_LIMIT_MB`, varsayılan 512 = Neon free) ve bağlantı sayısı, cron nabzı, başarısız/geri dönen e-postalar, SMTP2GO kotası, 15 dk'daki hatalar, başarısız giriş patlaması, 24 saat içinde başlayan seminerde toplantı/randevu linki eksikliği, **yedek kapalı / 9 saatten eski**. Açık sorunlar tüm adminlere her sayfada kırmızı/sarı bantla gösterilir. |
 | Alarm e-postası | `worker.ts` (`ALERTS` send_email) | Cloudflare Email Routing üzerinden (Brevo'dan bağımsız). Alıcı: aktif süper adminler (Email Routing'de doğrulanmış adres olmalı). Aynı sorun 6 saatte bir tekrar, düzelince "Düzeldi" e-postası. |
 | Günlük özet | cron `0 5 * * *` | Son 24 saat: kayıt, tıklama, e-posta, hata, giriş, dışa aktarma. |
-| Uptime | `uptime/` (Worker `seminer-uptime`, 5 dk) | Uygulamadan bağımsız; canlı, test ve marka sitesini yoklar, 2 ardışık hatada alarm + düzelince haber. Alıcıları uygulamanın yazdığı KV anahtarından (`alert_to`) okur. |
-| Yedek | cron `0 5 * * *` → R2 `seminer-backups/db/YYYY-MM-DD.json` | İş tablolarının gece JSON kopyası, 30 gün saklanır. Ek olarak Neon point-in-time restore (Neon konsolu > Branches > Restore). |
+| Uptime | `uptime/` (Worker `seminer-uptime`, 5 dk) | Uygulamadan bağımsız; canlı sağlık, ana sayfa, admin girişi, test ve marka sitesini yoklar. `/api/health` içindeki `cronAgeMin` 40 dk'yı geçerse (zamanlayıcı durdu) de alarm verir. 2 ardışık hatada alarm + düzelince haber. Alıcılar: KV `alert_to`. |
+| Yedek | cron `30 */4 * * *` → R2 `seminer-backups/db/YYYY-MM-DD/HHMMSSZ.json.gz` (test: `seminer-backups-test`) | Tüm `public` tablolarının tutarlı (REPEATABLE READ) gzip JSON kopyası. Yükleme sonrası geri okunur: SHA-256 + satır sayıları doğrulanır, uyuşmazsa alarm. Her yedek 30 gün, her ayın ilki 12 ay saklanır. **Admin > Yedekler**: liste, indir (işlem kaydına yazılır), şimdi yedek al. |
 
-**Geri yükleme**: (1) Son dakikalara dönmek için Neon konsolunda *Restore* ile yeni branch açıp Hyperdrive'ı ona çevir. (2) Mantıksal kopya için R2'deki JSON dosyasını indir; `data.<tablo>` dizileri `counts` sırasıyla (`tenants` → `email_messages`) tablolara eklenir.
+**Yedekten geri yükleme** (önce hep yeni bir veritabanına/branch'e, kontrol ettikten sonra geçiş):
+1. *Son saatler*: Neon konsolu > Branches > Restore ile istenen dakikaya yeni branch aç (Neon free planında geri dönüş penceresi kısa, birkaç saat).
+2. *Daha eski*: Admin > Yedekler'den (veya R2'den) `.json.gz` indir, boş bir veritabanına yükle:
+   `DATABASE_URL=postgres://... npx tsx scripts/restore-backup.ts seminer-2026-12-12-063000Z.json.gz` (önce migration'ları çalıştırır, dolu tabloya yazmayı reddeder; `--wipe --yes` ile önce boşaltır, hepsi tek transaction).
+3. Kontrol sonrası Hyperdrive'ı yeni veritabanına çevir: `npx wrangler hyperdrive update <id> --connection-string=...`.
+Geri yükleme `tests/backup.db.test.ts` içinde gerçek Postgres'te birebir karşılaştırmayla test ediliyor.
 
-**Uptime Worker kurulumu** (bir kez): `npx wrangler kv namespace create seminer-uptime-state` → id'yi hem `wrangler.jsonc` (`UPTIME_STATE`) hem `uptime/wrangler.jsonc` (`STATE`) içine yaz; `npx wrangler r2 bucket create seminer-backups`; `cd uptime && npx wrangler deploy`.
+**Uptime Worker kurulumu** (bir kez): `npx wrangler kv namespace create seminer-uptime-state` → id'yi hem `wrangler.jsonc` (`UPTIME_STATE`) hem `uptime/wrangler.jsonc` (`STATE`) içine yaz; `npx wrangler r2 bucket create seminer-backups --location weur` (ve `seminer-backups-test`); `cd uptime && npx wrangler deploy`.
 
 ## Yerel geliştirme
 
