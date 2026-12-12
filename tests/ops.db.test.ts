@@ -1,11 +1,11 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type DB } from "@/db";
 import { auditLog, emailMessages, opsState, registrations, seminars, tenants } from "@/db/schema";
 import { alertsFor, runChecks } from "@/lib/ops";
 import { audit } from "@/lib/audit";
-import { smtp2goUsage } from "@/lib/smtp2go-quota";
+import { SMTP2GO_LIMITS_KEY, saveSmtp2goLimits, savedSmtp2goLimits, smtp2goUsage } from "@/lib/smtp2go-quota";
 
 const url = process.env.TEST_DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -78,6 +78,17 @@ d("ops checks + alerts (Postgres)", () => {
   it("smtp2go usage query runs (regression: bare 'day'/'month' labels were a syntax error)", async () => {
     const u = await smtp2goUsage(db, new Date(), {} as never);
     expect(u).toMatchObject({ day: expect.any(Number), month: expect.any(Number) });
+  });
+
+  it("admin-saved SMTP2GO limits override env/defaults", async () => {
+    await saveSmtp2goLimits(db, { monthlyLimit: 12345, dailyLimit: 0 });
+    try {
+      const u = await smtp2goUsage(db, new Date(), { SMTP2GO_MONTHLY_LIMIT: "1000", SMTP2GO_DAILY_LIMIT: "200" } as never);
+      expect(u).toMatchObject({ monthlyLimit: 12345, dailyLimit: 0 });
+      expect(await savedSmtp2goLimits(db)).toEqual({ monthlyLimit: 12345, dailyLimit: 0 });
+    } finally {
+      await db.delete(opsState).where(eq(opsState.key, SMTP2GO_LIMITS_KEY));
+    }
   });
 
   it("runChecks survives with MAIL_PROVIDER=smtp2go", async () => {

@@ -246,6 +246,28 @@ test.describe("E-posta şablonları (varsayılan + seminere özel, HTML editör�
     await expect(page.getByRole("heading", { name: /E-posta teslim kontrolü/ })).toBeVisible();
     await expect(page.getByText(E2E.senderEmail).first()).toBeVisible();
   });
+
+  test("SMTP2GO paket limitleri Ayarlar'dan değiştirilir, hatalı girişte değerler kalır", async ({ page }) => {
+    await adminLogin(page);
+    await page.goto("/admin/settings");
+    const form = page.getByTestId("smtp2go-limits-form");
+    await expect(page.getByRole("heading", { name: "SMTP2GO paket limitleri" })).toBeVisible();
+    await expect(form.getByLabel("Aylık limit (e-posta)")).toHaveValue("10000");
+    await expect(form.getByLabel(/Günlük limit/)).toHaveValue("0");
+    await form.getByLabel("Aylık limit (e-posta)").fill("abc");
+    await form.getByRole("button", { name: "Limitleri kaydet" }).click();
+    await expect(form.getByText(/pozitif tam sayı/)).toBeVisible();
+    await expect(form.getByLabel("Aylık limit (e-posta)")).toHaveValue("abc");
+    await form.getByLabel("Aylık limit (e-posta)").fill("20000");
+    await form.getByRole("button", { name: "Limitleri kaydet" }).click();
+    await expect(form.getByText(/Kaydedildi/)).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId("smtp2go-limits-usage")).toContainText("/ 20000");
+    // back to the plan value so other tests see the default
+    await page.getByTestId("smtp2go-limits-form").getByLabel("Aylık limit (e-posta)").fill("10000");
+    await page.getByTestId("smtp2go-limits-form").getByRole("button", { name: "Limitleri kaydet" }).click();
+    await expect(page.getByTestId("smtp2go-limits-form").getByText(/Kaydedildi/)).toBeVisible();
+  });
 });
 
 test.describe("Datenschutz, iletişim izni, Erstinformation", () => {
