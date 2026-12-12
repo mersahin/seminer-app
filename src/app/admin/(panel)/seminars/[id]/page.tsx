@@ -6,11 +6,15 @@ import {
   deleteRegistrationAction,
   reassignRegistrationAction,
   resendEmailAction,
+  restoreSeminarAction,
   updatePoolMemberAction,
 } from "@/app/admin/actions";
 import { CopyButton } from "@/components/CopyButton";
 import { ClearFormDrafts } from "@/components/formDraft";
 import { SelectAll } from "@/components/admin/SelectAll";
+import { InlineEdit } from "@/components/admin/InlineEdit";
+import { SeminarDeleteButton } from "@/components/admin/SeminarDeleteDialog";
+import { PERMANENT_CONFIRM_WORD } from "@/lib/seminar-delete";
 import { effectiveSteps, reminderSchedule } from "@/lib/reminders";
 import { getDb } from "@/db";
 import { consultants, registrations, seminars } from "@/db/schema";
@@ -35,6 +39,8 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
   const f = (await searchParams).f;
   const unassignedOnly = f === "unassigned";
   const absentOnly = f === "absent";
+  const cRaw = (await searchParams).c;
+  const cFilter = typeof cRaw === "string" && /^[0-9a-f-]{36}$/i.test(cRaw) ? cRaw : null;
   const tenant = await getTenant();
   const db = getDb();
   const [s] = await db.select().from(seminars).where(and(eq(seminars.id, id), eq(seminars.tenantId, tenant.id))).limit(1);
@@ -58,6 +64,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
           eq(registrations.seminarId, s.id),
           q ? sql`(${registrations.firstName} || ' ' || ${registrations.lastName} || ' ' || ${registrations.email} || ' ' || coalesce(${registrations.phone}, '') || ' ' || coalesce(${consultants.name}, '')) ilike ${"%" + q + "%"}` : undefined,
           unassignedOnly ? sql`(${registrations.consultantId} is null or ${consultants.deletedAt} is not null)` : undefined,
+          cFilter ? eq(registrations.consultantId, cFilter) : undefined,
           absentOnly ? sql`not exists (select 1 from link_clicks l where l.registration_id = ${registrations.id} and l.action = 'meeting')` : undefined,
         ),
       )
@@ -92,17 +99,30 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
 
   const savedRaw = (await searchParams).saved;
   const savedDraft = typeof savedRaw === "string" && savedRaw.startsWith("seminar:") ? savedRaw : null;
+  const restored = (await searchParams).restored === "1";
+  const deleted = s.status === "deleted";
+  const totalClicks = funnel.clicks ?? 0;
 
   return (
     <div className="space-y-8">
       {savedDraft && <ClearFormDrafts keys={[savedDraft]} />}
+      {restored && <div className="rounded-lg bg-green-50 p-3 text-sm text-green-800">Seminer geri alındı ({s.status === "published" ? "yayında" : s.status === "archived" ? "arşivde" : "taslak"}).</div>}
+      {deleted && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+          <span>Bu seminer silindi (Silinenler): linkleri kapalı, hatırlatma gitmez, listede görünmez. Kayıtlar duruyor.</span>
+          <form action={restoreSeminarAction}>
+            <input type="hidden" name="id" value={s.id} />
+            <button className="btn-secondary py-1 text-sm">Geri al</button>
+          </form>
+        </div>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">{s.title}</h1>
           <p className="text-zinc-600">{formatInZone(s.startsAt, tz)} ({tz}) · {s.durationMinutes} dk</p>
           <p className="mt-1 text-sm">
             <span className={`rounded px-2 py-0.5 ${s.status === "published" ? "bg-green-100 text-green-800" : "bg-zinc-200 text-zinc-700"}`}>
-              {s.status === "published" ? "Yayında" : s.status === "draft" ? "Taslak: linkler kapalı" : "Arşiv"}
+              {s.status === "published" ? "Yayında" : s.status === "draft" ? "Taslak: linkler kapalı" : deleted ? "Silindi: linkler kapalı" : "Arşiv"}
             </span>
             <span className="ml-2 text-zinc-600">Şu an: {phaseLabel[phase]}</span>
           </p>
@@ -116,6 +136,11 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
             Kopyala (şablon)
           </Link>
           <a href={`/s/${s.slug}`} target="_blank" className="btn-secondary">Sayfayı aç ↗</a>
+          <SeminarDeleteButton
+            confirmWord={PERMANENT_CONFIRM_WORD}
+            seminar={{ id: s.id, title: s.title, status: s.status, regs: total, clicks: totalClicks }}
+            className="btn-secondary text-red-700"
+          />
         </div>
       </div>
 
@@ -221,7 +246,16 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
               const link = c.code && !c.deleted ? `${appUrl}/s/${s.slug}/${c.code}` : null;
               return (
                 <tr key={c.consultantId ?? "none"} className="border-t border-zinc-100 align-middle">
-                  <td className="p-3 font-medium">{c.name ?? <span className="text-zinc-400">Atanmamış</span>}</td>
+                  <td className="p-3 font-medium">
+                    {c.consultantId ? (
+                      <Link href={`/admin/consultants/${c.consultantId}?s=${s.id}#kayitlar`} className="text-blue-700 hover:underline" title="Danışman sayfasında bu seminerden gelenler">{c.name}</Link>
+                    ) : (
+                      <span className="text-zinc-400">Atanmamış</span>
+                    )}
+                    {c.consultantId && c.totalRegs > 0 && (
+                      <Link href={`/admin/seminars/${s.id}?c=${c.consultantId}#kayitlar`} className="ml-2 text-xs text-ink-soft hover:underline" title="Aşağıdaki listeyi bu danışmana göre filtrele">kayıtlar ↓</Link>
+                    )}
+                  </td>
                   <td className="p-3">
                     {link && (
                       <div className="flex items-center gap-2">
@@ -240,13 +274,24 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
                   <td className="p-3 text-right whitespace-nowrap">{c.emailsSent} / {c.emailsDelivered} / {c.emailsOpened}</td>
                   <td className="p-3">
                     {c.consultantId && !c.deleted && (
-                      <form action={updatePoolMemberAction} className="flex items-center gap-2">
+                      <InlineEdit
+                        action={updatePoolMemberAction}
+                        editLabel="Havuz ayarını değiştir"
+                        display={
+                          c.inPool ? (
+                            <span className="whitespace-nowrap">Havuzda{c.capacity != null && <span className="text-zinc-500"> · en fazla {c.capacity}</span>}</span>
+                          ) : (
+                            <span className="text-zinc-400">Havuz dışı</span>
+                          )
+                        }
+                      >
                         <input type="hidden" name="seminarId" value={s.id} />
                         <input type="hidden" name="consultantId" value={c.consultantId} />
-                        <input type="checkbox" name="inPool" defaultChecked={!!c.inPool} title="Havuzdan kayıt alsın" />
-                        <input name="capacity" type="number" min={0} defaultValue={c.capacity ?? ""} placeholder="limit" className="w-16 rounded border border-zinc-300 px-1 py-0.5" />
-                        <button className="text-xs text-blue-700 hover:underline">Kaydet</button>
-                      </form>
+                        <label className="flex items-center gap-1 whitespace-nowrap text-xs">
+                          <input type="checkbox" name="inPool" defaultChecked={!!c.inPool} /> Havuzdan alsın
+                        </label>
+                        <input name="capacity" type="number" min={0} defaultValue={c.capacity ?? ""} placeholder="limit" aria-label="Havuzdan en fazla kayıt (boş = sınırsız)" title="Havuzdan en fazla kayıt (boş = sınırsız)" className="h-7 w-16 rounded border border-zinc-300 px-1" />
+                      </InlineEdit>
                     )}
                   </td>
                 </tr>
@@ -258,7 +303,13 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
 
       <section className="card overflow-x-auto p-0">
         <div id="kayitlar" className="flex flex-wrap items-center gap-3 p-4">
-          <h2 className="text-lg font-semibold">Kayıtlar ({regs.length}{q || f ? ` / filtre` : ""})</h2>
+          <h2 className="text-lg font-semibold">Kayıtlar ({regs.length}{q || f || cFilter ? ` / filtre` : ""})</h2>
+          {cFilter && (
+            <span className="rounded bg-sand px-2 py-1 text-sm">
+              Danışman: <b>{allConsultants.find((x) => x.id === cFilter)?.name ?? "?"}</b>{" "}
+              <Link href={`/admin/seminars/${s.id}${f && typeof f === "string" ? `?f=${f}` : ""}#kayitlar`} className="ml-1 text-blue-700 hover:underline">× kaldır</Link>
+            </span>
+          )}
           <div className="flex gap-1 text-sm">
             <Link href={`/admin/seminars/${s.id}#kayitlar`} className={`rounded px-2 py-1 ${!unassignedOnly && !absentOnly ? "bg-ink text-cream" : "hover:bg-zinc-100"}`}>Tümü</Link>
             <Link href={`/admin/seminars/${s.id}?f=unassigned#kayitlar`} className={`rounded px-2 py-1 ${unassignedOnly ? "bg-ink text-cream" : "hover:bg-zinc-100"}`}>Atanmamış ({unassignedCount})</Link>
@@ -268,6 +319,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
           </div>
           <form className="ml-auto flex gap-2">
             {f && typeof f === "string" && <input type="hidden" name="f" value={f} />}
+            {cFilter && <input type="hidden" name="c" value={cFilter} />}
             <input name="q" defaultValue={q} placeholder="İsim, e-posta, telefon, danışman…" className="input w-64 py-2 text-sm" />
             <button className="btn-secondary py-2 text-sm">Ara</button>
           </form>
@@ -311,18 +363,32 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
                   {r.phone && <div className="text-zinc-500">{r.phone}{r.whatsappConsent && <span className="ml-1 rounded bg-green-100 px-1 text-[10px] font-semibold text-green-800" title="WhatsApp hatırlatma onayı var">WA</span>}</div>}
                 </td>
                 <td className="p-3">
-                  <form action={reassignRegistrationAction} className="flex gap-1">
-                    <input type="hidden" name="registrationId" value={r.id} />
-                    <select name="consultantId" defaultValue={r.consultantId ?? ""} className="rounded border border-zinc-300 px-1 py-0.5">
-                      <option value="">—</option>
-                      {allConsultants
-                        .filter((c) => !c.deletedAt || c.id === r.consultantId)
-                        .map((c) => (
-                          <option key={c.id} value={c.id} disabled={!!c.deletedAt}>{c.name}{c.deletedAt ? " (silindi)" : ""}</option>
-                        ))}
-                    </select>
-                    <button className="text-xs text-blue-700 hover:underline">Ata</button>
-                  </form>
+                  {(() => {
+                    const cur = r.consultantId ? allConsultants.find((c) => c.id === r.consultantId) : undefined;
+                    return (
+                      <InlineEdit
+                        action={reassignRegistrationAction}
+                        editLabel="Danışmanı değiştir"
+                        display={
+                          cur ? (
+                            <span>{cur.name}{cur.deletedAt && <span className="text-zinc-400"> (silindi)</span>}</span>
+                          ) : (
+                            <span className="text-amber-700">Atanmamış</span>
+                          )
+                        }
+                      >
+                        <input type="hidden" name="registrationId" value={r.id} />
+                        <select name="consultantId" defaultValue={r.consultantId ?? ""} aria-label="Danışman" className="h-7 rounded border border-zinc-300 px-1 text-sm">
+                          <option value="">— Atanmamış (havuz)</option>
+                          {allConsultants
+                            .filter((c) => !c.deletedAt || c.id === r.consultantId)
+                            .map((c) => (
+                              <option key={c.id} value={c.id} disabled={!!c.deletedAt}>{c.name}{c.deletedAt ? " (silindi)" : ""}</option>
+                            ))}
+                        </select>
+                      </InlineEdit>
+                    );
+                  })()}
                 </td>
                 <td className="p-3">{r.source === "pool" ? "Havuz" : r.source === "consultant_link" ? "Danışman linki" : "Admin"}</td>
                 <td className="p-3 whitespace-nowrap">{formatInZone(r.createdAt, tz)}</td>

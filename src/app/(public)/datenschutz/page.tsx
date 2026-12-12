@@ -83,7 +83,16 @@ export default async function Datenschutz() {
           pro Zeitraum. Sicherheitsrelevante Vorgänge protokollieren wir ohne Klartext-IP-Adresse (nur als monatlich wechselnder, verschlüsselter
           Prüfwert). Rechtsgrundlage ist unser berechtigtes Interesse an einem sicheren Betrieb (Art. 6 Abs. 1 lit. f DSGVO).
         </p>
-        <H3>e) Gesetzliche Pflichten</H3>
+        <H3>e) Kontakt per E-Mail</H3>
+        <p>
+          Wenn Sie uns per E-Mail schreiben (z. B. an {mail} oder als Antwort auf eine unserer E-Mails), speichern wir Ihre Nachricht mit
+          Absender, Betreff, Inhalt und Zeitpunkt in unserem Verwaltungssystem und leiten sie an die zuständigen Mitarbeiter weiter, um Ihre
+          Anfrage zu beantworten. Ist Ihre E-Mail-Adresse bereits für ein Seminar angemeldet, ordnen wir die Nachricht dieser Anmeldung zu.
+          Dateianhänge werden im Verwaltungssystem nicht gespeichert (nur Dateiname und Größe). Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO,
+          soweit Ihre Anfrage die Seminarteilnahme oder eine Beratung betrifft, im Übrigen unser berechtigtes Interesse an der Beantwortung
+          von Anfragen (Art. 6 Abs. 1 lit. f DSGVO).
+        </p>
+        <H3>f) Gesetzliche Pflichten</H3>
         <p>
           Soweit gesetzliche Aufbewahrungs- oder Nachweispflichten bestehen, z. B. für den Nachweis erteilter Einwilligungen, verarbeiten wir die
           dafür erforderlichen Daten nach Art. 6 Abs. 1 lit. c DSGVO bzw. Art. 7 Abs. 1 DSGVO.
@@ -101,7 +110,8 @@ export default async function Datenschutz() {
           <li><b>Berater:</b> Der Ihnen zugeordnete Berater unseres Teams erhält Ihre Anmeldedaten, um Ihnen das Beratungsgespräch anzubieten. Alle Berater sind zur Vertraulichkeit verpflichtet.</li>
           <li><b>Cloudflare, Inc.</b> (USA; Hosting und Auslieferung der Anwendung, Cloudflare Turnstile). Auftragsverarbeitungsvertrag, EU-US Data Privacy Framework und EU-Standardvertragsklauseln.</li>
           <li><b>Neon, Inc.</b> (Datenbank; Serverstandort Frankfurt am Main). Auftragsverarbeitungsvertrag und EU-Standardvertragsklauseln.</li>
-          <li><b>Brevo GmbH</b>, Köpenicker Straße 126, 10179 Berlin (E-Mail-Versand). Auftragsverarbeitungsvertrag; Verarbeitung in der EU.</li>
+          <li><b>SMTP2GO Ltd.</b> (Neuseeland; E-Mail-Versand über Server in der EU). Auftragsverarbeitungsvertrag; für Neuseeland besteht ein Angemessenheitsbeschluss der EU-Kommission.</li>
+          <li><b>Brevo GmbH</b>, Köpenicker Straße 126, 10179 Berlin (E-Mail-Versand, Ausweichdienst). Auftragsverarbeitungsvertrag; Verarbeitung in der EU.</li>
           <li><b>WhatsApp Ireland Ltd. / Meta Platforms Ireland Ltd.</b>, nur wenn Sie in Nachrichten per WhatsApp eingewilligt haben. Dabei kann eine Übermittlung in die USA stattfinden (EU-US Data Privacy Framework).</li>
           <li><b>Videokonferenz- und Terminbuchungsdienste</b> (z. B. Zoom, Google Meet, Microsoft Teams, Calendly), auf die wir Sie weiterleiten: Diese verarbeiten Ihre Daten in eigener Verantwortung nach ihren Datenschutzhinweisen, sobald Sie deren Seite aufrufen.</li>
         </ul>
@@ -118,6 +128,7 @@ export default async function Datenschutz() {
           <li>Daten zur optionalen Kontaktaufnahme: bis zu Ihrem Widerruf, längstens 24 Monate nach der letzten Teilnahme oder dem letzten Kontakt.</li>
           <li>Nachweis erteilter Einwilligungen: für die Dauer der Verarbeitung und danach bis zum Ablauf der Verjährungsfrist (3 Jahre).</li>
           <li>Link-Statistiken: 90 Tage; Sicherheitsprotokolle: 12 Monate.</li>
+          <li>E-Mails an uns: im Verwaltungssystem 12 Monate nach der letzten Nachricht der Unterhaltung; handels- und steuerrechtliche Aufbewahrungspflichten bleiben unberührt.</li>
         </ul>
         <p>Längere Aufbewahrung erfolgt nur, wenn gesetzliche Pflichten dies verlangen.</p>
 

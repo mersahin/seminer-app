@@ -16,6 +16,15 @@ type Env = {
   UPTIME_STATE?: KV;
 };
 type Ctx = { waitUntil(p: Promise<unknown>): void };
+/** Cloudflare Email Routing "Send to a Worker" message. */
+type InboundEmail = {
+  from: string;
+  to: string;
+  raw: ReadableStream<Uint8Array>;
+  rawSize: number;
+  forward(rcptTo: string, headers?: Headers): Promise<void>;
+  setReject(reason: string): void;
+};
 type Alert = { subject: string; text: string };
 
 function log(level: "info" | "error", msg: string, fields: Record<string, unknown> = {}) {
@@ -113,8 +122,64 @@ async function runBackup(env: Env, ctx: Ctx) {
   }
 }
 
+/**
+ * Mail to info@ (Email Routing rule "Send to a Worker"): stored for the admin inbox (/admin/inbox), then
+ * forwarded to the addresses set in Ayarlar. If the app is down the last known addresses are used, so mail
+ * is never lost; with no address at all the sender gets a bounce instead of silence.
+ */
+async function handleEmail(message: InboundEmail, env: Env, ctx: Ctx) {
+  const raw = await new Response(message.raw).arrayBuffer();
+  let stored: { id: string; forwardTo: string[] } | null = null;
+  try {
+    const res = await internal(env, ctx, "/api/cron/inbound", {
+      method: "POST",
+      body: raw,
+      headers: { "content-type": "message/rfc822", "x-envelope-from": message.from, "x-envelope-to": message.to },
+    });
+    if (!res.ok) throw new Error(`inbound endpoint ${res.status}`);
+    stored = (await res.json()) as { id: string; forwardTo: string[] };
+    if (env.UPTIME_STATE && env.TEST_ENV !== "1") await env.UPTIME_STATE.put("inbound_forward_to", JSON.stringify(stored.forwardTo));
+  } catch (e) {
+    log("error", "inbound store failed", { error: e instanceof Error ? e.message : String(e), bytes: raw.byteLength });
+    ctx.waitUntil(sendAlert(env, { subject: "🟠 Gelen e-posta panele kaydedilemedi", text: `info@ adresine gelen bir e-posta gelen kutusuna kaydedilemedi (iletme yine de denendi).\n\nHata: ${e instanceof Error ? e.message : String(e)}\nOrtam: ${env.APP_URL}` }));
+  }
+  let targets = stored?.forwardTo;
+  if (!targets) {
+    try {
+      targets = ((await env.UPTIME_STATE?.get("inbound_forward_to", "json")) as string[] | null) ?? [];
+    } catch {
+      targets = [];
+    }
+  }
+  const forwarded: string[] = [];
+  const errors: string[] = [];
+  for (const to of targets) {
+    try {
+      await message.forward(to);
+      forwarded.push(to);
+    } catch (e) {
+      errors.push(`${to}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  if (!stored && !forwarded.length) {
+    message.setReject("Temporary problem, please try again later.");
+    return;
+  }
+  if (errors.length) log("error", "inbound forward failed", { errors });
+  if (stored) {
+    try {
+      await internal(env, ctx, "/api/cron/inbound", { method: "PUT", body: JSON.stringify({ id: stored.id, forwardedTo: forwarded, error: errors.join("; ") || null }) });
+    } catch (e) {
+      log("error", "inbound forward result not saved", { error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+}
+
 export default {
   fetch: handler.fetch,
+  async email(message: InboundEmail, env: Env, ctx: Ctx) {
+    await handleEmail(message, env, ctx);
+  },
   async scheduled(event: { cron: string }, env: Env, ctx: Ctx) {
     if (!env.CRON_SECRET) return;
     if (event.cron === "30 */4 * * *") {

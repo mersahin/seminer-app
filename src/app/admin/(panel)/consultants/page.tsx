@@ -90,7 +90,7 @@ export default async function ConsultantsPage() {
           <ul className="mt-3 divide-y divide-zinc-100 text-sm">
             {deleted.map((c) => (
               <li key={c.id} className="flex items-center gap-3 py-2">
-                <span className="font-medium">{c.name}</span>
+                <Link href={`/admin/consultants/${c.id}`} className="font-medium text-blue-700 hover:underline">{c.name}</Link>
                 <span className="font-mono text-zinc-500">{c.code}</span>
                 <span className="text-zinc-500">{counts.get(c.id)?.total ?? 0} kayıt</span>
                 <form action={restoreConsultantAction} className="ml-auto">

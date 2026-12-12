@@ -34,6 +34,8 @@ export const tenants = pgTable("tenants", {
   whatsappChannelUrl: text("whatsapp_channel_url"),
   /** Default reminder schedule for all seminars; null = built-in 5 days / 3 days / 1 day / 1 hour. */
   reminderSteps: jsonb("reminder_steps").$type<ReminderStepRow[]>(),
+  /** Inbox: where mail to the sender address (info@) is forwarded, comma-separated. Must be verified in CF Email Routing. */
+  inboundForwardTo: text("inbound_forward_to"),
   createdAt: createdAt(),
 });
 
@@ -148,7 +150,8 @@ export const seminars = pgTable(
     askPhone: boolean("ask_phone").notNull().default(true),
     phoneRequired: boolean("phone_required").notNull().default(false),
     formFields: jsonb("form_fields").$type<FormField[]>().notNull().default([]),
-    status: text("status").$type<"draft" | "published" | "archived">().notNull().default("draft"),
+    /** "deleted" = in the panel's "Silinenler" (trash): links off, no reminders, hidden from lists; can be restored. */
+    status: text("status").$type<"draft" | "published" | "archived" | "deleted">().notNull().default("draft"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("seminars_tenant_slug_uq").on(t.tenantId, t.slug)],
@@ -251,6 +254,45 @@ export const emailMessages = pgTable(
       .where(sql`kind like 'reminder_%'`),
   ],
 );
+
+/**
+ * Admin inbox: mail received at the sender address (Cloudflare Email Routing -> worker.ts) and the
+ * replies admins sent from the panel. `threadId` = id of the first message of the conversation.
+ */
+export const inboxMessages = pgTable(
+  "inbox_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    threadId: uuid("thread_id").notNull(),
+    direction: text("direction").$type<"in" | "out">().notNull(),
+    /** RFC 5322 Message-ID (without <>), used for threading and In-Reply-To of replies. */
+    messageId: text("message_id"),
+    inReplyTo: text("in_reply_to"),
+    references: text("references"),
+    fromEmail: text("from_email").notNull(),
+    fromName: text("from_name"),
+    toEmail: text("to_email").notNull(),
+    /** Incoming Reply-To (replies go there instead of From when set). */
+    replyTo: text("reply_to"),
+    cc: text("cc"),
+    subject: text("subject"),
+    textBody: text("text_body"),
+    htmlBody: text("html_body"),
+    attachments: jsonb("attachments").$type<InboxAttachment[]>().notNull().default([]),
+    /** Incoming: addresses the mail was forwarded to / why forwarding failed. */
+    forwardedTo: text("forwarded_to"),
+    forwardError: text("forward_error"),
+    /** Outgoing: admin who replied, Brevo status. */
+    sentBy: uuid("sent_by").references(() => adminUsers.id, { onDelete: "set null" }),
+    status: text("status"),
+    error: text("error"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("inbox_messages_tenant_idx").on(t.tenantId, t.createdAt), index("inbox_messages_thread_idx").on(t.threadId), index("inbox_messages_msgid_idx").on(t.messageId)],
+);
+export type InboxAttachment = { filename: string | null; mimeType: string; size: number };
 
 /**
  * Email opt-outs per address (DSGVO / RFC 8058 one-click). `unsubscribed` holds categories

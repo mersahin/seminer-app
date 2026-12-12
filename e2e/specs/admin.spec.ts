@@ -206,8 +206,9 @@ test.describe("Admin paneli", () => {
     // Overview list on the dashboard
     await page.goto("/admin");
     const overview = page.locator("tr", { hasText: s.title });
-    await expect(overview.locator("td").nth(3)).toContainText("4");
-    await expect(overview.locator("td").nth(4)).toHaveText("1");
+    // column 0 is the select checkbox
+    await expect(overview.locator("td").nth(4)).toContainText("4");
+    await expect(overview.locator("td").nth(5)).toHaveText("1");
   });
 
   test("kayıt arama, DSGVO silme ve CSV dışa aktarma", async ({ page }) => {

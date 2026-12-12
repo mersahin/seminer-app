@@ -7,6 +7,7 @@ import { getEnv } from "@/lib/env";
 import { getDb } from "@/db";
 import { activeAlerts } from "@/lib/ops";
 import { formatInZone } from "@/lib/time";
+import { unreadInboxCount } from "@/lib/inbox";
 
 export const metadata = { title: "Admin" };
 
@@ -16,6 +17,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const isTest = getEnv().TEST_ENV === "1";
   // System problems found by the 15-minute checks: every admin sees them on every page.
   const alerts = await activeAlerts(getDb()).catch(() => []);
+  const unread = await unreadInboxCount(tenant.id);
   return (
     <div className="min-h-screen bg-cream">
       <header className="bg-ink text-cream">
@@ -28,6 +30,9 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
           </Link>
           <Link href="/admin" className="text-cream/80 hover:text-cream">Seminerler</Link>
           <Link href="/admin/consultants" className="text-cream/80 hover:text-cream">Danışmanlar</Link>
+          <Link href="/admin/inbox" className="text-cream/80 hover:text-cream">
+            Gelen kutusu{unread > 0 && <span className="ml-1 rounded-full bg-gold px-1.5 py-0.5 text-[10px] font-bold text-ink">{unread}</span>}
+          </Link>
           <Link href="/admin/emails" className="text-cream/80 hover:text-cream">E-postalar</Link>
           <Link href="/admin/emails/sent" className="text-cream/80 hover:text-cream">Gönderilenler</Link>
           <Link href="/admin/settings" className="text-cream/80 hover:text-cream">Ayarlar</Link>
