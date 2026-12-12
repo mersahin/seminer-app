@@ -13,6 +13,6 @@
   "send_email": [{ "name": "ALERTS" }],
   "vars": {
     "ALERT_FROM": "monitor@almanyada-emlak.com",
-    "TARGETS": "[{\"name\":\"Seminer (canlı)\",\"url\":\"https://seminer.almanyada-emlak.com/api/health\",\"json\":true},{\"name\":\"Seminer (test)\",\"url\":\"https://test.almanyada-emlak.com/api/health\",\"json\":true},{\"name\":\"Marka sitesi\",\"url\":\"https://almanyada-emlak.com/\"}]"
+    "TARGETS": "[{\"name\": \"Seminer (canlı) sağlık\", \"url\": \"https://seminer.almanyada-emlak.com/api/health\", \"json\": true, \"maxCronAgeMin\": 40}, {\"name\": \"Seminer (canlı) ana sayfa\", \"url\": \"https://seminer.almanyada-emlak.com/\"}, {\"name\": \"Seminer (canlı) admin girişi\", \"url\": \"https://seminer.almanyada-emlak.com/admin/login\", \"expect\": \"<form\"}, {\"name\": \"Seminer (test)\", \"url\": \"https://test.almanyada-emlak.com/api/health\", \"json\": true}, {\"name\": \"Marka sitesi\", \"url\": \"https://almanyada-emlak.com/\"}]"
   }
 }

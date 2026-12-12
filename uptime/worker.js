@@ -52,8 +52,15 @@ async function probe(t) {
     if (res.status >= 400) return { ok: false, ms, reason: `HTTP ${res.status}` };
     if (t.json) {
       const body = await res.json().catch(() => null);
-      if (!body?.ok) return { ok: false, ms, reason: "health ok=false (veritabanı?)" };
+      if (!body?.ok) return { ok: false, ms, reason: "health ok=false: veritabanına ulaşılamıyor (Neon limiti, kesinti veya Hyperdrive)" };
+      if (t.maxCronAgeMin && typeof body.cronAgeMin === "number" && body.cronAgeMin > t.maxCronAgeMin) {
+        return { ok: false, ms, reason: `zamanlanmış işler ${body.cronAgeMin} dakikadır çalışmıyor (hatırlatma e-postaları ve alarmlar durmuş olabilir)` };
+      }
       return { ok: true, ms, version: body.version, slow: ms > SLOW_MS };
+    }
+    if (t.expect) {
+      const text = await res.text();
+      if (!text.includes(t.expect)) return { ok: false, ms, reason: "sayfa beklenen içeriği göstermiyor" };
     }
     return { ok: true, ms, slow: ms > SLOW_MS };
   } catch (e) {

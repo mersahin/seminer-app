@@ -1,6 +1,7 @@
 import { and, desc, eq, like, lt, or, sql, type SQL } from "drizzle-orm";
 import Link from "next/link";
 import { getDb } from "@/db";
+import { backupBucket } from "@/lib/backup-store";
 import { auditLog } from "@/db/schema";
 import { requireSuperadmin } from "@/lib/auth";
 import { runChecks } from "@/lib/ops";
@@ -56,6 +57,8 @@ const LABELS: Record<string, string> = {
   "system.error": "Uygulama hatası",
   "cron.reminders": "Hatırlatma/temizlik işi",
   "backup.created": "Yedek alındı",
+  "backup.failed": "Yedek alınamadı",
+  "export.backup": "Yedek dosyası indirdi",
   "ops.digest": "Günlük özet",
 };
 
@@ -77,7 +80,7 @@ export default async function LogsPage({ searchParams }: PageProps<"/admin/logs"
   let status: Awaited<ReturnType<typeof runChecks>> | null = null;
   let statusError = "";
   try {
-    status = await runChecks(db, { tenantId: me.tenantId });
+    status = await runChecks(db, { tenantId: me.tenantId, backupBound: !!backupBucket() });
   } catch (e) {
     statusError = e instanceof Error ? e.message : String(e);
   }

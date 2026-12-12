@@ -15,6 +15,7 @@ export type AppEnv = {
   EMAIL_FROM_NAME?: string;
   /** Primary email provider: "smtp2go" | "cloudflare" (binding MAILER) | "brevo" (default). Brevo is the fallback. */
   MAIL_PROVIDER?: string;
+  NEON_STORAGE_LIMIT_MB?: string;
   SMTP2GO_API_KEY?: string;
   /** Defaults to the EU endpoint (data stays in the EU); tests point it at the fake inbox. */
   SMTP2GO_API_URL?: string;
@@ -49,6 +50,7 @@ export function getEnv(): AppEnv {
     EMAIL_FROM: pick("EMAIL_FROM"),
     EMAIL_FROM_NAME: pick("EMAIL_FROM_NAME"),
     MAIL_PROVIDER: pick("MAIL_PROVIDER"),
+    NEON_STORAGE_LIMIT_MB: pick("NEON_STORAGE_LIMIT_MB"),
     SMTP2GO_API_KEY: pick("SMTP2GO_API_KEY"),
     SMTP2GO_API_URL: (pick("SMTP2GO_API_URL") ?? "https://eu-api.smtp2go.com/v3").replace(/\/$/, ""),
     SMTP2GO_WEBHOOK_SECRET: pick("SMTP2GO_WEBHOOK_SECRET"),

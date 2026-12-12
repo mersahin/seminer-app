@@ -1,5 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
+import { backupBucket } from "@/lib/backup-store";
 import { adminUsers } from "@/db/schema";
 import { audit } from "@/lib/audit";
 import { isCronRequest } from "@/lib/cron-auth";
@@ -23,11 +24,11 @@ export async function GET(req: Request) {
     const tenant = await getTenant();
     // Alert recipients: active superadmins (no address in config or code).
     to = (await db.select({ email: adminUsers.email }).from(adminUsers).where(and(eq(adminUsers.tenantId, tenant.id), eq(adminUsers.role, "superadmin"), eq(adminUsers.active, true)))).map((u) => u.email);
-    const { checks, metrics } = await runChecks(db, { tenantId: tenant.id });
+    const { checks, metrics } = await runChecks(db, { tenantId: tenant.id, backupBound: !!backupBucket() });
     alerts = await alertsFor(db, checks);
     const failing = checks.filter((c) => !c.ok).map((c) => c.id);
     log.info("ops checks", { failing, alerts: alerts.length, ...metrics });
-    if (new URL(req.url).searchParams.get("digest") === "1") alerts.push(await digest(tenant.id, failing));
+    if (new URL(req.url).searchParams.get("digest") === "1") alerts.push(await digest(tenant.id, failing, metrics));
   } catch (e) {
     // The checks themselves failed (most likely the database): that is an alert in itself.
     log.error("ops checks failed", { error: e });
@@ -39,7 +40,7 @@ export async function GET(req: Request) {
   return Response.json({ ok: true, alerts, to });
 }
 
-async function digest(tenantId: string, failing: string[]): Promise<Alert> {
+async function digest(tenantId: string, failing: string[], m: Record<string, unknown>): Promise<Alert> {
   const db = getDb();
   const [d] = await db.execute<{ regs: number; dup: number; emails: number; email_bad: number; clicks: number; errors: number; logins: number; failed_logins: number; exports: number }>(sql`
     select
@@ -64,6 +65,11 @@ async function digest(tenantId: string, failing: string[]): Promise<Alert> {
       `  Uygulama hatası: ${d.errors}`,
       `  Admin girişi: ${d.logins} (başarısız: ${d.failed_logins})`,
       `  CSV dışa aktarma: ${d.exports}`,
+      "",
+      "",
+      "Altyapı:",
+      `  Veritabanı: ${m.dbSizeMb} MB / ${m.dbStorageLimitMb} MB, bağlantı ${m.dbConnections}`,
+      `  Son yedek: ${m.backupLast ?? "yok"}`,
       "",
       failing.length ? `Açık sorunlar: ${failing.join(", ")}` : "Açık sorun yok.",
     ].join("\n"),

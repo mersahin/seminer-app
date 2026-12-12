@@ -5,11 +5,6 @@ import { EmailMessage } from "cloudflare:email";
 import { default as handler } from "./.open-next/worker.js";
 
 type SendEmail = { send(m: EmailMessage): Promise<void> };
-type R2 = {
-  put(key: string, value: string, opts?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
-  list(opts?: { prefix?: string; limit?: number; cursor?: string }): Promise<{ objects: { key: string; uploaded: Date }[]; truncated: boolean; cursor?: string }>;
-  delete(keys: string | string[]): Promise<void>;
-};
 type KV = { get(key: string, type: "json"): Promise<unknown>; put(key: string, value: string): Promise<void> };
 type Env = {
   APP_URL: string;
@@ -17,14 +12,11 @@ type Env = {
   ALERT_FROM?: string;
   TEST_ENV?: string;
   ALERTS?: SendEmail;
-  BACKUP_BUCKET?: R2;
   /** Shared with the seminer-uptime Worker: we publish the alert recipients there ("alert_to"). */
   UPTIME_STATE?: KV;
 };
 type Ctx = { waitUntil(p: Promise<unknown>): void };
 type Alert = { subject: string; text: string };
-
-const BACKUP_KEEP_DAYS = 30;
 
 function log(level: "info" | "error", msg: string, fields: Record<string, unknown> = {}) {
   const line = JSON.stringify({ level, msg, ts: new Date().toISOString(), app: "seminer-app", ...fields });
@@ -105,28 +97,19 @@ async function runOps(env: Env, ctx: Ctx, digest: boolean) {
 }
 
 async function runBackup(env: Env, ctx: Ctx) {
-  if (!env.BACKUP_BUCKET) return;
+  // The app does the work (snapshot, upload, read-back verification, retention); we only alert on failure.
   try {
     const res = await internal(env, ctx, "/api/cron/backup");
-    if (!res.ok) throw new Error(`backup endpoint ${res.status}`);
-    const json = await res.text();
-    const counts = JSON.parse(res.headers.get("x-backup-counts") ?? "{}");
-    const key = `db/${new Date().toISOString().slice(0, 10)}.json`;
-    await env.BACKUP_BUCKET.put(key, json, { httpMetadata: { contentType: "application/json" } });
-    // Retention: keep the last BACKUP_KEEP_DAYS daily snapshots.
-    const cutoff = Date.now() - BACKUP_KEEP_DAYS * 86_400_000;
-    const old: string[] = [];
-    let cursor: string | undefined;
-    do {
-      const page = await env.BACKUP_BUCKET.list({ prefix: "db/", cursor });
-      for (const o of page.objects) if (new Date(o.uploaded).getTime() < cutoff) old.push(o.key);
-      cursor = page.truncated ? page.cursor : undefined;
-    } while (cursor);
-    if (old.length) await env.BACKUP_BUCKET.delete(old);
-    await internal(env, ctx, "/api/cron/backup", { method: "POST", body: JSON.stringify({ key, bytes: json.length, counts, deleted: old.length }) });
+    const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; key?: string; rows?: number; skipped?: boolean };
+    if (body.skipped && env.TEST_ENV === "1") return;
+    if (!res.ok || !body.ok) throw new Error(body.error ?? `backup endpoint ${res.status}`);
+    log("info", "backup ok", { key: body.key, rows: body.rows });
   } catch (e) {
     log("error", "backup failed", { error: e instanceof Error ? e.message : String(e) });
-    await sendAlert(env, { subject: "🟠 Gece yedeği alınamadı", text: `${e instanceof Error ? e.message : String(e)}\n\nOrtam: ${env.APP_URL}` });
+    await sendAlert(env, {
+      subject: "🔴 Veritabanı yedeği alınamadı",
+      text: `${e instanceof Error ? e.message : String(e)}\n\nOrtam: ${env.APP_URL}\nSon başarılı yedek ve ayrıntılar: ${env.APP_URL}/admin/backups\n\nNeon'un kendi geri dönüş (point-in-time restore) özelliği bu arada çalışmaya devam ediyor.`,
+    });
   }
 }
 
@@ -134,9 +117,12 @@ export default {
   fetch: handler.fetch,
   async scheduled(event: { cron: string }, env: Env, ctx: Ctx) {
     if (!env.CRON_SECRET) return;
-    const daily = event.cron === "0 5 * * *"; // 06:00/07:00 Berlin
-    if (daily) {
-      ctx.waitUntil(Promise.all([runBackup(env, ctx), runOps(env, ctx, true)]));
+    if (event.cron === "30 */4 * * *") {
+      ctx.waitUntil(runBackup(env, ctx)); // 6 backups a day
+      return;
+    }
+    if (event.cron === "0 5 * * *") {
+      ctx.waitUntil(runOps(env, ctx, true)); // daily digest, 06:00/07:00 Berlin
       return;
     }
     ctx.waitUntil(
