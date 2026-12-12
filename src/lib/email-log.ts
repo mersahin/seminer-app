@@ -9,7 +9,7 @@ export const STATUS_LABELS: Record<string, { label: string; tone: "ok" | "info" 
   opened: { label: "Açıldı", tone: "ok" },
   clicked: { label: "Tıklandı", tone: "ok" },
   unsubscribed: { label: "Gönderilmedi (abonelikten çıkmış)", tone: "warn" },
-  skipped: { label: "Atlandı (Brevo yok)", tone: "muted" },
+  skipped: { label: "Atlandı (e-posta servisi yok)", tone: "muted" },
   failed: { label: "Hata", tone: "bad" },
   soft_bounce: { label: "Geçici iade", tone: "warn" },
   hard_bounce: { label: "Kalıcı iade", tone: "bad" },
@@ -28,4 +28,11 @@ export function kindLabel(kind: string, steps: ReminderStep[] = []): string {
   if (kind === "consultant_notice") return "Danışman bildirimi";
   const info = kindInfo(kind, steps);
   return info.label;
+}
+
+/** Which service sent it, from the id format: Brevo ids look like <…@smtp-relay.mailin.fr>. */
+export function providerOf(providerMessageId: string): string {
+  if (/mailin|brevo|sendinblue/i.test(providerMessageId)) return "Brevo";
+  if (/^[\w-]+$/.test(providerMessageId)) return "SMTP2GO";
+  return "";
 }
