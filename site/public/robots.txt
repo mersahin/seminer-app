@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://almanyada-emlak.com/sitemap.xml
