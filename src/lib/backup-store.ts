@@ -3,7 +3,7 @@ import type { DB } from "@/db";
 import { audit, type AuditActor } from "./audit";
 import { createSnapshot, decodeSnapshot, encodeSnapshot, sameCounts, sha256Hex } from "./backup";
 import { log } from "./log";
-import { setState } from "./ops";
+import { clearAlerts, setState } from "./ops";
 
 /** Minimal R2 binding surface we use. */
 type R2Object = { key: string; size: number; uploaded: Date; customMetadata?: Record<string, string> };
@@ -100,6 +100,8 @@ export async function runBackup(db: DB, bucket: R2Bucket, opts: { actor: AuditAc
 
     const result: BackupResult = { key, bytes: body.length, rawBytes, sha256, counts: snap.counts, rows, verified: true, deleted: old.length, ms: Date.now() - t0 };
     await setState(db, "backup.last", { ...result, counts: snap.counts, at: now.toISOString() });
+    // A good backup ends any open backup alert right away (banner + no repeat mail), not at the next ops run.
+    await clearAlerts(db, ["backup.stale", "backup.disabled"]);
     await audit({ actor: opts.actor, action: "backup.created", entityType: "backup", entityId: key, details: { bytes: result.bytes, rows, deleted: old.length, reason: opts.reason, ms: result.ms } });
     log.info("backup stored and verified", { key, bytes: result.bytes, rows, deleted: old.length, ms: result.ms });
     return result;
