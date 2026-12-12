@@ -11,6 +11,7 @@ import { adminActor, audit } from "@/lib/audit";
 import { getTenant } from "@/lib/data";
 import { maskEmail } from "@/lib/privacy";
 import { sampleSeminar, sendRegistrationEmail, sendTestEmail } from "@/lib/email";
+import { isProvider } from "@/lib/mail-transport";
 import { defaultTemplate, isTemplateKind, kindInfo, resolveTemplate, sanitizeTemplateHtml, tenantTemplateKey } from "@/lib/email-templates";
 import { syncSeminarConsultants } from "@/lib/registration";
 import { parseAddressList } from "@/lib/inbox";
@@ -577,12 +578,27 @@ export async function saveEmailTemplateAction(_: FormState, form: FormData): Pro
           .limit(1)
       )[0] ??
       sampleSeminar(locale);
-    const r =
-      kind === "consultant_notice"
-        ? await sendConsultantNoticeTest({ tenant, seminar: { ...sem, locale }, to: me.email, override: { subject, html } })
-        : await sendTestEmail({ tenant, seminar: { ...sem, locale }, kind, to: me.email, override: { subject, html } });
-    await audit({ actor: adminActor(me), action: "email_template.test", entityType: scope, entityId: seminar?.id ?? tenant.id, details: { kind, locale, ok: r.ok } });
-    return r.ok ? { ok: `Test e-postası ${me.email} adresine gönderildi. Gelen kutusunu ve spam klasörünü kontrol edin.` } : { error: r.error };
+    const rawTo = String(form.get("testTo") ?? "").split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
+    const bad = rawTo.filter((x) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+    if (bad.length) return { error: `Geçersiz adres: ${bad.join(", ")}` };
+    if (rawTo.length > 5) return { error: "En fazla 5 test alıcısı." };
+    const recipients = rawTo.length ? [...new Set(rawTo.map((x) => x.toLowerCase()))] : [me.email];
+    const p = String(form.get("testProvider") ?? "");
+    const provider = isProvider(p) ? p : undefined;
+    const results = [];
+    for (const to of recipients) {
+      results.push(
+        kind === "consultant_notice"
+          ? await sendConsultantNoticeTest({ tenant, seminar: { ...sem, locale }, to, override: { subject, html }, provider })
+          : await sendTestEmail({ tenant, seminar: { ...sem, locale }, kind, to, override: { subject, html }, provider }),
+      );
+    }
+    const failed = results.find((x) => !x.ok);
+    const used = [...new Set(results.map((x) => x.provider).filter(Boolean))].join(", ");
+    await audit({ actor: adminActor(me), action: "email_template.test", entityType: scope, entityId: seminar?.id ?? tenant.id, details: { kind, locale, ok: !failed, recipients: recipients.length, provider: used || null } });
+    return failed
+      ? { error: failed.error }
+      : { ok: `Test e-postası ${recipients.join(", ")} adresine gönderildi${used ? ` (${used})` : ""}. Gelen kutusunu ve spam klasörünü kontrol edin.` };
   }
 
   try {

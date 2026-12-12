@@ -19,7 +19,9 @@
   "triggers": { "crons": ["*/15 * * * *", "0 5 * * *"] },
   // Alert emails via Cloudflare Email Routing (works even when Brevo is down).
   // Recipients = active superadmins; they must be verified destination addresses in Email Routing.
-  "send_email": [{ "name": "ALERTS" }],
+  // MAILER: participant/consultant emails via Cloudflare Email Sending (MAIL_PROVIDER=cloudflare),
+  // links are not rewritten (Brevo's tracking links landed in Outlook/Hotmail spam). Brevo stays as fallback.
+  "send_email": [{ "name": "ALERTS" }, { "name": "MAILER" }],
   // Shared with the seminer-uptime Worker (uptime/): we publish alert recipients there.
   "kv_namespaces": [{ "binding": "UPTIME_STATE", "id": "8d8cdb071ef9476281a4772ddf291622" }],
   // Nightly JSON backups, 30 days retention (worker.ts). Private bucket.
@@ -37,7 +39,8 @@
   // APP_URL, AUTH_SECRET, DATABASE_URL, CRON_SECRET, BREVO_* are Worker secrets (set by the deploy workflow).
   "vars": {
     "DEFAULT_TENANT_SLUG": "default",
-    "ALERT_FROM": "monitor@almanyada-emlak.com"
+    "ALERT_FROM": "monitor@almanyada-emlak.com",
+    "MAIL_PROVIDER": "smtp2go"
   },
   // Test environment: test.almanyada-emlak.com, separate database, no emails, no cron.
   "env": {

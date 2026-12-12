@@ -4,6 +4,7 @@ import { consultants, emailMessages, emailPreferences, registrations, type semin
 import { buildIcs } from "./calendar";
 import { getEnv } from "./env";
 import { log } from "./log";
+import { deliver, type Provider } from "./mail-transport";
 import { maskEmail } from "./privacy";
 import { t } from "./i18n";
 import {
@@ -169,31 +170,26 @@ export async function sendTestEmail(args: {
   kind: RenderKind;
   to: string;
   override?: { subject: string; html: string };
-}): Promise<{ ok: boolean; error?: string }> {
-  const env = getEnv();
+  provider?: Provider;
+}): Promise<{ ok: boolean; error?: string; provider?: string }> {
   const sender = senderFor(args.tenant);
-  if (!env.BREVO_API_KEY || !sender.email) return { ok: false, error: "Brevo anahtarı veya gönderen adresi yok (test ortamında e-posta gönderilmez)." };
+  if (!sender.email) return { ok: false, error: "Gönderen adresi yok (Ayarlar)." };
   const { subject, html, text } = renderEmail({ tenant: args.tenant, seminar: args.seminar, registration: sampleRegistration(args.seminar.locale), kind: args.kind, override: args.override, consultantName: "Elif Örnek" });
   try {
-    const res = await fetch(`${env.BREVO_API_URL}/v3/smtp/email`, {
-      method: "POST",
-      headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({
-        sender,
-        to: [{ email: args.to }],
-        replyTo: args.tenant.replyToEmail ? { email: args.tenant.replyToEmail } : undefined,
-        subject: `[TEST] ${subject}`,
-        htmlContent: html,
-        textContent: text,
-        tags: ["test", args.kind],
-      }),
-    });
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
-    if (!res.ok) return { ok: false, error: `Brevo ${res.status}: ${body.message ?? "hata"}` };
-    return { ok: true };
+    const r = await deliver({
+      from: { name: sender.name, email: sender.email },
+      to: { email: args.to },
+      replyTo: args.tenant.replyToEmail,
+      subject: `[TEST${args.provider ? ` ${args.provider}` : ""}] ${subject}`,
+      html,
+      text,
+      tags: ["test", args.kind],
+    }, args.provider ? { env: { ...getEnv(), MAIL_PROVIDER: args.provider } } : {});
+    if (!r.ok) return { ok: false, error: "E-posta servisi tanımlı değil (test ortamında e-posta gönderilmez)." };
+    return { ok: true, provider: r.provider };
   } catch (e) {
     log.error("test email failed", { kind: args.kind, error: e });
-    return { ok: false, error: "Gönderilemedi (ağ hatası)." };
+    return { ok: false, error: e instanceof Error ? e.message : "Gönderilemedi (ağ hatası)." };
   }
 }
 
@@ -201,7 +197,6 @@ export async function sendRegistrationEmail(
   db: DB,
   args: { tenant: Tenant; seminar: Seminar; registration: Registration; kind: EmailKind },
 ): Promise<{ ok: boolean; status: string }> {
-  const env = getEnv();
   const { tenant, seminar, registration: r, kind } = args;
   // {consultant} costs one lookup, so only when the template uses it.
   const tplHtml = resolveTemplate(kind, seminar.locale, tenant.emailTemplates, seminar.emailTemplates);
@@ -243,7 +238,7 @@ export async function sendRegistrationEmail(
       ? [
           {
             name: "seminer.ics",
-            content: Buffer.from(
+            contentBase64: Buffer.from(
               buildIcs({
                 uid: `${r.id}@seminer-app`,
                 title: seminar.title,
@@ -255,46 +250,45 @@ export async function sendRegistrationEmail(
                 organizerEmail: senderEmail ?? undefined,
               }),
             ).toString("base64"),
+            type: "text/calendar",
           },
         ]
       : undefined;
 
-  if (!env.BREVO_API_KEY || !senderEmail) {
-    log.info("email dry-run (no Brevo key)", { kind, to: maskEmail(r.email), subject, registrationId: r.id });
-    await db.update(emailMessages).set({ status: "skipped", error: "BREVO_API_KEY or sender missing" }).where(eq(emailMessages.id, msg.id));
+  if (!senderEmail) {
+    await db.update(emailMessages).set({ status: "skipped", error: "sender missing" }).where(eq(emailMessages.id, msg.id));
     return { ok: false, status: "skipped" };
   }
 
   const t0 = Date.now();
   try {
-    const res = await fetch(`${env.BREVO_API_URL}/v3/smtp/email`, {
-      method: "POST",
-      headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({
-        sender: { name: senderName, email: senderEmail },
-        to: [{ email: r.email, name: `${r.firstName} ${r.lastName}` }],
-        replyTo: tenant.replyToEmail ? { email: tenant.replyToEmail } : undefined,
-        subject,
-        htmlContent: html,
-        textContent: text,
-        attachment: attachments,
-        tags: [kind, `seminar:${seminar.slug}`],
-        headers: {
-          "X-Mailin-custom": JSON.stringify({ emailMessageId: msg.id }),
-          // RFC 8058 one-click unsubscribe (Gmail / Yahoo bulk sender rules).
-          "List-Unsubscribe": `<${unsubscribe.oneClick}>`,
-          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-        },
-      }),
+    const sent = await deliver({
+      from: { name: senderName, email: senderEmail },
+      to: { email: r.email, name: `${r.firstName} ${r.lastName}` },
+      replyTo: tenant.replyToEmail,
+      subject,
+      html,
+      text,
+      attachments,
+      tags: [kind, `seminar:${seminar.slug}`],
+      emailMessageId: msg.id,
+      headers: {
+        // RFC 8058 one-click unsubscribe (Gmail / Yahoo bulk sender rules).
+        "List-Unsubscribe": `<${unsubscribe.oneClick}>`,
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      },
     });
-    const body = (await res.json().catch(() => ({}))) as { messageId?: string; message?: string };
-    if (!res.ok) throw new Error(`Brevo ${res.status}: ${body.message ?? "error"}`);
+    if (!sent.ok) {
+      log.info("email dry-run (no email provider)", { kind, to: maskEmail(r.email), subject, registrationId: r.id });
+      await db.update(emailMessages).set({ status: "skipped", error: sent.reason }).where(eq(emailMessages.id, msg.id));
+      return { ok: false, status: "skipped" };
+    }
     await db
       .update(emailMessages)
-      .set({ status: "sent", providerMessageId: body.messageId ?? null, sentAt: new Date() })
+      .set({ status: "sent", providerMessageId: sent.messageId, sentAt: new Date() })
       .where(eq(emailMessages.id, msg.id));
     await db.update(registrations).set({ lastEmailSentAt: new Date() }).where(eq(registrations.id, r.id));
-    log.info("email sent", { kind, registrationId: r.id, ms: Date.now() - t0 });
+    log.info("email sent", { kind, registrationId: r.id, provider: sent.provider, ms: Date.now() - t0 });
     return { ok: true, status: "sent" };
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);

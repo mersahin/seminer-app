@@ -7,6 +7,7 @@ import { fillHtml, fillSubject, htmlToText, resolveTemplate, type TemplateVars }
 import { getEnv } from "./env";
 import { fill, t } from "./i18n";
 import { log } from "./log";
+import { deliver, type Provider } from "./mail-transport";
 import { maskEmail } from "./privacy";
 import { formatInZone } from "./time";
 
@@ -107,27 +108,16 @@ async function brevoSend(
   m: { subject: string; html: string; text: string },
   tags: string[],
   emailMessageId?: string,
-): Promise<{ ok: boolean; status: string; messageId?: string }> {
-  const env = getEnv();
+  provider?: Provider,
+): Promise<{ ok: boolean; status: string; messageId?: string; provider?: string }> {
   const sender = senderFor(tenant);
-  if (!env.BREVO_API_KEY || !sender.email) return { ok: false, status: "skipped" };
-  const res = await fetch(`${env.BREVO_API_URL}/v3/smtp/email`, {
-    method: "POST",
-    headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
-    body: JSON.stringify({
-      sender,
-      to: [to],
-      replyTo: tenant.replyToEmail ? { email: tenant.replyToEmail } : undefined,
-      subject: m.subject,
-      htmlContent: m.html,
-      textContent: m.text,
-      tags,
-      headers: emailMessageId ? { "X-Mailin-custom": JSON.stringify({ emailMessageId }) } : undefined,
-    }),
-  });
-  const body = (await res.json().catch(() => ({}))) as { message?: string; messageId?: string };
-  if (!res.ok) throw new Error(`Brevo ${res.status}: ${body.message ?? "error"}`);
-  return { ok: true, status: "sent", messageId: body.messageId };
+  if (!sender.email) return { ok: false, status: "skipped" };
+  const r = await deliver(
+    { from: { name: sender.name, email: sender.email }, to, replyTo: tenant.replyToEmail, subject: m.subject, html: m.html, text: m.text, tags, emailMessageId },
+    provider ? { env: { ...getEnv(), MAIL_PROVIDER: provider } } : {},
+  );
+  if (!r.ok) return { ok: false, status: "skipped" };
+  return { ok: true, status: "sent", messageId: r.messageId ?? undefined, provider: r.provider };
 }
 
 /** "Send me a test" from the template editor: sample data, goes to the admin only. */
@@ -136,12 +126,13 @@ export async function sendConsultantNoticeTest(args: {
   seminar: Seminar;
   to: string;
   override?: { subject: string; html: string };
-}): Promise<{ ok: boolean; error?: string }> {
+  provider?: Provider;
+}): Promise<{ ok: boolean; error?: string; provider?: string }> {
   const sample = sampleConsultantNotice(args.seminar.locale);
   const m = renderConsultantNotice({ tenant: args.tenant, seminar: args.seminar, ...sample, via: "pool", override: args.override });
   try {
-    const r = await brevoSend(args.tenant, { email: args.to }, { ...m, subject: `[TEST] ${m.subject}` }, ["test", "consultant_notice"]);
-    return r.ok ? { ok: true } : { ok: false, error: "Brevo anahtarı veya gönderen adresi yok (test ortamında e-posta gönderilmez)." };
+    const r = await brevoSend(args.tenant, { email: args.to }, { ...m, subject: `[TEST${args.provider ? ` ${args.provider}` : ""}] ${m.subject}` }, ["test", "consultant_notice"], undefined, args.provider);
+    return r.ok ? { ok: true, provider: r.provider } : { ok: false, error: "Brevo anahtarı veya gönderen adresi yok (test ortamında e-posta gönderilmez)." };
   } catch (e) {
     log.error("consultant notice test failed", { error: e });
     return { ok: false, error: e instanceof Error ? e.message : "Gönderilemedi." };
@@ -215,7 +206,7 @@ export async function notifyConsultants(
         const r = await brevoSend(tenant, { email: to, name: consultant.name }, m, ["consultant_notice", `seminar:${seminar.slug}`], msg.id);
         await db
           .update(emailMessages)
-          .set(r.ok ? { status: "sent", providerMessageId: r.messageId ?? null, sentAt: new Date() } : { status: "skipped", error: "BREVO_API_KEY or sender missing" })
+          .set(r.ok ? { status: "sent", providerMessageId: r.messageId ?? null, sentAt: new Date() } : { status: "skipped", error: "no email provider or sender" })
           .where(eq(emailMessages.id, msg.id));
         if (r.ok) out.sent++;
         else {
