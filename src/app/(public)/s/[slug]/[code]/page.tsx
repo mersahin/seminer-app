@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { SeminarEntry } from "@/components/SeminarEntry";
 import { getConsultantByCode, getPublicSeminar, getTenant } from "@/lib/data";
 import { seminarMetadata } from "@/lib/seo";
+import { tagFromSearchParams } from "@/lib/channel";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string; code: string }> }): Promise<Metadata> {
   const { slug, code } = await params;
@@ -13,5 +14,6 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function Page({ params, searchParams }: PageProps<"/s/[slug]/[code]">) {
   const { slug, code } = await params;
-  return <SeminarEntry slug={slug} code={code} auto={(await searchParams).auto === "1"} />;
+  const sp = await searchParams;
+  return <SeminarEntry slug={slug} code={code} auto={sp.auto === "1"} tag={tagFromSearchParams(sp)} />;
 }

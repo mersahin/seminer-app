@@ -71,6 +71,13 @@
       "when": 1797141765691,
       "tag": "0009_registration_cancel",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797198393757,
+      "tag": "0010_click_channel",
+      "breakpoints": true
     }
   ]
 }

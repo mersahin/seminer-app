@@ -206,6 +206,8 @@ export const registrations = pgTable(
      */
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     cancelSource: text("cancel_source").$type<"calendar" | "admin">(),
+    /** Traffic source of the visit that led to this registration (lib/channel.ts). null = before tracking. */
+    channel: text("channel"),
     createdAt: createdAt(),
   },
   (t) => [
@@ -214,7 +216,7 @@ export const registrations = pgTable(
   ],
 );
 
-/** One row per link visit. No IP or user agent is stored (data minimisation). */
+/** One row per link visit. No IP or user agent is stored (data minimisation), only the derived channel. */
 export const linkClicks = pgTable(
   "link_clicks",
   {
@@ -226,6 +228,8 @@ export const linkClicks = pgTable(
     linkType: text("link_type").$type<"default" | "consultant" | "personal">().notNull(),
     phase: text("phase").notNull(),
     action: text("action").notNull(),
+    /** Traffic source derived from the request (lib/channel.ts). null = before tracking started. */
+    channel: text("channel"),
     createdAt: createdAt(),
   },
   (t) => [index("link_clicks_seminar_idx").on(t.seminarId, t.consultantId)],

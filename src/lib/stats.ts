@@ -177,3 +177,80 @@ export async function seminarFunnel(db: DB, seminarId: string): Promise<Funnel> 
   `);
   return { views: num(r?.views), regs: num(r?.regs), cancelled: num(r?.cancelled), joined: num(r?.joined), booked: num(r?.booked), clicks: num(r?.clicks) };
 }
+
+export type ConsultantDayPoint = { day: string; clicks: number; regs: number };
+
+/**
+ * Per consultant and calendar day (in `timeZone`): visits of the registration page through the
+ * consultant's own link (form opens) and registrations through that link. One query, zero-filled
+ * on a shared day axis (at most the last 60 days, up to the seminar day).
+ */
+export async function seminarConsultantDaily(
+  db: DB,
+  seminarId: string,
+  timeZone: string,
+  startsAt: Date,
+): Promise<{ days: string[]; series: Record<string, ConsultantDayPoint[]> }> {
+  const rows = await db.execute<Record<string, unknown>>(sql`
+    with c as (
+      select consultant_id, (created_at at time zone ${timeZone})::date d, count(*) n
+      from link_clicks
+      where seminar_id = ${seminarId} and consultant_id is not null and link_type = 'consultant' and action in ('form','quick_form')
+      group by 1, 2
+    ),
+    r as (
+      select consultant_id, (created_at at time zone ${timeZone})::date d, count(*) n
+      from registrations
+      where seminar_id = ${seminarId} and consultant_id is not null and source = 'consultant_link' and cancelled_at is null
+      group by 1, 2
+    )
+    select coalesce(c.consultant_id, r.consultant_id) consultant_id, coalesce(c.d, r.d)::text d,
+      coalesce(c.n, 0) clicks, coalesce(r.n, 0) regs
+    from c full outer join r on r.consultant_id = c.consultant_id and r.d = c.d
+    order by 2
+  `);
+  if (rows.length === 0) return { days: [], series: {} };
+  const seminarDay = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(startsAt);
+  const today = todayIn(timeZone);
+  const first = String(rows[0].d).slice(0, 10);
+  const last = String(rows[rows.length - 1].d).slice(0, 10);
+  const to = [last, today < seminarDay ? today : seminarDay].sort().at(-1)!;
+  let days = fillDays([], first, to).map((p) => p.day);
+  if (days.length > 60) days = days.slice(-60);
+  const byConsultant = new Map<string, Map<string, { clicks: number; regs: number }>>();
+  for (const r of rows) {
+    const id = r.consultant_id as string;
+    if (!byConsultant.has(id)) byConsultant.set(id, new Map());
+    byConsultant.get(id)!.set(String(r.d).slice(0, 10), { clicks: num(r.clicks), regs: num(r.regs) });
+  }
+  const series: Record<string, ConsultantDayPoint[]> = {};
+  for (const [id, m] of byConsultant) series[id] = days.map((day) => ({ day, ...(m.get(day) ?? { clicks: 0, regs: 0 }) }));
+  return { days, series };
+}
+
+export type ChannelRow = { consultantId: string | null; channel: string | null; clicks: number; regs: number };
+
+/**
+ * Registration-page visits (form opens) and registrations per traffic channel, split by the link
+ * used: consultantId = that consultant's own link, null = the general link (incl. pool registrants).
+ * channel null = recorded before channel tracking started (13 Dec 2026).
+ */
+export async function seminarChannels(db: DB, seminarId: string): Promise<ChannelRow[]> {
+  const rows = await db.execute<Record<string, unknown>>(sql`
+    select consultant_id, channel, sum(clicks) clicks, sum(regs) regs from (
+      select consultant_id, channel, 1 clicks, 0 regs from link_clicks
+      where seminar_id = ${seminarId} and action in ('form','quick_form')
+      union all
+      -- Pool registrants came through the general link: they count there, not for their consultant.
+      select case when source = 'consultant_link' then consultant_id end, channel, 0, 1 from registrations
+      where seminar_id = ${seminarId} and cancelled_at is null and source <> 'admin'
+    ) x
+    group by 1, 2
+  `);
+  return rows.map((r) => ({
+    consultantId: (r.consultant_id as string) ?? null,
+    channel: (r.channel as string) ?? null,
+    clicks: num(r.clicks),
+    regs: num(r.regs),
+  }));
+}

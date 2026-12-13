@@ -162,53 +162,6 @@ export function FunnelChart({ f }: { f: Funnel }) {
   );
 }
 
-export type LeaderRow = { id: string; name: string; own: number; pool: number; joins: number; views: number };
-
-/** Consultant leaderboard: stacked horizontal bars own vs pool, sorted by total. */
-export function ConsultantLeaderboard({ rows }: { rows: LeaderRow[] }) {
-  const sorted = [...rows].sort((a, b) => b.own + b.pool - (a.own + a.pool));
-  const max = Math.max(1, ...sorted.map((r) => r.own + r.pool));
-  return (
-    <section className="card space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">Danışman sıralaması</h2>
-          <p className="text-sm text-ink-soft">Kendi linkinden gelen ve havuzdan atanan kayıtlar</p>
-        </div>
-        <Legend />
-      </div>
-      {sorted.length === 0 ? (
-        <p className="py-6 text-center text-sm text-ink-soft">Henüz danışman yok.</p>
-      ) : (
-        <ChartTip>
-          <ol className="space-y-2.5">
-            {sorted.map((r, i) => {
-              const total = r.own + r.pool;
-              const conv = pct(r.own, r.views);
-              return (
-                <li
-                  key={r.id}
-                  tabIndex={0}
-                  className="grid grid-cols-[1.5rem_minmax(7rem,11rem)_1fr_3rem] items-center gap-3 rounded-md text-sm outline-none hover:bg-ink/[0.03] focus-visible:bg-ink/[0.05]"
-                  data-tip={`${r.name}\nToplam kayıt: ${total}\nKendi linki: ${r.own} · Havuz: ${r.pool}\nLink açılma: ${r.views}${conv != null ? ` (dönüşüm %${conv})` : ""}\nToplantıya katılan: ${r.joins}`}
-                >
-                  <span className="text-right text-xs tabular-nums text-ink-soft">{i + 1}</span>
-                  <span className="truncate font-medium">{r.name}</span>
-                  <div className="flex h-4 gap-[2px]" style={{ width: `${(total / max) * 100}%` }}>
-                    {r.own > 0 && <div className="h-full bg-series-1" style={{ flexGrow: r.own, borderRadius: r.pool ? "0" : "0 4px 4px 0" }} />}
-                    {r.pool > 0 && <div className="h-full rounded-r-[4px] bg-series-2" style={{ flexGrow: r.pool }} />}
-                  </div>
-                  <span className="text-right font-semibold tabular-nums">{total}</span>
-                </li>
-              );
-            })}
-          </ol>
-        </ChartTip>
-      )}
-    </section>
-  );
-}
-
 /** Stat tile with a thin meter for a rate. */
 export function RateTile({ label, value, of, note }: { label: string; value: number; of: number; note?: string }) {
   const p = pct(value, of);
