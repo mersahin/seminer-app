@@ -23,3 +23,8 @@ runs:
       if: steps.nm.outputs.cache-hit != 'true'
       shell: bash
       run: npm ci --prefer-offline --no-audit --no-fund
+    # npm ci's postinstall writes src/lib/version.ts; with node_modules from cache it must be run by hand.
+    - name: Write version file
+      if: steps.nm.outputs.cache-hit == 'true'
+      shell: bash
+      run: node scripts/write-version.mjs
