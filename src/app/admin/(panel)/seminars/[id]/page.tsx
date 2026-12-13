@@ -154,7 +154,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
             <span className="ml-2 text-zinc-600">Şu an: {phaseLabel[phase]}</span>
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Link href={`/admin/seminars/${s.id}/edit`} className="btn-secondary">Düzenle</Link>
           <a href={`/admin/seminars/${s.id}/export`} className="btn-secondary">CSV indir</a>
           <Link href={`/admin/seminars/${s.id}/whatsapp`} className="btn-secondary">WhatsApp listesi ({waCount})</Link>
