@@ -32,11 +32,14 @@ test.describe("Admin menüsü", () => {
   test("bölümler ve sekmeler her sayfaya götürür, aktif bölüm işaretli", async ({ page }) => {
     const main = page.getByRole("navigation", { name: "Ana menü" });
     await expect(main.getByRole("link", { name: "Seminerler" })).toHaveAttribute("aria-current", "page");
-    // Top level holds only the five sections.
-    await expect(main.getByRole("link")).toHaveCount(5);
+    // Top level holds only the six sections.
+    await expect(main.getByRole("link")).toHaveCount(6);
 
     await main.getByRole("link", { name: "Danışmanlar" }).click();
     await expect(page).toHaveURL(/\/admin\/consultants$/);
+    await main.getByRole("link", { name: "Leadler" }).click();
+    await expect(page).toHaveURL(/\/admin\/leads$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Leadler");
     await main.getByRole("link", { name: /Gelen kutusu/ }).click();
     await expect(page).toHaveURL(/\/admin\/inbox$/);
 

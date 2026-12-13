@@ -12,13 +12,14 @@ type Section = Item & { children?: Item[] };
 const under = (...prefixes: string[]) => (p: string) => prefixes.some((x) => p === x || p.startsWith(x + "/"));
 
 /**
- * Admin navigation, grouped into five sections. Sections with several pages
+ * Admin navigation, grouped into six sections. Sections with several pages
  * (E-postalar, Yönetim) show their pages as tabs in a second row.
  * Below lg the sections collapse into a "Menü" panel.
  */
 const SECTIONS: Section[] = [
   { href: "/admin", label: "Seminerler", active: (p) => p === "/admin" || under("/admin/seminars")(p) },
   { href: "/admin/consultants", label: "Danışmanlar", active: under("/admin/consultants") },
+  { href: "/admin/leads", label: "Leadler", active: under("/admin/leads") },
   { href: "/admin/inbox", label: "Gelen kutusu", active: under("/admin/inbox") },
   {
     href: "/admin/emails",
