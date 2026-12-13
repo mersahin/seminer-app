@@ -25,3 +25,40 @@ test.describe("Admin seminer listesi", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe("Admin menüsü", () => {
+  test.beforeEach(async ({ page }) => adminLogin(page));
+
+  test("bölümler ve sekmeler her sayfaya götürür, aktif bölüm işaretli", async ({ page }) => {
+    const main = page.getByRole("navigation", { name: "Ana menü" });
+    await expect(main.getByRole("link", { name: "Seminerler" })).toHaveAttribute("aria-current", "page");
+    // Top level holds only the five sections.
+    await expect(main.getByRole("link")).toHaveCount(5);
+
+    await main.getByRole("link", { name: "Danışmanlar" }).click();
+    await expect(page).toHaveURL(/\/admin\/consultants$/);
+    await main.getByRole("link", { name: /Gelen kutusu/ }).click();
+    await expect(page).toHaveURL(/\/admin\/inbox$/);
+
+    await main.getByRole("link", { name: "E-postalar" }).click();
+    await expect(page.getByRole("heading", { name: "E-posta şablonları" })).toBeVisible();
+    const emailTabs = page.getByRole("navigation", { name: "E-postalar menüsü" });
+    await expect(emailTabs.getByRole("link", { name: "Şablonlar" })).toHaveAttribute("aria-current", "page");
+    await emailTabs.getByRole("link", { name: "Gönderilenler" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Gönderilen e-postalar");
+    await expect(main.getByRole("link", { name: "E-postalar" })).toHaveAttribute("aria-current", "page");
+
+    await main.getByRole("link", { name: "Yönetim" }).click();
+    await expect(page).toHaveURL(/\/admin\/settings$/);
+    const adminTabs = page.getByRole("navigation", { name: "Yönetim menüsü" });
+    for (const [label, path] of [["Adminler", "users"], ["Sistem durumu", "logs"], ["Yedekler", "backups"], ["Ayarlar", "settings"]]) {
+      await adminTabs.getByRole("link", { name: label }).click();
+      await expect(page).toHaveURL(new RegExp(`/admin/${path}$`));
+      await expect(adminTabs.getByRole("link", { name: label })).toHaveAttribute("aria-current", "page");
+    }
+
+    await page.getByRole("link", { name: "Yenilikler" }).click();
+    await expect(page).toHaveURL(/\/admin\/changelog$/);
+    await expect(page.getByRole("link", { name: "Siteyi gör ↗" })).toHaveAttribute("href", "/");
+  });
+});

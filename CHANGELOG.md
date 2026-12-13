@@ -2,6 +2,10 @@
 
 Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
+## 2026-12-13
+
+- **Daha düzenli admin menüsü**: üst menüde 13 bağlantı yerine artık beş bölüm var: **Seminerler**, **Danışmanlar**, **Gelen kutusu** (okunmamış sayısıyla), **E-postalar** ve **Yönetim**. E-postalar'a girince altta **Şablonlar** ve **Gönderilenler** sekmeleri, Yönetim'e girince **Ayarlar**, **Adminler**, **Sistem durumu** (eski adı "Kayıtlar") ve **Yedekler** sekmeleri çıkar. Hangi bölümde olduğunuz menüde vurgulu görünür. Yenilikler, Siteyi gör ve Çıkış sağ tarafta. Telefonda menü tek bir **Menü** düğmesinin altında gruplu açılır, sayfa seçilince kendiliğinden kapanır; okunmamış e-posta varsa zarf simgesi üstte görünür. Hiçbir sayfa kaldırılmadı.
+
 ## 2026-12-12
 
 - **SMTP2GO limiti 10.000'e çıktı, Ayarlar'dan değiştirilebilir**: SMTP2GO ücretli pakete (Starter) geçti. Limit varsayılanı artık aylık 10.000, günlük limit yok. Yeni **Ayarlar > SMTP2GO paket limitleri** bölümünde aylık ve günlük limit girilebilir (0 = limit yok) ve güncel kullanım görünür. Kaydedince, kullanım yeni limitin %80'inin altındaysa "SMTP2GO gönderim limiti dolmak üzere" uyarısı hemen kalkar. (Önceki uyarı eski ücretsiz paket sınırlarından, 1.000/ay ve 200/gün, geliyordu; gönderimde sorun yoktu.)
