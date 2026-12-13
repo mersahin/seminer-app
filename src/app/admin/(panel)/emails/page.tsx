@@ -35,7 +35,6 @@ export default async function EmailTemplatesPage() {
           En alttaki <b>Alt bilgi</b>, her katılımcı e-postasının altına eklenen WhatsApp kanalı kutusu ve abonelikten çıkma linkleridir.
         </p>
       </div>
-      <Link href="/admin/emails/sent" className="btn-secondary whitespace-nowrap">Gönderilen e-postalar</Link>
       </div>
       <section className="card overflow-x-auto p-0">
         <table className="w-full text-sm">

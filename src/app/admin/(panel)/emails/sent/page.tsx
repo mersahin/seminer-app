@@ -82,7 +82,6 @@ export default async function SentEmailsPage({ searchParams }: PageProps<"/admin
             </p>
           )}
         </div>
-        <Link href="/admin/emails" className="btn-secondary">E-posta şablonları</Link>
       </div>
 
       <form className="card flex flex-wrap items-end gap-3" method="get">
