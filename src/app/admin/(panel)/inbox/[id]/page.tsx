@@ -6,6 +6,7 @@ import { adminUsers, consultants, inboxMessages, registrations, seminars } from 
 import { getTenant } from "@/lib/data";
 import { senderFor } from "@/lib/email";
 import { formatInZone } from "@/lib/time";
+import { setRegistrationCancelledAction } from "@/app/admin/actions";
 import { markThreadRead, markThreadUnreadAction } from "../actions";
 import { ReplyForm } from "../ReplyForm";
 
@@ -31,6 +32,7 @@ export default async function InboxThreadPage({ params }: PageProps<"/admin/inbo
   const lastIn = [...msgs].reverse().find((x) => x.m.direction === "in")?.m;
   const sender = senderFor(tenant);
   const subject = msgs.find((x) => x.m.direction === "in")?.m.subject || "(konu yok)";
+  const calendar = [...msgs].reverse().find((x) => x.m.calendarReply)?.m.calendarReply ?? null;
   // Registrations of the people who wrote in this conversation (same email address).
   const senders = [...new Set(msgs.filter((x) => x.m.direction === "in").flatMap((x) => [x.m.fromEmail, x.m.replyTo]).filter((e): e is string => !!e))];
   const regs = senders.length
@@ -46,6 +48,8 @@ export default async function InboxThreadPage({ params }: PageProps<"/admin/inbo
           seminarTitle: seminars.title,
           startsAt: seminars.startsAt,
           consultant: consultants.name,
+          cancelledAt: registrations.cancelledAt,
+          cancelSource: registrations.cancelSource,
         })
         .from(registrations)
         .innerJoin(seminars, eq(seminars.id, registrations.seminarId))
@@ -68,7 +72,14 @@ export default async function InboxThreadPage({ params }: PageProps<"/admin/inbo
 
       {regs.length > 0 ? (
         <section className="card border-l-4 border-l-sky-600 text-sm">
-          <h2 className="mb-1 font-semibold">Kayıtlı katılımcı</h2>
+          <h2 className="mb-1 font-semibold">{regs.every((r) => r.cancelledAt) ? "Kaydı iptal edilmiş katılımcı" : "Kayıtlı katılımcı"}</h2>
+          {calendar && (
+            <p className={`mb-2 rounded px-2 py-1 ${calendar === "declined" ? "bg-red-50 text-red-900" : "bg-green-50 text-green-900"}`}>
+              {calendar === "declined"
+                ? "Bu kişi takvim davetini reddetti (\"Abgesagt\"). Kaydı otomatik iptal edildi: hatırlatma gitmez, istatistikte sayılmaz. Yanlışsa aşağıdan geri alabilirsiniz."
+                : "Bu kişi takvim davetini kabul etti."}
+            </p>
+          )}
           <ul className="space-y-1">
             {regs.map((r) => (
               <li key={r.id}>
@@ -76,6 +87,16 @@ export default async function InboxThreadPage({ params }: PageProps<"/admin/inbo
                 <Link className="underline" href={`/admin/seminars/${r.seminarId}`}>{r.seminarTitle}</Link> ({formatInZone(r.startsAt, "Europe/Berlin").split(",")[0]})
                 {" · "}Danışman: {r.consultant ?? "havuz / atanmadı"}
                 <span className="text-zinc-500"> · kayıt {formatInZone(r.createdAt, "Europe/Berlin")}</span>
+                {r.cancelledAt && (
+                  <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-xs text-red-800">
+                    iptal{r.cancelSource === "calendar" ? " (takvim)" : ""} · {formatInZone(r.cancelledAt, "Europe/Berlin")}
+                  </span>
+                )}
+                <form action={setRegistrationCancelledAction} className="ml-2 inline">
+                  <input type="hidden" name="registrationId" value={r.id} />
+                  <input type="hidden" name="cancel" value={r.cancelledAt ? "0" : "1"} />
+                  <button className="text-xs text-blue-700 underline">{r.cancelledAt ? "İptali geri al" : "Kaydı iptal et"}</button>
+                </form>
               </li>
             ))}
           </ul>

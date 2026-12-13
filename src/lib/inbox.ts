@@ -2,6 +2,7 @@ import PostalMime from "postal-mime";
 import { and, count, eq, inArray, isNull } from "drizzle-orm";
 import { getDb, type DB } from "@/db";
 import { inboxMessages, type InboxAttachment, type tenants } from "@/db/schema";
+import { calendarReplyOf, type CalendarReply } from "./calendar-reply";
 import { deliver, type TransportDeps } from "./mail-transport";
 
 type Tenant = typeof tenants.$inferSelect;
@@ -32,6 +33,8 @@ export type ParsedInbound = {
   textBody: string | null;
   htmlBody: string | null;
   attachments: InboxAttachment[];
+  /** Automatic calendar answer to our invite ("Abgesagt: …" from Outlook etc.), if this is one. */
+  calendar: CalendarReply | null;
 };
 
 /** Date header of a raw message (used when importing old mail). */
@@ -71,6 +74,7 @@ export async function parseInbound(raw: ArrayBuffer | string, envelope: { from?:
       .filter((a) => a.disposition !== "inline" || !a.contentId)
       .slice(0, 50)
       .map((a) => ({ filename: a.filename, mimeType: a.mimeType, size: size(a.content) })),
+    calendar: calendarReplyOf({ subject: m.subject, attachments: m.attachments }),
   };
 }
 
@@ -103,12 +107,14 @@ export async function storeInbound(
   }
   const id = crypto.randomUUID();
   const threadId = (await findThread(db, tenantId, p)) ?? id;
+  const { calendar, ...fields } = p;
   await db.insert(inboxMessages).values({
     id,
     tenantId,
     threadId,
     direction: "in",
-    ...p,
+    ...fields,
+    calendarReply: calendar?.answer ?? null,
     ...(opts.createdAt ? { createdAt: opts.createdAt } : {}),
     ...(opts.read ? { readAt: new Date() } : {}),
     ...(opts.imported ? { forwardedTo: "(içe aktarıldı)" } : {}),

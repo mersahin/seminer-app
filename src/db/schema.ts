@@ -200,6 +200,12 @@ export const registrations = pgTable(
     /** Optional consent: the firm's team may contact the registrant (e-mail, phone, WhatsApp) after sign-up. */
     contactConsent: boolean("contact_consent").notNull().default(false),
     lastEmailSentAt: timestamp("last_email_sent_at", { withTimezone: true }),
+    /**
+     * Cancelled (reversible, data kept): no more reminders, not counted in stats. Set by an admin, or
+     * automatically when the registrant declines the calendar invite ("Abgesagt"/"Declined" reply to info@).
+     */
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelSource: text("cancel_source").$type<"calendar" | "admin">(),
     createdAt: createdAt(),
   },
   (t) => [
@@ -288,6 +294,8 @@ export const inboxMessages = pgTable(
     status: text("status"),
     error: text("error"),
     readAt: timestamp("read_at", { withTimezone: true }),
+    /** Incoming calendar answer to our invite (ICS METHOD:REPLY or "Abgesagt:" subject): declined / accepted / tentative. */
+    calendarReply: text("calendar_reply").$type<"declined" | "accepted" | "tentative">(),
     createdAt: createdAt(),
   },
   (t) => [index("inbox_messages_tenant_idx").on(t.tenantId, t.createdAt), index("inbox_messages_thread_idx").on(t.threadId), index("inbox_messages_msgid_idx").on(t.messageId)],

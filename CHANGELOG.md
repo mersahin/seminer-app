@@ -2,6 +2,10 @@
 
 Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
+## 2026-12-13
+
+- **Kayıt iptali (geri alınabilir)**: bir kişi seminer takvim davetini Outlook/Gmail'de reddedince ("Abgesagt", "Declined", "Reddedildi") info@'ya otomatik gelen cevap artık tanınıyor ve kaydı **iptal** olarak işaretleniyor. İptal edilen kişiye hatırlatma ve takip e-postası gitmez, WhatsApp listesinde görünmez, kayıt sayılarında ve danışman istatistiklerinde sayılmaz; veriler silinmez. Seminer sayfasındaki kayıt listesinde kırmızı "iptal (takvim)" etiketi, "İptal edenler" filtresi ve her satırda **İptal et / İptali geri al** var; Gelen kutusunda da "takvim: reddetti" ve "Kaydı iptal" etiketi ile konuşma içinde aynı düğme görünür. Kişi sonra daveti kabul ederse veya formdan tekrar kaydolursa kaydı kendiliğinden yeniden aktif olur (admin'in elle yaptığı iptal kendiliğinden geri alınmaz). CSV'de "Storniert" sütunu eklendi.
+
 ## 2026-12-12
 
 - **SMTP2GO limiti 10.000'e çıktı, Ayarlar'dan değiştirilebilir**: SMTP2GO ücretli pakete (Starter) geçti. Limit varsayılanı artık aylık 10.000, günlük limit yok. Yeni **Ayarlar > SMTP2GO paket limitleri** bölümünde aylık ve günlük limit girilebilir (0 = limit yok) ve güncel kullanım görünür. Kaydedince, kullanım yeni limitin %80'inin altındaysa "SMTP2GO gönderim limiti dolmak üzere" uyarısı hemen kalkar. (Önceki uyarı eski ücretsiz paket sınırlarından, 1.000/ay ve 200/gün, geliyordu; gönderimde sorun yoktu.)

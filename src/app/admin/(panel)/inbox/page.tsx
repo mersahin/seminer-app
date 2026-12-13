@@ -21,6 +21,10 @@ type Row = {
   reg_name: string | null;
   reg_seminar: string | null;
   reg_count: number;
+  /** All of the sender's registrations are cancelled. */
+  reg_cancelled: boolean;
+  /** Latest automatic calendar answer in the conversation ("Abgesagt" etc.). */
+  calendar: "declined" | "accepted" | "tentative" | null;
   total: number;
 };
 
@@ -39,7 +43,8 @@ export default async function InboxPage({ searchParams }: PageProps<"/admin/inbo
              max(created_at) as last_at,
              count(*)::int as count,
              count(*) filter (where direction = 'in' and read_at is null)::int as unread,
-             bool_or(direction = 'out' and status = 'sent') as replied
+             bool_or(direction = 'out' and status = 'sent') as replied,
+             (array_agg(calendar_reply order by created_at desc) filter (where calendar_reply is not null))[1] as calendar
       from inbox_messages
       where tenant_id = ${tenant.id}
       group by thread_id
@@ -52,15 +57,15 @@ export default async function InboxPage({ searchParams }: PageProps<"/admin/inbo
       from inbox_messages where tenant_id = ${tenant.id}
       order by thread_id, created_at desc
     )
-    select t.thread_id, first.subject, first.from_email, first.from_name, t.last_at, t.count, t.unread, t.replied, latest.preview,
-           reg.name as reg_name, reg.seminar as reg_seminar, coalesce(reg.n, 0)::int as reg_count,
+    select t.thread_id, first.subject, first.from_email, first.from_name, t.last_at, t.count, t.unread, t.replied, t.calendar, latest.preview,
+           reg.name as reg_name, reg.seminar as reg_seminar, coalesce(reg.n, 0)::int as reg_count, coalesce(reg.cancelled, false) as reg_cancelled,
            count(*) over ()::int as total
     from t join first using (thread_id) join latest using (thread_id)
     left join lateral (
-      select r.first_name || ' ' || r.last_name as name, s.title as seminar, count(*) over () as n
+      select r.first_name || ' ' || r.last_name as name, s.title as seminar, count(*) over () as n, r.cancelled_at is not null as cancelled
       from registrations r join seminars s on s.id = r.seminar_id
       where r.tenant_id = ${tenant.id} and r.email_normalized = first.from_email
-      order by r.created_at desc limit 1
+      order by (r.cancelled_at is null) desc, r.created_at desc limit 1
     ) reg on true
     where (${search} = '' or first.subject ilike ${like} or first.from_email ilike ${like} or first.from_name ilike ${like}
            or exists (select 1 from inbox_messages m where m.thread_id = t.thread_id and m.text_body ilike ${like}))
@@ -122,17 +127,27 @@ export default async function InboxPage({ searchParams }: PageProps<"/admin/inbo
                 <td className="p-3">
                   <div className={r.unread ? "font-bold" : "font-semibold"}>{r.from_name || r.from_email}</div>
                   {r.from_name && <div className="text-xs text-zinc-500">{r.from_email}</div>}
-                  {r.reg_name && (
-                    <div className="mt-1 inline-block rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-800" title={`Kayıtlı: ${r.reg_name} · ${r.reg_seminar}`}>
-                      Kayıtlı katılımcı{r.reg_count > 1 ? ` (${r.reg_count} seminer)` : ""}
-                    </div>
-                  )}
+                  {r.reg_name &&
+                    (r.reg_cancelled ? (
+                      <div className="mt-1 inline-block rounded bg-red-100 px-1.5 py-0.5 text-xs text-red-800" title={`Kaydı iptal: ${r.reg_name} · ${r.reg_seminar}`}>
+                        Kaydı iptal
+                      </div>
+                    ) : (
+                      <div className="mt-1 inline-block rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-800" title={`Kayıtlı: ${r.reg_name} · ${r.reg_seminar}`}>
+                        Kayıtlı katılımcı{r.reg_count > 1 ? ` (${r.reg_count} seminer)` : ""}
+                      </div>
+                    ))}
                 </td>
                 <td className="p-3">
                   <Link href={`/admin/inbox/${r.thread_id}`} className={`hover:underline ${r.unread ? "font-bold" : ""}`}>
                     {r.subject || "(konu yok)"}
                   </Link>
                   {r.count > 1 && <span className="ml-2 text-xs text-zinc-500">({r.count})</span>}
+                  {r.calendar && (
+                    <span className={`ml-2 rounded px-1.5 py-0.5 text-xs ${r.calendar === "declined" ? "bg-red-100 text-red-800" : "bg-green-100 text-green-800"}`} title="Takvim davetine otomatik cevap">
+                      {r.calendar === "declined" ? "takvim: reddetti" : r.calendar === "accepted" ? "takvim: kabul" : "takvim: belki"}
+                    </span>
+                  )}
                   {r.replied && <span className="ml-2 rounded bg-green-100 px-1.5 py-0.5 text-xs text-green-800">cevaplandı</span>}
                   {r.unread > 0 && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">yeni</span>}
                   {r.preview && <div className="line-clamp-1 text-xs text-zinc-500">{r.preview}</div>}

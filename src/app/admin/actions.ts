@@ -399,6 +399,22 @@ export async function deleteRegistrationAction(form: FormData) {
   if (r) revalidatePath(`/admin/seminars/${r.seminarId}`);
 }
 
+/** Cancel a registration or undo it (reversible: data stays, reminders stop, stats skip it). */
+export async function setRegistrationCancelledAction(form: FormData) {
+  const me = await requireAdmin();
+  const tenant = await getTenant();
+  const id = str(form, "registrationId");
+  const cancel = str(form, "cancel") === "1";
+  const [r] = await getDb()
+    .update(registrations)
+    .set(cancel ? { cancelledAt: new Date(), cancelSource: "admin" } : { cancelledAt: null, cancelSource: null })
+    .where(and(eq(registrations.id, id), eq(registrations.tenantId, tenant.id)))
+    .returning({ seminarId: registrations.seminarId });
+  await audit({ actor: adminActor(me), action: cancel ? "registration.cancel" : "registration.restore", entityType: "registration", entityId: id, details: { seminarId: r?.seminarId, source: "admin", found: !!r } });
+  if (r) revalidatePath(`/admin/seminars/${r.seminarId}`);
+  revalidatePath("/admin/inbox", "layout");
+}
+
 export async function resendEmailAction(form: FormData) {
   const me = await requireAdmin();
   const tenant = await getTenant();

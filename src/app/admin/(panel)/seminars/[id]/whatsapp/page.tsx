@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db";
@@ -23,7 +23,7 @@ export default async function WhatsappList({ params, searchParams }: PageProps<"
     .select({ r: registrations, consultant: consultants.name })
     .from(registrations)
     .leftJoin(consultants, eq(consultants.id, registrations.consultantId))
-    .where(and(eq(registrations.seminarId, s.id), eq(registrations.whatsappConsent, true)))
+    .where(and(eq(registrations.seminarId, s.id), eq(registrations.whatsappConsent, true), isNull(registrations.cancelledAt)))
     .orderBy(asc(registrations.createdAt));
   const brand = tenant.senderName || tenant.name;
 

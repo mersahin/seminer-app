@@ -35,7 +35,7 @@ export async function seminarConsultantStats(db: DB, seminarId: string): Promise
         count(*) filter (where source = 'consultant_link') own,
         count(*) filter (where source = 'pool') pool,
         count(*) total
-      from registrations where seminar_id = ${seminarId} group by consultant_id
+      from registrations where seminar_id = ${seminarId} and cancelled_at is null group by consultant_id
     ),
     clicks as (
       select consultant_id,
@@ -87,8 +87,9 @@ export async function seminarConsultantStats(db: DB, seminarId: string): Promise
 export async function seminarSummary(db: DB, tenantId: string) {
   const rows = await db.execute<Record<string, unknown>>(sql`
     select s.id, s.title, s.slug, s.starts_at, s.status, s.timezone,
-      (select count(*) from registrations r where r.seminar_id = s.id) regs,
-      (select count(*) from registrations r where r.seminar_id = s.id and r.source = 'pool') pool,
+      (select count(*) from registrations r where r.seminar_id = s.id and r.cancelled_at is null) regs,
+      (select count(*) from registrations r where r.seminar_id = s.id and r.cancelled_at is not null) cancelled,
+      (select count(*) from registrations r where r.seminar_id = s.id and r.source = 'pool' and r.cancelled_at is null) pool,
       (select count(*) from link_clicks l where l.seminar_id = s.id) clicks,
       (select count(*) from link_clicks l where l.seminar_id = s.id and l.action = 'meeting') joins
     from seminars s where s.tenant_id = ${tenantId}
@@ -102,6 +103,7 @@ export async function seminarSummary(db: DB, tenantId: string) {
     status: r.status as string,
     timezone: r.timezone as string,
     regs: num(r.regs),
+    cancelled: num(r.cancelled),
     pool: num(r.pool),
     clicks: num(r.clicks),
     joins: num(r.joins),
@@ -133,7 +135,7 @@ export async function seminarDaily(db: DB, seminarId: string, timeZone: string, 
     select (created_at at time zone ${timeZone})::date::text d,
       count(*) filter (where source <> 'pool') own,
       count(*) filter (where source = 'pool') pool
-    from registrations where seminar_id = ${seminarId} group by 1 order by 1
+    from registrations where seminar_id = ${seminarId} and cancelled_at is null group by 1 order by 1
   `);
   if (rows.length === 0) return [];
   const seminarDay = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(startsAt);
@@ -151,7 +153,7 @@ export async function tenantDaily(db: DB, tenantId: string, timeZone: string, da
       count(*) filter (where source <> 'pool') own,
       count(*) filter (where source = 'pool') pool
     from registrations
-    where tenant_id = ${tenantId} and created_at > now() - make_interval(days => ${days})
+    where tenant_id = ${tenantId} and cancelled_at is null and created_at > now() - make_interval(days => ${days})
       and seminar_id not in (select id from seminars where status = 'deleted')
     group by 1 order by 1
   `);
@@ -161,16 +163,17 @@ export async function tenantDaily(db: DB, tenantId: string, timeZone: string, da
   return fillDays(rows, from.toISOString().slice(0, 10), today);
 }
 
-export type Funnel = { views: number; regs: number; joined: number; booked: number; /** All link clicks (any action). */ clicks?: number };
+export type Funnel = { views: number; regs: number; /** Cancelled registrations (not in regs). */ cancelled?: number; joined: number; booked: number; /** All link clicks (any action). */ clicks?: number };
 
 export async function seminarFunnel(db: DB, seminarId: string): Promise<Funnel> {
   const [r] = await db.execute<Record<string, unknown>>(sql`
     select
       (select count(*) from link_clicks where seminar_id = ${seminarId} and action in ('form','quick_form')) views,
-      (select count(*) from registrations where seminar_id = ${seminarId}) regs,
+      (select count(*) from registrations where seminar_id = ${seminarId} and cancelled_at is null) regs,
+      (select count(*) from registrations where seminar_id = ${seminarId} and cancelled_at is not null) cancelled,
       (select count(distinct coalesce(registration_id::text, id::text)) from link_clicks where seminar_id = ${seminarId} and action = 'meeting') joined,
       (select count(distinct coalesce(registration_id::text, id::text)) from link_clicks where seminar_id = ${seminarId} and action = 'booking') booked,
       (select count(*) from link_clicks where seminar_id = ${seminarId}) clicks
   `);
-  return { views: num(r?.views), regs: num(r?.regs), joined: num(r?.joined), booked: num(r?.booked), clicks: num(r?.clicks) };
+  return { views: num(r?.views), regs: num(r?.regs), cancelled: num(r?.cancelled), joined: num(r?.joined), booked: num(r?.booked), clicks: num(r?.clicks) };
 }

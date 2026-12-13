@@ -109,7 +109,7 @@ export async function registerAction(_prev: RegisterState, form: FormData): Prom
     action: result.status === "duplicate" ? "registration.duplicate" : "registration.create",
     entityType: "registration",
     entityId: reg.id,
-    details: { seminarId: seminar.id, consultantId: reg.consultantId, source: reg.source, phase, quick },
+    details: { seminarId: seminar.id, consultantId: reg.consultantId, source: reg.source, phase, quick, ...(result.status === "duplicate" && result.reactivated ? { reactivated: true } : {}) },
   });
 
   if (result.status === "duplicate") {

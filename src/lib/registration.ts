@@ -23,7 +23,7 @@ export type Registration = typeof registrations.$inferSelect;
 
 export type CreateResult =
   | { status: "created"; registration: Registration }
-  | { status: "duplicate"; registration: Registration };
+  | { status: "duplicate"; registration: Registration; reactivated?: boolean };
 
 export type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 
@@ -99,7 +99,14 @@ export async function createRegistration(
   const phone = parsedPhone?.ok ? parsedPhone.e164 : input.phone?.trim() || null;
 
   const existing = await findRegistration(db, seminarId, emailNormalized);
-  if (existing) return { status: "duplicate", registration: existing };
+  if (existing) {
+    // Registering again after a cancellation (e.g. a declined calendar invite) means they want to come after all.
+    if (existing.cancelledAt) {
+      await db.update(registrations).set({ cancelledAt: null, cancelSource: null }).where(eq(registrations.id, existing.id));
+      return { status: "duplicate", registration: { ...existing, cancelledAt: null, cancelSource: null }, reactivated: true };
+    }
+    return { status: "duplicate", registration: existing };
+  }
 
   for (let attempt = 0; ; attempt++) {
   try {
