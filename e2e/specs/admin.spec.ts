@@ -121,9 +121,10 @@ test.describe("Admin paneli", () => {
     expect(c.weight).toBe(3);
 
     const row = page.locator("tr", { hasText: name });
-    await row.getByRole("button", { name: "Sil" }).click();
-    await expect(page.getByText("Bu danışmana ait kayıt yok")).toBeVisible();
-    await page.getByRole("button", { name: "Evet, sil" }).click();
+    await row.getByRole("button", { name: "Sil", exact: true }).click();
+    // Scoped to this row: a retry must not trip over a consultant left by an earlier attempt.
+    await expect(row.getByText("Bu danışmana ait kayıt yok")).toBeVisible();
+    await row.getByRole("dialog").getByRole("button", { name: "Evet, sil" }).click();
     await expect(page.getByRole("link", { name })).toHaveCount(0);
     expect(await db.select().from(consultants).where(eq(consultants.code, code))).toHaveLength(0);
   });
@@ -135,11 +136,11 @@ test.describe("Admin paneli", () => {
     const r = await insertRegistration(s.id, { consultantId: del.id, source: "consultant_link" });
 
     await page.goto("/admin/consultants");
-    await page.locator("tr", { hasText: del.name }).getByRole("button", { name: "Sil" }).click();
-    const dialog = page.locator("dialog[open]");
-    await expect(dialog.getByText("1 mevcut kayıt ve geçmiş istatistikler korunur")).toBeVisible();
-    await expect(dialog.getByText(/Henüz bitmemiş seminerlerdeki 1 kaydı/)).toBeVisible();
-    await dialog.getByRole("button", { name: "Evet, sil" }).click();
+    await page.locator("tr", { hasText: del.name }).getByRole("button", { name: "Sil", exact: true }).click();
+    // Scoped to the open dialog: a retry leaves another deleted consultant with the same text on the page.
+    await expect(page.getByRole("dialog").getByText("1 mevcut kayıt ve geçmiş istatistikler korunur")).toBeVisible();
+    await expect(page.getByRole("dialog").getByText(/Henüz bitmemiş seminerlerdeki 1 kaydı/)).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: "Evet, sil" }).click();
     await expect(page.getByText("Silinen danışmanlar (")).toBeVisible();
 
     const [d] = await db.select().from(consultants).where(eq(consultants.id, del.id));
@@ -153,8 +154,11 @@ test.describe("Admin paneli", () => {
     await page.goto("/admin/consultants");
     await page.getByText("Silinen danışmanlar (").click();
     await page.locator("li", { hasText: del.name }).getByRole("button", { name: "Geri al" }).click();
-    await expect(page.getByRole("link", { name: del.name })).toBeVisible();
-    await expect.poll(async () => (await db.select().from(consultants).where(eq(consultants.id, del.id)))[0]?.deletedAt ?? null).toBeNull();
+    // Deleted consultants' names are links too (PR #42), so wait for the DB, not for the link.
+    await expect
+      .poll(async () => (await db.select().from(consultants).where(eq(consultants.id, del.id)))[0].deletedAt, { timeout: 10000 })
+      .toBeNull();
+    await expect(page.locator("li", { hasText: del.name }).getByRole("button", { name: "Geri al" })).toHaveCount(0);
     await page.goto(`/s/${s.slug}/${del.code}`);
     await expect(page).toHaveURL(new RegExp(`/s/${s.slug}/${del.code}$`));
   });
@@ -218,7 +222,7 @@ test.describe("Admin paneli", () => {
 
     await page.goto(`/admin/seminars/${s.id}`);
     await page.getByPlaceholder("İsim, e-posta, telefon, danışman…").fill("Aranan");
-    await page.getByRole("button", { name: "Ara" }).click();
+    await page.getByRole("button", { name: "Ara", exact: true }).click();
     await expect(page.locator("tbody tr", { hasText: keep.email })).toBeVisible();
     await expect(page.locator("tbody tr", { hasText: gone.email })).toHaveCount(0);
 
@@ -231,7 +235,7 @@ test.describe("Admin paneli", () => {
     expect(csv).toContain(`"'=HYPERLINK(1)"`); // CSV injection guard
 
     await page.goto(`/admin/seminars/${s.id}`);
-    await page.locator("tr", { hasText: gone.email }).getByRole("button", { name: "Sil" }).click();
+    await page.locator("tr", { hasText: gone.email }).getByRole("button", { name: "Sil", exact: true }).click();
     await expect(page.locator("tr", { hasText: gone.email })).toHaveCount(0);
     expect((await registrationsOf(s.id)).map((r) => r.id)).toEqual([keep.id]);
   });

@@ -1,4 +1,4 @@
-import { and, eq, gt, lt, lte, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, lte, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { registrations, seminars } from "@/db/schema";
 import { getTenant } from "@/lib/data";
@@ -37,6 +37,7 @@ export async function GET(req: Request) {
           and(
             eq(registrations.seminarId, s.id),
             lte(registrations.createdAt, new Date(dueAt - rule.minLeadMin * MIN)),
+            isNull(registrations.cancelledAt),
             sql`not exists (select 1 from email_messages m where m.registration_id = ${registrations.id} and m.kind = ${kind})`,
           ),
         )
@@ -65,6 +66,7 @@ export async function GET(req: Request) {
           lt(seminars.startsAt, new Date(now + 30 * MIN)),
           lt(registrations.createdAt, new Date(now - 10 * MIN)),
           sql`${seminars.startsAt} - make_interval(mins => ${seminars.meetingOpensBeforeMin}) <= now()`,
+          isNull(registrations.cancelledAt),
           sql`not exists (select 1 from email_messages m where m.registration_id = ${registrations.id} and m.kind = ${kind})`,
         ),
       )
@@ -108,6 +110,7 @@ export async function GET(req: Request) {
           gt(seminars.startsAt, new Date(now - 2 * 24 * 60 * MIN)),
           f.due,
           notJoined,
+          isNull(registrations.cancelledAt),
           sql`not exists (select 1 from email_messages m where m.registration_id = ${registrations.id} and m.kind = ${f.kind})`,
         ),
       )

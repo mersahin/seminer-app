@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db";
@@ -6,6 +6,7 @@ import { consultants, registrations, seminars } from "@/db/schema";
 import { getTenant } from "@/lib/data";
 import { personalLink } from "@/lib/email";
 import { formatInZone } from "@/lib/time";
+import { RegistrantPhoneEdit } from "@/components/admin/RegistrantEdit";
 import { WA_STAGES, isWaStage, waLink, waMessage, waNumber } from "@/lib/whatsapp";
 
 export const metadata = { title: "WhatsApp listesi" };
@@ -22,7 +23,7 @@ export default async function WhatsappList({ params, searchParams }: PageProps<"
     .select({ r: registrations, consultant: consultants.name })
     .from(registrations)
     .leftJoin(consultants, eq(consultants.id, registrations.consultantId))
-    .where(and(eq(registrations.seminarId, s.id), eq(registrations.whatsappConsent, true)))
+    .where(and(eq(registrations.seminarId, s.id), eq(registrations.whatsappConsent, true), isNull(registrations.cancelledAt)))
     .orderBy(asc(registrations.createdAt));
   const brand = tenant.senderName || tenant.name;
 
@@ -69,7 +70,7 @@ export default async function WhatsappList({ params, searchParams }: PageProps<"
               return (
                 <tr key={r.id} className="border-t border-zinc-100">
                   <td className="p-3 font-medium">{r.firstName} {r.lastName}</td>
-                  <td className="p-3 whitespace-nowrap">{r.phone}{!num && <span className="ml-1 text-xs text-amber-700">(numara anlaşılamadı)</span>}</td>
+                  <td className="p-3 whitespace-nowrap"><RegistrantPhoneEdit r={r} warn={!num && <span className="ml-1 text-xs text-amber-700">(numara anlaşılamadı)</span>} /></td>
                   <td className="p-3">{consultant ?? <span className="text-zinc-400">Atanmamış</span>}</td>
                   <td className="p-3 whitespace-nowrap">{formatInZone(r.createdAt, s.timezone)}</td>
                   <td className="p-3 text-right">

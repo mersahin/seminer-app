@@ -64,6 +64,13 @@
       "when": 1796999719977,
       "tag": "0008_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797141765691,
+      "tag": "0009_registration_cancel",
+      "breakpoints": true
     }
   ]
 }

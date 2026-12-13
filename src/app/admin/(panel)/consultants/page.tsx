@@ -1,4 +1,4 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import Link from "next/link";
 import { restoreConsultantAction } from "@/app/admin/actions";
 import { ConsultantForm } from "@/components/admin/ConsultantForm";
@@ -16,7 +16,7 @@ export default async function ConsultantsPage() {
     db
       .select({ consultantId: registrations.consultantId, seminarId: registrations.seminarId, n: sql<number>`count(*)::int` })
       .from(registrations)
-      .where(eq(registrations.tenantId, tenant.id))
+      .where(and(eq(registrations.tenantId, tenant.id), isNull(registrations.cancelledAt)))
       .groupBy(registrations.consultantId, registrations.seminarId),
     db.select().from(seminars).where(eq(seminars.tenantId, tenant.id)),
   ]);

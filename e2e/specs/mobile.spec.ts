@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createConsultant, createSeminar, fillRegistration, insertRegistration, submitRegistration, uid, waitForEmails } from "../helpers";
+import { adminLogin, createConsultant, createSeminar, fillRegistration, insertRegistration, submitRegistration, uid, waitForEmails } from "../helpers";
 
 test.describe("Mobil (Pixel 7)", () => {
   test("kayıt formu telefonda doldurulur, yatay kaydırma olmaz", async ({ page }) => {
@@ -23,5 +23,20 @@ test.describe("Mobil (Pixel 7)", () => {
     await expect(page.getByRole("button", { name: "Kopyala" })).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test("admin menüsü telefonda Menü düğmesiyle açılır, gruplu ve taşmasız", async ({ page }) => {
+    await adminLogin(page);
+    await expect(page.getByRole("link", { name: "Danışmanlar", exact: true })).toHaveCount(0);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    await page.getByRole("button", { name: /Menü/ }).click();
+    const menu = page.locator("#admin-mobile-menu");
+    await expect(menu.getByText("Yönetim", { exact: true })).toBeVisible();
+    await menu.getByRole("link", { name: "Gönderilenler" }).click();
+    await expect(page).toHaveURL(/\/admin\/emails\/sent$/);
+    await expect(page.locator("#admin-mobile-menu")).toHaveCount(0); // closes after navigating
+    await page.getByRole("button", { name: /Menü/ }).click();
+    await expect(page.locator("#admin-mobile-menu").getByRole("button", { name: "Çıkış" })).toBeVisible();
   });
 });

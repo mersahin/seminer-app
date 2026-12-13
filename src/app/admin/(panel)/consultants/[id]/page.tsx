@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { restoreConsultantAction } from "@/app/admin/actions";
 import { ConsultantForm } from "@/components/admin/ConsultantForm";
 import { DeleteConsultantButton } from "@/components/admin/DeleteConsultantButton";
+import { RegistrantContactEdit, RegistrantNameEdit } from "@/components/admin/RegistrantEdit";
 import { getDb } from "@/db";
 import { consultants, registrations, seminars } from "@/db/schema";
 import { getTenant } from "@/lib/data";
@@ -190,12 +191,9 @@ export default async function EditConsultant({ params, searchParams }: PageProps
           </thead>
           <tbody>
             {people.map((r) => (
-              <tr key={r.id} className="border-t border-zinc-100" data-testid="consultant-registrant">
-                <td className="p-3 font-medium">{r.firstName} {r.lastName}</td>
-                <td className="p-3">
-                  <div>{r.email}</div>
-                  {r.phone && <div className="text-zinc-500">{r.phone}{r.whatsappConsent && <span className="ml-1 rounded bg-green-100 px-1 text-[10px] font-semibold text-green-800" title="WhatsApp hatırlatma onayı var">WA</span>}</div>}
-                </td>
+              <tr key={r.id} className="border-t border-zinc-100" data-testid="consultant-registrant" data-registration={r.id}>
+                <td className="p-3 font-medium"><RegistrantNameEdit r={r} /></td>
+                <td className="p-3"><RegistrantContactEdit r={r} /></td>
                 <td className="p-3">
                   <Link href={qs(base, filter, { seminarId: r.seminarId })} className="hover:underline">{r.seminarTitle}</Link>
                   <div className="text-xs text-zinc-500">{dayOnly(r.seminarStartsAt)}</div>

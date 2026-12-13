@@ -141,6 +141,7 @@ test.describe("E-posta alt bilgisi ve abonelikten çıkma", () => {
     await submitRegistration(page);
     await waitForEmails(email, 1, "confirmation");
     await adminLogin(page);
+    await page.getByRole("link", { name: "E-postalar" }).click();
     await page.getByRole("link", { name: "Gönderilenler" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Gönderilen e-postalar");
     await page.locator("#f-q").fill(email);

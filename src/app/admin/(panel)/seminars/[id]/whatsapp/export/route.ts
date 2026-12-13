@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
 import { consultants, registrations, seminars } from "@/db/schema";
 import { adminActor, audit } from "@/lib/audit";
@@ -27,7 +27,7 @@ export async function GET(req: Request, ctx: RouteContext<"/admin/seminars/[id]/
     .select({ r: registrations, consultant: consultants.name })
     .from(registrations)
     .leftJoin(consultants, eq(consultants.id, registrations.consultantId))
-    .where(and(eq(registrations.seminarId, s.id), eq(registrations.whatsappConsent, true)))
+    .where(and(eq(registrations.seminarId, s.id), eq(registrations.whatsappConsent, true), isNull(registrations.cancelledAt)))
     .orderBy(asc(registrations.createdAt));
   await audit({ actor: adminActor(me), action: "export.whatsapp", level: "warn", entityType: "seminar", entityId: s.id, details: { rows: rows.length, stage } });
   const brand = tenant.senderName || tenant.name;

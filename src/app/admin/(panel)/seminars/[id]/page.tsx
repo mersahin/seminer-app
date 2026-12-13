@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql, isNull } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -7,12 +7,14 @@ import {
   reassignRegistrationAction,
   resendEmailAction,
   restoreSeminarAction,
+  setRegistrationCancelledAction,
   updatePoolMemberAction,
 } from "@/app/admin/actions";
 import { CopyButton } from "@/components/CopyButton";
 import { ClearFormDrafts } from "@/components/formDraft";
 import { SelectAll } from "@/components/admin/SelectAll";
 import { InlineEdit } from "@/components/admin/InlineEdit";
+import { RegistrantContactEdit, RegistrantNameEdit } from "@/components/admin/RegistrantEdit";
 import { SeminarDeleteButton } from "@/components/admin/SeminarDeleteDialog";
 import { PERMANENT_CONFIRM_WORD } from "@/lib/seminar-delete";
 import { effectiveSteps, reminderSchedule } from "@/lib/reminders";
@@ -24,6 +26,7 @@ import { getPhase, phaseBoundaries } from "@/lib/phase";
 import { seminarConsultantStats, seminarDaily, seminarFunnel } from "@/lib/stats";
 import { ConsultantLeaderboard, DailyRegistrations, FunnelChart, RateTile } from "@/components/admin/charts/Charts";
 import { formatInZone } from "@/lib/time";
+import { phoneSearchDigits } from "@/lib/phone";
 
 const phaseLabel = {
   before: "Kayıt açık (seminer öncesi)",
@@ -36,9 +39,12 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
   const { id } = await params;
   const qRaw = (await searchParams).q;
   const q = (Array.isArray(qRaw) ? qRaw[0] : qRaw)?.trim() ?? "";
+  // Phone search independent of format: "0176 123" also finds "+49176123…".
+  const qDigits = phoneSearchDigits(q);
   const f = (await searchParams).f;
   const unassignedOnly = f === "unassigned";
   const absentOnly = f === "absent";
+  const cancelledOnly = f === "cancelled";
   const cRaw = (await searchParams).c;
   const cFilter = typeof cRaw === "string" && /^[0-9a-f-]{36}$/i.test(cRaw) ? cRaw : null;
   const tenant = await getTenant();
@@ -62,10 +68,15 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
       .where(
         and(
           eq(registrations.seminarId, s.id),
-          q ? sql`(${registrations.firstName} || ' ' || ${registrations.lastName} || ' ' || ${registrations.email} || ' ' || coalesce(${registrations.phone}, '') || ' ' || coalesce(${consultants.name}, '')) ilike ${"%" + q + "%"}` : undefined,
+          q
+            ? qDigits
+              ? sql`((${registrations.firstName} || ' ' || ${registrations.lastName} || ' ' || ${registrations.email} || ' ' || coalesce(${registrations.phone}, '') || ' ' || coalesce(${consultants.name}, '')) ilike ${"%" + q + "%"} or regexp_replace(coalesce(${registrations.phone}, ''), '[^0-9]', '', 'g') like ${"%" + qDigits + "%"})`
+              : sql`(${registrations.firstName} || ' ' || ${registrations.lastName} || ' ' || ${registrations.email} || ' ' || coalesce(${registrations.phone}, '') || ' ' || coalesce(${consultants.name}, '')) ilike ${"%" + q + "%"}`
+            : undefined,
           unassignedOnly ? sql`(${registrations.consultantId} is null or ${consultants.deletedAt} is not null)` : undefined,
           cFilter ? eq(registrations.consultantId, cFilter) : undefined,
-          absentOnly ? sql`not exists (select 1 from link_clicks l where l.registration_id = ${registrations.id} and l.action = 'meeting')` : undefined,
+          absentOnly ? sql`not exists (select 1 from link_clicks l where l.registration_id = ${registrations.id} and l.action = 'meeting') and ${registrations.cancelledAt} is null` : undefined,
+          cancelledOnly ? sql`${registrations.cancelledAt} is not null` : undefined,
         ),
       )
       .orderBy(desc(registrations.createdAt))
@@ -79,7 +90,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
     db
       .select({ n: sql<number>`count(*)::int` })
       .from(registrations)
-      .where(and(eq(registrations.seminarId, s.id), eq(registrations.whatsappConsent, true))),
+      .where(and(eq(registrations.seminarId, s.id), eq(registrations.whatsappConsent, true), isNull(registrations.cancelledAt))),
   ]);
   const unassignedCount = Number(unassignedRows[0]?.n ?? 0);
   const waCount = Number(waRows[0]?.n ?? 0);
@@ -145,7 +156,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
       </div>
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Toplam kayıt" value={total} />
+        <Stat label="Toplam kayıt" value={total} note={funnel.cancelled ? `+ ${funnel.cancelled} iptal (sayılmadı)` : undefined} />
         <Stat label="Danışman linkinden" value={stats.reduce((a, x) => a + x.ownRegs, 0)} />
         <Stat label="Havuzdan dağıtılan" value={stats.reduce((a, x) => a + x.poolRegs, 0)} />
         <Stat label="Toplantıya katılan" value={funnel.joined} />
@@ -311,8 +322,11 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
             </span>
           )}
           <div className="flex gap-1 text-sm">
-            <Link href={`/admin/seminars/${s.id}#kayitlar`} className={`rounded px-2 py-1 ${!unassignedOnly && !absentOnly ? "bg-ink text-cream" : "hover:bg-zinc-100"}`}>Tümü</Link>
+            <Link href={`/admin/seminars/${s.id}#kayitlar`} className={`rounded px-2 py-1 ${!unassignedOnly && !absentOnly && !cancelledOnly ? "bg-ink text-cream" : "hover:bg-zinc-100"}`}>Tümü</Link>
             <Link href={`/admin/seminars/${s.id}?f=unassigned#kayitlar`} className={`rounded px-2 py-1 ${unassignedOnly ? "bg-ink text-cream" : "hover:bg-zinc-100"}`}>Atanmamış ({unassignedCount})</Link>
+            {(funnel.cancelled ?? 0) > 0 && (
+              <Link href={`/admin/seminars/${s.id}?f=cancelled#kayitlar`} className={`rounded px-2 py-1 ${cancelledOnly ? "bg-ink text-cream" : "hover:bg-zinc-100"}`}>İptal edenler ({funnel.cancelled})</Link>
+            )}
             {phase !== "before" && (
               <Link href={`/admin/seminars/${s.id}?f=absent#kayitlar`} className={`rounded px-2 py-1 ${absentOnly ? "bg-ink text-cream" : "hover:bg-zinc-100"}`}>Katılmayanlar</Link>
             )}
@@ -352,15 +366,22 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
           </thead>
           <tbody>
             {regs.map(({ r, joined, emailStatus }) => (
-              <tr key={r.id} className="border-t border-zinc-100">
+              <tr key={r.id} className={`border-t border-zinc-100 ${r.cancelledAt ? "bg-zinc-50 text-zinc-500" : ""}`} data-registration={r.id}>
                 <td className="p-3"><input type="checkbox" name="ids" value={r.id} form="bulk-assign" aria-label={`${r.firstName} ${r.lastName} seç`} /></td>
                 <td className="p-3 font-medium">
-                  {r.firstName} {r.lastName}
+                  <RegistrantNameEdit r={r} />
                   {joined && <span className="ml-1 rounded bg-sage/20 px-1 text-[10px] font-semibold text-ink" title="Toplantıya girdi">katıldı</span>}
+                  {r.cancelledAt && (
+                    <span
+                      className="ml-1 rounded bg-red-100 px-1 text-[10px] font-semibold text-red-800"
+                      title={`${r.cancelSource === "calendar" ? "Takvim davetini reddetti" : "Admin iptal etti"} · ${formatInZone(r.cancelledAt, tz)} · hatırlatma gitmez, istatistikte sayılmaz`}
+                    >
+                      iptal{r.cancelSource === "calendar" ? " (takvim)" : ""}
+                    </span>
+                  )}
                 </td>
                 <td className="p-3">
-                  <div>{r.email}</div>
-                  {r.phone && <div className="text-zinc-500">{r.phone}{r.whatsappConsent && <span className="ml-1 rounded bg-green-100 px-1 text-[10px] font-semibold text-green-800" title="WhatsApp hatırlatma onayı var">WA</span>}</div>}
+                  <RegistrantContactEdit r={r} />
                 </td>
                 <td className="p-3">
                   {(() => {
@@ -398,6 +419,13 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
                     <input type="hidden" name="registrationId" value={r.id} />
                     <button className="text-xs text-blue-700 hover:underline">Maili yeniden gönder</button>
                   </form>
+                  <form action={setRegistrationCancelledAction} className="ml-3 inline">
+                    <input type="hidden" name="registrationId" value={r.id} />
+                    <input type="hidden" name="cancel" value={r.cancelledAt ? "0" : "1"} />
+                    <button className="text-xs text-zinc-700 hover:underline" title={r.cancelledAt ? "Kaydı tekrar aktif yap" : "Kaydı iptal et: hatırlatma gitmez, istatistikte sayılmaz, geri alınabilir"}>
+                      {r.cancelledAt ? "İptali geri al" : "İptal et"}
+                    </button>
+                  </form>
                   <form action={deleteRegistrationAction} className="ml-3 inline">
                     <input type="hidden" name="registrationId" value={r.id} />
                     <button className="text-xs text-red-600 hover:underline" title="DSGVO silme talebi">Sil</button>
@@ -412,11 +440,12 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
   );
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
+function Stat({ label, value, note }: { label: string; value: number; note?: string }) {
   return (
     <div className="card">
       <div className="text-sm text-ink-soft">{label}</div>
       <div className="font-display text-4xl tabular-nums">{value.toLocaleString("tr-TR")}</div>
+      {note && <div className="text-xs text-ink-soft">{note}</div>}
     </div>
   );
 }

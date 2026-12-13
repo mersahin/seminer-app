@@ -14,6 +14,7 @@ import { sampleSeminar, sendRegistrationEmail, sendTestEmail } from "@/lib/email
 import { isProvider } from "@/lib/mail-transport";
 import { defaultTemplate, isTemplateKind, kindInfo, resolveTemplate, sanitizeTemplateHtml, tenantTemplateKey } from "@/lib/email-templates";
 import { syncSeminarConsultants } from "@/lib/registration";
+import { updateRegistrant, type RegistrantPatch } from "@/lib/registrant-edit";
 import { parseAddressList } from "@/lib/inbox";
 import { BUILTIN_STEPS, normalizeSteps } from "@/lib/reminders";
 import { deleteConsultant, restoreConsultant } from "@/lib/consultants";
@@ -23,6 +24,8 @@ import { isValidTimeZone, zonedLocalToUtc } from "@/lib/time";
 import { slugify } from "@/lib/tokens";
 import { adminErrorMessage, dbErrorDetails, isConstraintError } from "@/lib/db-errors";
 import { log } from "@/lib/log";
+import { saveSmtp2goLimits, smtp2goShare, smtp2goUsage } from "@/lib/smtp2go-quota";
+import { clearAlerts } from "@/lib/ops";
 
 export type FormState = { error?: string; ok?: string; email?: string };
 
@@ -320,6 +323,33 @@ export async function reassignRegistrationAction(form: FormData) {
   if (r) revalidatePath(`/admin/seminars/${r.seminarId}`);
 }
 
+/**
+ * Inline correction of a registrant's name / email / phone / WhatsApp consent (seminar + consultant pages).
+ * Only fields present in the form are touched. Returns { error } so the inline form can show it and keep the input.
+ */
+export async function updateRegistrantAction(form: FormData): Promise<{ error?: string; ok?: true }> {
+  const me = await requireAdmin();
+  const tenant = await getTenant();
+  const id = str(form, "registrationId");
+  const has = (k: string) => form.has(k);
+  const patch: RegistrantPatch = {};
+  if (has("firstName")) patch.firstName = str(form, "firstName");
+  if (has("lastName")) patch.lastName = str(form, "lastName");
+  if (has("email")) patch.email = str(form, "email");
+  if (has("phone")) patch.phone = str(form, "phone");
+  // Checkbox: only meaningful when the form rendered it (marker field), unchecked = no consent.
+  if (has("whatsappConsentField")) patch.whatsappConsent = form.get("whatsappConsent") === "on";
+  const res = await updateRegistrant(getDb(), tenant.id, id, patch);
+  if (!res.ok) return { error: res.error };
+  if (res.changed.length) {
+    await audit({ actor: adminActor(me), action: "registration.update", entityType: "registration", entityId: id, details: { changed: res.changed, ...res.details } });
+    revalidatePath(`/admin/seminars/${res.seminarId}`);
+    revalidatePath(`/admin/seminars/${res.seminarId}/whatsapp`);
+    if (res.consultantId) revalidatePath(`/admin/consultants/${res.consultantId}`);
+  }
+  return { ok: true };
+}
+
 /** Manual distribution: assign many registrations of one seminar to a consultant (or back to unassigned). */
 export async function bulkAssignAction(form: FormData) {
   const me = await requireAdmin();
@@ -367,6 +397,22 @@ export async function deleteRegistrationAction(form: FormData) {
     .returning({ seminarId: registrations.seminarId });
   await audit({ actor: adminActor(me), action: "registration.delete", level: "warn", entityType: "registration", entityId: id, details: { seminarId: r?.seminarId, found: !!r } });
   if (r) revalidatePath(`/admin/seminars/${r.seminarId}`);
+}
+
+/** Cancel a registration or undo it (reversible: data stays, reminders stop, stats skip it). */
+export async function setRegistrationCancelledAction(form: FormData) {
+  const me = await requireAdmin();
+  const tenant = await getTenant();
+  const id = str(form, "registrationId");
+  const cancel = str(form, "cancel") === "1";
+  const [r] = await getDb()
+    .update(registrations)
+    .set(cancel ? { cancelledAt: new Date(), cancelSource: "admin" } : { cancelledAt: null, cancelSource: null })
+    .where(and(eq(registrations.id, id), eq(registrations.tenantId, tenant.id)))
+    .returning({ seminarId: registrations.seminarId });
+  await audit({ actor: adminActor(me), action: cancel ? "registration.cancel" : "registration.restore", entityType: "registration", entityId: id, details: { seminarId: r?.seminarId, source: "admin", found: !!r } });
+  if (r) revalidatePath(`/admin/seminars/${r.seminarId}`);
+  revalidatePath("/admin/inbox", "layout");
 }
 
 export async function resendEmailAction(form: FormData) {
@@ -713,4 +759,26 @@ export async function saveReminderScheduleAction(_: FormState, form: FormData): 
   }
   revalidatePath("/admin/emails");
   return { ok: "Kaydedildi. Kendi takvimi olmayan tüm seminerler bu takvimi kullanır." };
+}
+
+// ---------- SMTP2GO plan limits ----------
+
+/** Save the SMTP2GO plan limits (0 = no limit) and drop the quota alert if usage is now fine. */
+export async function saveSmtp2goLimitsAction(_: FormState, form: FormData): Promise<FormState> {
+  const me = await requireAdmin();
+  const parse = (k: string) => {
+    const v = str(form, k).replace(/[.\s]/g, "");
+    return /^\d{1,9}$/.test(v) ? Number(v) : null;
+  };
+  const monthlyLimit = parse("monthlyLimit");
+  const dailyLimit = parse("dailyLimit");
+  if (monthlyLimit === null || dailyLimit === null) return { error: "Limitler 0 veya pozitif tam sayı olmalı (0 = limit yok)" };
+  const db = getDb();
+  await saveSmtp2goLimits(db, { monthlyLimit, dailyLimit });
+  const u = await smtp2goUsage(db).catch(() => null);
+  const cleared = !!u && smtp2goShare(u) < 0.8;
+  if (cleared) await clearAlerts(db, ["email.smtp2go_quota"]);
+  await audit({ actor: adminActor(me), action: "settings.smtp2go_limits", entityType: "tenant", details: { monthlyLimit, dailyLimit, alertCleared: cleared } });
+  revalidatePath("/admin", "layout");
+  return { ok: cleared ? "Kaydedildi, limit uyarısı kaldırıldı" : "Kaydedildi" };
 }

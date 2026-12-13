@@ -198,6 +198,8 @@ export async function sendRegistrationEmail(
   args: { tenant: Tenant; seminar: Seminar; registration: Registration; kind: EmailKind },
 ): Promise<{ ok: boolean; status: string }> {
   const { tenant, seminar, registration: r, kind } = args;
+  // Cancelled registrations get no more automatic mails (an admin can still resend the link by hand).
+  if (r.cancelledAt && kind !== "resend") return { ok: true, status: "cancelled" };
   // {consultant} costs one lookup, so only when the template uses it.
   const tplHtml = resolveTemplate(kind, seminar.locale, tenant.emailTemplates, seminar.emailTemplates);
   let consultantName: string | null = null;
