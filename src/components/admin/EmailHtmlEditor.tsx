@@ -135,7 +135,7 @@ export function EmailHtmlEditor(p: Props) {
       )}
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <div className="card space-y-3">
+        <div className="card min-w-0 space-y-3">
           {p.noSubject ? (
             <>
               <input type="hidden" name="subject" value="" />
@@ -191,7 +191,7 @@ export function EmailHtmlEditor(p: Props) {
             <button type="button" className={tool} onClick={addLink}>Link</button>
             <button type="button" className={tool} onClick={addButton}>Buton</button>
             <select
-              className={tool}
+              className={`${tool} min-w-0 max-w-full`}
               aria-label="Yer tutucu ekle"
               value=""
               onChange={(e) => {
@@ -249,7 +249,7 @@ export function EmailHtmlEditor(p: Props) {
           </details>
         </div>
 
-        <div className="card space-y-2">
+        <div className="card min-w-0 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-semibold">Canlı önizleme</h2>
             <div className="inline-flex overflow-hidden rounded border border-ink/15 text-xs">

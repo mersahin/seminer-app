@@ -90,7 +90,7 @@ export default async function PersonalLinkPage({ params, searchParams }: PagePro
           {/* ticket */}
           <div className="overflow-hidden rounded-3xl bg-ink text-cream shadow-2xl">
             {waiting && (
-              <div className="relative border-b border-cream/10 p-7">
+              <div className="relative border-b border-cream/10 p-5 sm:p-7">
                 <EntryCountdown
                   token={r.token}
                   openAtIso={openAt.toISOString()}

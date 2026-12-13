@@ -34,8 +34,8 @@ export function Countdown({ iso, locale = "tr", tone = "light", offsetMs = 0, bi
   return (
     <div className={`flex ${big ? "gap-2 sm:gap-3" : "gap-2"}`} aria-label="countdown">
       {parts.map((p) => (
-        <div key={p.k} className={`${big ? "min-w-[72px] flex-1 rounded-2xl px-2 py-3 sm:min-w-[84px]" : "min-w-[64px] rounded-xl px-3 py-2"} text-center ${box}`}>
-          <div className={`font-display tabular-nums ${big ? "text-4xl sm:text-5xl" : "text-2xl sm:text-3xl"}`} suppressHydrationWarning>
+        <div key={p.k} className={`${big ? "min-w-0 flex-1 rounded-2xl px-1 py-3 sm:min-w-[84px] sm:px-2" : "min-w-[64px] rounded-xl px-3 py-2"} text-center ${box}`}>
+          <div className={`font-display tabular-nums ${big ? "text-3xl min-[400px]:text-4xl sm:text-5xl" : "text-2xl sm:text-3xl"}`} suppressHydrationWarning>
             {now == null ? "–" : String(p.v).padStart(2, "0")}
           </div>
           <div className={`text-[11px] uppercase tracking-wider ${sub}`}>{locale === "de" ? p.de : p.tr}</div>

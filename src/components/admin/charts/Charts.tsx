@@ -85,12 +85,23 @@ export function DailyRegistrations({ data, title }: { data: DailyPoint[]; title:
                   })}
                 </div>
               </div>
-              <div className="mt-1.5 flex gap-px text-[11px] text-ink-soft">
-                {data.map((d, i) => (
-                  <div key={d.day} className="flex-1 overflow-visible whitespace-nowrap text-center">
-                    {i % labelEvery === 0 ? fmtDay(d.day, { day: "numeric", month: "short" }) : ""}
-                  </div>
-                ))}
+              {/* Date labels are positioned over their column and never extend past the plot edges
+                  (edge labels anchor inward); phones show every other label so they don't collide. */}
+              <div className="relative mt-1.5 h-4 text-[11px] text-ink-soft">
+                {data.map((d, i) => {
+                  if (i % labelEvery !== 0) return null;
+                  const n = data.length;
+                  const center = ((i + 0.5) / n) * 100;
+                  const style =
+                    center < 12 ? { left: `${(i / n) * 100}%` }
+                    : center > 88 ? { right: `${((n - 1 - i) / n) * 100}%` }
+                    : { left: `${center}%`, transform: "translateX(-50%)" };
+                  return (
+                    <span key={d.day} className={`absolute top-0 whitespace-nowrap ${i % (labelEvery * 2) === 0 ? "" : "hidden sm:inline"}`} style={style}>
+                      {fmtDay(d.day, { day: "numeric", month: "short" })}
+                    </span>
+                  );
+                })}
               </div>
             </div>
           </div>
