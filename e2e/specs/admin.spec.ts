@@ -122,8 +122,9 @@ test.describe("Admin paneli", () => {
 
     const row = page.locator("tr", { hasText: name });
     await row.getByRole("button", { name: "Sil", exact: true }).click();
-    await expect(page.getByText("Bu danışmana ait kayıt yok")).toBeVisible();
-    await page.getByRole("dialog").getByRole("button", { name: "Evet, sil" }).click();
+    // Scoped to this row: a retry must not trip over a consultant left by an earlier attempt.
+    await expect(row.getByText("Bu danışmana ait kayıt yok")).toBeVisible();
+    await row.getByRole("dialog").getByRole("button", { name: "Evet, sil" }).click();
     await expect(page.getByRole("link", { name })).toHaveCount(0);
     expect(await db.select().from(consultants).where(eq(consultants.code, code))).toHaveLength(0);
   });
