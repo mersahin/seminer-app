@@ -15,6 +15,7 @@ import {
   logClick,
 } from "@/lib/data";
 import { isPreviewBot } from "@/lib/bots";
+import { detectChannel } from "@/lib/channel";
 import { getEnv } from "@/lib/env";
 import { t } from "@/lib/i18n";
 import { contactTeam } from "@/lib/legal";
@@ -25,7 +26,7 @@ import { RegistrationForm } from "./RegistrationForm";
 import { SeminarHeader } from "./SeminarHeader";
 
 /** Handles both the default link /s/{slug} and referral links /s/{slug}/{code}. */
-export async function SeminarEntry({ slug, code, auto = false }: { slug: string; code?: string; auto?: boolean }) {
+export async function SeminarEntry({ slug, code, auto = false, tag }: { slug: string; code?: string; auto?: boolean; tag?: string }) {
   const tenant = await getTenant();
   const seminar = await getPublicSeminar(tenant.id, slug);
   if (!seminar) notFound();
@@ -44,9 +45,12 @@ export async function SeminarEntry({ slug, code, auto = false }: { slug: string;
   const phase = getPhase(seminar, now);
   // Link-preview crawlers (WhatsApp etc.) always get this page with its share tags: a redirect would
   // show Zoom's or WhatsApp's preview instead, and their visits must not count as clicks.
-  const bot = isPreviewBot((await headers()).get("user-agent"));
+  const h = await headers();
+  const bot = isPreviewBot(h.get("user-agent"));
   const decision = bot ? ({ action: "form" } as const) : decideLink(linkType, phase, { registered });
-  const base = { tenantId: tenant.id, seminarId: seminar.id, consultantId: refConsultant?.id ?? null, registrationId: reg?.id ?? null, linkType, phase } as const;
+  // Where the visitor came from (WhatsApp, Instagram …): only the derived label is kept.
+  const channel = detectChannel({ tag, userAgent: h.get("user-agent"), referer: h.get("referer"), ownHost: h.get("host") });
+  const base = { tenantId: tenant.id, seminarId: seminar.id, consultantId: refConsultant?.id ?? null, registrationId: reg?.id ?? null, linkType, phase, channel } as const;
 
   // A registered visitor coming back before the seminar sees their personal page.
   if (decision.action === "form" && registered) {
@@ -60,10 +64,10 @@ export async function SeminarEntry({ slug, code, auto = false }: { slug: string;
   }
 
   if (decision.action === "after") {
-    const channel = afterUrlFor(tenant, seminar);
-    if (channel) {
+    const channelUrl = afterUrlFor(tenant, seminar);
+    if (channelUrl) {
       await logClick({ ...base, action: "channel" });
-      redirect(channel);
+      redirect(channelUrl);
     }
     const next = await getNextSeminar(tenant.id, now, seminar.id);
     if (next) {
@@ -124,6 +128,7 @@ export async function SeminarEntry({ slug, code, auto = false }: { slug: string;
               <RegistrationForm
                 seminarSlug={seminar.slug}
                 refCode={refConsultant?.code}
+                channel={channel}
                 quick={quick}
                 askPhone={seminar.askPhone}
                 phoneRequired={seminar.phoneRequired}

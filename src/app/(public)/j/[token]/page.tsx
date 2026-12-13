@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { detectChannel, firstParam } from "@/lib/channel";
 import { isPreviewBot } from "@/lib/bots";
 import { seminarMetadata } from "@/lib/seo";
 import { CopyButton } from "@/components/CopyButton";
@@ -37,19 +38,21 @@ export default async function PersonalLinkPage({ params, searchParams }: PagePro
   const now = new Date();
   const phase = getPhase(s, now);
   // Link-preview crawlers get the page (with share tags), never a redirect or a counted click.
-  const bot = isPreviewBot((await headers()).get("user-agent"));
+  const h = await headers();
+  const bot = isPreviewBot(h.get("user-agent"));
   const decision = bot ? ({ action: "info" } as const) : decideLink("personal", phase, { registered: true });
-  const base = { tenantId: tenant.id, seminarId: s.id, consultantId: r.consultantId, registrationId: r.id, linkType: "personal", phase } as const;
+  const channel = detectChannel({ tag: firstParam((await searchParams).k), userAgent: h.get("user-agent"), referer: h.get("referer"), ownHost: h.get("host") });
+  const base = { tenantId: tenant.id, seminarId: s.id, consultantId: r.consultantId, registrationId: r.id, linkType: "personal", phase, channel } as const;
 
   if (decision.action === "meeting" && s.meetingUrl) {
     await logClick({ ...base, action: "meeting" });
     redirect(s.meetingUrl);
   }
   if (decision.action === "after") {
-    const channel = afterUrlFor(tenant, s);
-    if (channel) {
+    const channelUrl = afterUrlFor(tenant, s);
+    if (channelUrl) {
       await logClick({ ...base, action: "channel" });
-      redirect(channel);
+      redirect(channelUrl);
     }
   }
   if (decision.action === "booking" || decision.action === "after") {

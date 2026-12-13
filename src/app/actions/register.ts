@@ -1,6 +1,6 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db";
@@ -16,6 +16,14 @@ import { allowRequest } from "@/lib/ratelimit";
 import { audit } from "@/lib/audit";
 import { verifyTurnstile } from "@/lib/turnstile";
 import { onNewRegistration } from "@/lib/preferences";
+import { channelFromTag, detectChannel } from "@/lib/channel";
+
+async function registrationChannel(tag: FormDataEntryValue | null): Promise<string> {
+  const fromForm = channelFromTag(tag);
+  if (fromForm) return fromForm;
+  const h = await headers();
+  return detectChannel({ userAgent: h.get("user-agent"), referer: null });
+}
 
 export type RegisterState = {
   status: "idle" | "error" | "duplicate";
@@ -99,6 +107,8 @@ export async function registerAction(_prev: RegisterState, form: FormData): Prom
       whatsappConsent: form.get("updates") === "on" || form.get("whatsapp") === "on",
       // Same box: the firm's team may contact the registrant after sign-up (e-mail, phone, WhatsApp).
       contactConsent: form.get("updates") === "on",
+      // Channel seen when the form page was opened (hidden field); else guessed from this request.
+      channel: await registrationChannel(form.get("_ch")),
     },
   });
 

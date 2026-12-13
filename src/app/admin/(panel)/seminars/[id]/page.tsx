@@ -23,8 +23,11 @@ import { consultants, registrations, seminars } from "@/db/schema";
 import { afterUrlFor, getTenant } from "@/lib/data";
 import { getEnv } from "@/lib/env";
 import { getPhase, phaseBoundaries } from "@/lib/phase";
-import { seminarConsultantStats, seminarDaily, seminarFunnel } from "@/lib/stats";
-import { ConsultantLeaderboard, DailyRegistrations, FunnelChart, RateTile } from "@/components/admin/charts/Charts";
+import { seminarChannels, seminarConsultantDaily, seminarConsultantStats, seminarDaily, seminarFunnel } from "@/lib/stats";
+import { DailyRegistrations, FunnelChart, RateTile } from "@/components/admin/charts/Charts";
+import { ConsultantPerformance, type PerformanceRow } from "@/components/admin/charts/ConsultantPerformance";
+import { ChannelBreakdown } from "@/components/admin/charts/ChannelBreakdown";
+import { channelLabel } from "@/lib/channel";
 import { formatInZone } from "@/lib/time";
 import { phoneSearchDigits } from "@/lib/phone";
 
@@ -52,7 +55,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
   const [s] = await db.select().from(seminars).where(and(eq(seminars.id, id), eq(seminars.tenantId, tenant.id))).limit(1);
   if (!s) notFound();
 
-  const [stats, daily, funnel, regs, allConsultants, unassignedRows, waRows] = await Promise.all([
+  const [stats, daily, funnel, regs, allConsultants, unassignedRows, waRows, consultantDaily, channels] = await Promise.all([
     seminarConsultantStats(db, s.id),
     seminarDaily(db, s.id, s.timezone, s.startsAt),
     seminarFunnel(db, s.id),
@@ -91,6 +94,8 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
       .select({ n: sql<number>`count(*)::int` })
       .from(registrations)
       .where(and(eq(registrations.seminarId, s.id), eq(registrations.whatsappConsent, true), isNull(registrations.cancelledAt))),
+    seminarConsultantDaily(db, s.id, s.timezone, s.startsAt),
+    seminarChannels(db, s.id),
   ]);
   const unassignedCount = Number(unassignedRows[0]?.n ?? 0);
   const waCount = Number(waRows[0]?.n ?? 0);
@@ -104,9 +109,20 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
   const tz = s.timezone;
   const total = stats.reduce((a, x) => a + x.totalRegs, 0);
   const sum = (k: "emailsSent" | "emailsDelivered" | "emailsOpened") => stats.reduce((a, x) => a + x[k], 0);
-  const leaders = stats
+  const leaders: PerformanceRow[] = stats
     .filter((c) => c.consultantId)
-    .map((c) => ({ id: c.consultantId!, name: c.name ?? "", own: c.ownRegs, pool: c.poolRegs, joins: c.meetingJoins, views: c.linkViews }));
+    .map((c) => ({
+      id: c.consultantId!,
+      name: c.name ?? "",
+      own: c.ownRegs,
+      pool: c.poolRegs,
+      joins: c.meetingJoins,
+      clicks: c.linkViews,
+      channels: channels
+        .filter((x) => x.consultantId === c.consultantId && x.channel != null)
+        .sort((a, b) => b.clicks - a.clicks || b.regs - a.regs)
+        .map((x) => ({ label: channelLabel(x.channel), clicks: x.clicks, regs: x.regs })),
+    }));
 
   const savedRaw = (await searchParams).saved;
   const savedDraft = typeof savedRaw === "string" && savedRaw.startsWith("seminar:") ? savedRaw : null;
@@ -173,7 +189,9 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
         <div className="lg:col-span-2"><FunnelChart f={funnel} /></div>
       </div>
 
-      <ConsultantLeaderboard rows={leaders} />
+      <ConsultantPerformance rows={leaders} series={consultantDaily.series} />
+
+      <ChannelBreakdown rows={channels} />
 
       <section className="card space-y-2 text-sm">
         <h2 className="text-lg font-semibold">Yönlendirme takvimi ({tz})</h2>

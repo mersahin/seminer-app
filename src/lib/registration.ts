@@ -17,6 +17,8 @@ export type RegistrationInput = {
   marketingConsent?: boolean;
   whatsappConsent?: boolean;
   contactConsent?: boolean;
+  /** Traffic source (lib/channel.ts). */
+  channel?: string | null;
 };
 
 export type Registration = typeof registrations.$inferSelect;
@@ -139,6 +141,7 @@ export async function createRegistration(
           marketingConsent: input.marketingConsent ?? false,
           whatsappConsent: !!(input.whatsappConsent && phone),
           contactConsent: input.contactConsent ?? false,
+          channel: input.channel ?? null,
         })
         .onConflictDoNothing({ target: [registrations.seminarId, registrations.emailNormalized] })
         .returning();
