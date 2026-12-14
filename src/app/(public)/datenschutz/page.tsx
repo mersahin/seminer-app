@@ -69,6 +69,11 @@ export default async function Datenschutz() {
           Auswertung, welcher Berater wie viele Anmeldungen betreut, beruht auf unserem berechtigten Interesse an der Organisation unseres
           Vertriebs (Art. 6 Abs. 1 lit. f DSGVO).
         </p>
+        <p>
+          Nach Ablauf der Terminbuchungsphase (in der Regel etwa 30 Stunden nach Seminarende) können Ihre Links stattdessen zu einem WhatsApp-Chat mit unserem Büro weiterleiten.
+          WhatsApp öffnet sich dann mit einer vorausgefüllten Nachricht, die das Seminar, Ihren Berater und gegebenenfalls Ihren Namen und Ihren
+          persönlichen Code nennt, damit wir Ihre Anfrage zuordnen können. Die Nachricht wird nur verschickt, wenn Sie sie selbst absenden.
+        </p>
         <H3>c) Kontaktaufnahme nach der Anmeldung (optional)</H3>
         <p>
           Wenn Sie bei der Anmeldung das entsprechende optionale Kästchen angekreuzt haben, dürfen {team} Sie nach dem Seminar per E-Mail,
@@ -112,7 +117,7 @@ export default async function Datenschutz() {
           <li><b>Neon, Inc.</b> (Datenbank; Serverstandort Frankfurt am Main). Auftragsverarbeitungsvertrag und EU-Standardvertragsklauseln.</li>
           <li><b>SMTP2GO Ltd.</b> (Neuseeland; E-Mail-Versand über Server in der EU). Auftragsverarbeitungsvertrag; für Neuseeland besteht ein Angemessenheitsbeschluss der EU-Kommission.</li>
           <li><b>Brevo GmbH</b>, Köpenicker Straße 126, 10179 Berlin (E-Mail-Versand, Ausweichdienst). Auftragsverarbeitungsvertrag; Verarbeitung in der EU.</li>
-          <li><b>WhatsApp Ireland Ltd. / Meta Platforms Ireland Ltd.</b>, nur wenn Sie in Nachrichten per WhatsApp eingewilligt haben. Dabei kann eine Übermittlung in die USA stattfinden (EU-US Data Privacy Framework).</li>
+          <li><b>WhatsApp Ireland Ltd. / Meta Platforms Ireland Ltd.</b>, nur wenn Sie in Nachrichten per WhatsApp eingewilligt haben oder uns selbst über WhatsApp schreiben. Dabei kann eine Übermittlung in die USA stattfinden (EU-US Data Privacy Framework).</li>
           <li><b>Videokonferenz- und Terminbuchungsdienste</b> (z. B. Zoom, Google Meet, Microsoft Teams, Calendly), auf die wir Sie weiterleiten: Diese verarbeiten Ihre Daten in eigener Verantwortung nach ihren Datenschutzhinweisen, sobald Sie deren Seite aufrufen.</li>
         </ul>
 

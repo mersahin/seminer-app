@@ -20,7 +20,8 @@ import { PERMANENT_CONFIRM_WORD } from "@/lib/seminar-delete";
 import { effectiveSteps, reminderSchedule } from "@/lib/reminders";
 import { getDb } from "@/db";
 import { consultants, registrations, seminars } from "@/db/schema";
-import { afterUrlFor, getTenant } from "@/lib/data";
+import { afterRedirectFor, afterUrlFor, getTenant } from "@/lib/data";
+import { describeAfterRedirect } from "@/lib/after-redirect";
 import { getEnv } from "@/lib/env";
 import { getPhase, phaseBoundaries } from "@/lib/phase";
 import { seminarChannels, seminarConsultantDaily, seminarConsultantStats, seminarDaily, seminarFunnel } from "@/lib/stats";
@@ -200,7 +201,9 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
         <p>Seminer biter: <b>{formatInZone(b.endAt, tz)}</b> (linkler randevu linklerine gitmeye devam eder)</p>
         <p>
           Randevu yönlendirmesi biter: <b>{formatInZone(b.afterAt, tz)}</b>{" "}
-          {afterUrlFor(tenant, s) ? (
+          {describeAfterRedirect(afterRedirectFor(tenant, s)) ? (
+            <>(sonrasında tüm linkler 4. kademeye gider: <span className="break-all">{describeAfterRedirect(afterRedirectFor(tenant, s))}</span>{s.afterRedirect ? "" : ", Ayarlar'daki genel değer"})</>
+          ) : afterUrlFor(tenant, s) ? (
             <>(sonrasında tüm linkler WhatsApp kanalına gider: <span className="break-all">{afterUrlFor(tenant, s)}</span>)</>
           ) : (
             <span className="text-amber-700">(WhatsApp kanalı girilmemiş: danışman linkleri bir sonraki seminere, yoksa randevu linkine gider)</span>

@@ -25,6 +25,8 @@ export type SeminarFormValues = {
   distributionMode: "auto" | "manual";
   poolFallbackUrl: string;
   whatsappChannelUrl: string;
+  /** Stage 4: WhatsApp number or URL after the booking window ("" = global default from settings). */
+  afterRedirect: string;
   /** Hours after the seminar ends during which links still go to booking links. */
   bookingKeepHours: number;
   waitingEmailAfterMin: number | null;
@@ -260,20 +262,32 @@ export function SeminarForm({ initial, draftKey, copyFrom }: { initial: SeminarF
       </section>
 
       <section className="card space-y-3">
-        <h2 className="text-lg font-semibold">Seminer sonrası ve WhatsApp kanalı</h2>
+        <h2 className="text-lg font-semibold">Seminer sonrası yönlendirme (4. kademe)</h2>
+        <p className="text-sm text-ink-soft">
+          Linkler sırayla: kayıt / geri sayım → toplantı → danışmanın randevu linki → <b>seminer sonrası yönlendirme</b>.
+        </p>
         <label className="flex flex-wrap items-center gap-2 text-sm">
           Seminer bittikten sonra linkler
           <input className="input py-1" style={{ width: "5rem" }} type="number" name="bookingKeepHours" min={0} max={720} step="0.5" defaultValue={initial.bookingKeepHours} />
-          saat daha danışmanın randevu linkine yönlensin
+          saat daha danışmanın randevu linkine yönlensin, sonra 4. kademeye geçsin
         </label>
         {hint("bookingKeepHours")}
-        <p className="text-sm text-ink-soft">
-          Bu süre dolunca <b>tüm linkler</b> (danışman linkleri, genel link ve kişisel linkler) aşağıdaki WhatsApp kanalına gider. Kanal boşsa
-          ayarlardaki genel WhatsApp kanalı, o da yoksa bir sonraki seminer ya da randevu linki kullanılır. Kanal doluysa onay e-postasında
-          &quot;WhatsApp kanalına katıl&quot; kutusu da görünür.
-        </p>
-        <input className="input" type="url" name="whatsappChannelUrl" defaultValue={initial.whatsappChannelUrl} placeholder="https://whatsapp.com/channel/…" />
-        {hint("whatsappChannelUrl")}
+        <div>
+          <label className="label" htmlFor="afterRedirect">4. kademe: WhatsApp numarası veya link</label>
+          <input className="input" id="afterRedirect" name="afterRedirect" defaultValue={initial.afterRedirect} placeholder="Boş: ayarlardaki genel yönlendirme (ör. +49 176 1234567)" />
+          {hint("afterRedirect")}
+          <p className="mt-1 text-xs text-zinc-500">
+            Numara girersen <b>tüm linkler</b> (danışman, genel ve kişisel linkler) WhatsApp sohbetini açar; mesaj kutusunda seminer adı, kişinin
+            danışmanı, kayıtlıysa adı ve kodu hazır yazılı gelir. Başka bir link de girebilirsin. Boşsa Ayarlar&apos;daki genel yönlendirme, o da yoksa
+            aşağıdaki WhatsApp kanalı kullanılır. Tıklamalar istatistikte sayılmaya devam eder.
+          </p>
+        </div>
+        <div>
+          <label className="label" htmlFor="whatsappChannelUrl">WhatsApp kanalı (onay e-postasında &quot;kanala katıl&quot; kutusu)</label>
+          <input className="input" id="whatsappChannelUrl" type="url" name="whatsappChannelUrl" defaultValue={initial.whatsappChannelUrl} placeholder="https://whatsapp.com/channel/…" />
+          {hint("whatsappChannelUrl")}
+          <p className="mt-1 text-xs text-zinc-500">4. kademe yönlendirmesi hiç girilmemişse linkler buraya gider, o da yoksa bir sonraki seminere ya da randevu linkine.</p>
+        </div>
       </section>
 
       <section className="card space-y-2">

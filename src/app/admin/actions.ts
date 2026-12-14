@@ -26,14 +26,21 @@ import { adminErrorMessage, dbErrorDetails, isConstraintError } from "@/lib/db-e
 import { log } from "@/lib/log";
 import { saveSmtp2goLimits, smtp2goShare, smtp2goUsage } from "@/lib/smtp2go-quota";
 import { clearAlerts } from "@/lib/ops";
+import { parseAfterRedirect } from "@/lib/after-redirect";
 
 export type FormState = { error?: string; ok?: string; email?: string };
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
-/** "24" / "1,5" hours -> minutes; empty or invalid = 24 h, clamped to 0..720 h. */
+/** "30" / "1,5" hours -> minutes; empty or invalid = 30 h, clamped to 0..720 h. */
 const keepMinutes = (raw: string) => {
-  const h = raw === "" ? 24 : Number(raw.replace(",", "."));
-  return Math.round(Math.min(720, Math.max(0, Number.isFinite(h) ? h : 24)) * 60);
+  const h = raw === "" ? 30 : Number(raw.replace(",", "."));
+  return Math.round(Math.min(720, Math.max(0, Number.isFinite(h) ? h : 30)) * 60);
+};
+/** Stage-4 redirect: WhatsApp number or http(s) link; throws a readable error otherwise. */
+const afterRedirectValue = (f: FormData, k: string) => {
+  const r = parseAfterRedirect(str(f, k));
+  if ("error" in r) throw new Error(r.error);
+  return r.value;
 };
 const optUrl = (f: FormData, k: string) => {
   const v = str(f, k);
@@ -177,6 +184,7 @@ export async function saveSeminarAction(_: FormState, form: FormData): Promise<F
       distributionMode: (str(form, "distributionMode") === "manual" ? "manual" : "auto") as "auto" | "manual",
       poolFallbackUrl: optUrl(form, "poolFallbackUrl"),
       whatsappChannelUrl: optUrl(form, "whatsappChannelUrl"),
+      afterRedirect: afterRedirectValue(form, "afterRedirect"),
       bookingKeepMinutes: keepMinutes(str(form, "bookingKeepHours")),
       waitingEmailAfterMin: form.get("waitingEmailOn") === "on" ? Math.min(120, Math.max(1, int(form, "waitingEmailAfterMin", 10))) : null,
       missedEmailEnabled: form.get("missedEmailEnabled") === "on",
@@ -593,6 +601,7 @@ export async function saveSettingsAction(_: FormState, form: FormData): Promise<
         replyToEmail: str(form, "replyToEmail") || null,
         inboundForwardTo: parseAddressList(str(form, "inboundForwardTo")).join(", ") || null,
         whatsappChannelUrl: optUrl(form, "whatsappChannelUrl"),
+        afterRedirect: afterRedirectValue(form, "afterRedirect"),
         legal: {
           companyName: str(form, "companyName") || undefined,
           address: str(form, "address") || undefined,

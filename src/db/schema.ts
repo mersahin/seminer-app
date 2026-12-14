@@ -32,6 +32,11 @@ export const tenants = pgTable("tenants", {
   emailTemplates: jsonb("email_templates").$type<EmailTemplates>().notNull().default({}),
   /** Where every link goes once a seminar's booking window is over (seminar setting wins). */
   whatsappChannelUrl: text("whatsapp_channel_url"),
+  /**
+   * Stage 4 default: where every link goes once a seminar's booking window is over (seminar setting wins).
+   * A phone number becomes a WhatsApp chat (wa.me) with a prefilled message naming the seminar and consultant; a URL is used as is.
+   */
+  afterRedirect: text("after_redirect"),
   /** Default reminder schedule for all seminars; null = built-in 5 days / 3 days / 1 day / 1 hour. */
   reminderSteps: jsonb("reminder_steps").$type<ReminderStepRow[]>(),
   /** Inbox: where mail to the sender address (info@) is forwarded, comma-separated. Must be verified in CF Email Routing. */
@@ -142,7 +147,9 @@ export const seminars = pgTable(
     /** WhatsApp channel promoted in the confirmation email; also where links go after the booking window. */
     whatsappChannelUrl: text("whatsapp_channel_url"),
     /** After the seminar ends, links keep sending to the consultant's booking link for this many minutes. */
-    bookingKeepMinutes: integer("booking_keep_minutes").notNull().default(1440),
+    bookingKeepMinutes: integer("booking_keep_minutes").notNull().default(1800),
+    /** Stage 4 for this seminar: WhatsApp number or URL every link goes to after the booking window. null = tenant default. */
+    afterRedirect: text("after_redirect"),
     /** Seminar-specific email templates, keyed by kind. Missing kinds use the tenant default, then the built-in one. */
     emailTemplates: jsonb("email_templates").$type<EmailTemplates>().notNull().default({}),
     /** This seminar's own reminder schedule; null = the tenant default. */

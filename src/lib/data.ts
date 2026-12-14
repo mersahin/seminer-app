@@ -75,9 +75,14 @@ export function bookingUrlFor(tenant: Tenant, seminar: Seminar, consultant: Cons
   return seminar.poolFallbackUrl || seminar.defaultBookingUrl || tenant.defaultBookingUrl || null;
 }
 
-/** Where every link goes once the post-seminar booking window is over. */
+/** Where every link goes once the post-seminar booking window is over (WhatsApp channel; stage-4 redirect wins, see afterRedirectFor). */
 export function afterUrlFor(tenant: Tenant, seminar: Seminar): string | null {
   return seminar.whatsappChannelUrl || tenant.whatsappChannelUrl || null;
+}
+
+/** Stage-4 setting (WhatsApp number or URL): the seminar's own, else the global default. Resolve with afterRedirectUrl. */
+export function afterRedirectFor(tenant: Tenant, seminar: Seminar): string | null {
+  return seminar.afterRedirect?.trim() || tenant.afterRedirect?.trim() || null;
 }
 
 export async function logClick(row: typeof linkClicks.$inferInsert) {

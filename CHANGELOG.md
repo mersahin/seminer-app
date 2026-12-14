@@ -2,6 +2,11 @@
 
 Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
+## 2026-12-14
+
+- **Seminer sonrası yönlendirme (linklerin 4. kademesi)**: her link artık dört kademeden geçiyor: kayıt / geri sayım → toplantı → danışmanın randevu linki → **seminer sonrası yönlendirme**. Randevu süresi dolunca (seminer bitiminden sonra, yeni seminerlerde varsayılan **30 saat**) danışman linkleri, genel link ve kişisel linkler buraya gider. **Ayarlar > Seminer sonrası yönlendirme** tüm seminerlerin varsayılanıdır (ör. büroda Betül'ün WhatsApp numarası); seminer düzenleme sayfasında her seminer için ayrı numara/link ve süre girilebilir. WhatsApp numarası girilirse WhatsApp sohbeti açılır ve mesaj kutusunda seminer adı, kişinin **danışmanı**, kayıtlıysa **adı ve kişisel kodu** hazır yazılı gelir; böylece büro kişiyi doğru danışmana yönlendirebilir. Mesajı kişi kendisi gönderir. Numara yerine herhangi bir link de girilebilir. Bu yönlendirmeler tıklama olarak sayılmaya devam eder (lead sayfasında "Seminer sonrası WhatsApp'a yönlendirildi"). Hiçbir şey girilmemişse eskisi gibi WhatsApp kanalı / sonraki seminer / randevu linki kullanılır. Datenschutz'a bu yönlendirmeyi anlatan bir paragraf eklendi.
+- **Kısa isteğe bağlı onay kutusu**: kayıt formundaki ikinci (isteğe bağlı) kutu tek cümleye indi ve tamamen Türkçe oldu: "Hatırlatmalar, fırsatlar ve yeni seminerler hakkında e-posta, telefon veya WhatsApp ile bilgilendirilmek istiyorum (isteğe bağlı, istediğim zaman geri alabilirim)." İçindeki Almanca "… und sein Team" kısmı kalktı. Kutunun anlamı ve kaydedilen izinler değişmedi (iletişim, e-posta ve WhatsApp izni); onay metni sürümü 14.12.2026 oldu.
+
 ## 2026-12-13
 
 - **Danışman performansı**: seminer sayfasındaki "Danışman sıralaması" artık her danışman için kayıt sayısının yanında **Tıklama** (kayıt sayfasının danışmanın linkiyle açılma sayısı) ve **Form oranı** (kendi linkinden gelen kayıt ÷ tıklama) gösteriyor; altta toplam satırı var. İsmin üzerine gelince (telefonda dokununca) o danışmanın **günlük grafiği** açılır: iki çizgi, link tıklaması ve kayıt. Altında son 7 günün önceki 7 güne göre artış/azalışı, havuzdan atanan ve toplantıya katılan sayısı ve kanallar yazar.

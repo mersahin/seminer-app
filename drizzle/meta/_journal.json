@@ -78,6 +78,13 @@
       "when": 1797198393757,
       "tag": "0010_click_channel",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797229412763,
+      "tag": "0011_after_redirect",
+      "breakpoints": true
     }
   ]
 }

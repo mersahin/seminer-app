@@ -5,7 +5,7 @@ import { choosePoolConsultant, type PoolCandidate } from "./pool";
 import { normalizeEmail, personalCode } from "./tokens";
 import { normalizePhone } from "./phone";
 
-export const CONSENT_VERSION = "2026-12-11";
+export const CONSENT_VERSION = "2026-12-14";
 
 export type RegistrationInput = {
   firstName: string;

@@ -59,12 +59,66 @@ test.describe("Seminer sonrası: randevu süresi, sonra WhatsApp kanalı", () =>
     }
   });
 
+  test("4. kademe: seminer sonrası yönlendirme (WhatsApp numarası) kanalın önüne geçer, mesajda seminer + danışman + kod var, tıklama sayılır", async ({ page }) => {
+    const c = await createConsultant({ name: `Kamil Dört ${uid()}` });
+    const s = await createSeminar({
+      startsInMin: -3 * 60,
+      consultantIds: [c.id],
+      bookingKeepMinutes: 60,
+      whatsappChannelUrl: `${E2E.stubURL}/wa/kanal-${uid()}`,
+      afterRedirect: "0176 1234567",
+    });
+    const r = await insertRegistration(s.id, { consultantId: c.id });
+    const loc = async (path: string) => {
+      const res = await page.request.get(path, { maxRedirects: 0 });
+      expect([303, 307, 308], path).toContain(res.status());
+      return new URL(res.headers()["location"]);
+    };
+    const personal = await loc(`/j/${r.token}`);
+    expect(personal.host).toBe("wa.me");
+    expect(personal.pathname).toBe("/491761234567");
+    const text = personal.searchParams.get("text")!;
+    expect(text).toContain(s.title);
+    expect(text).toContain(c.name);
+    expect(text).toContain(r.token);
+    expect(text).toContain(r.firstName);
+
+    const viaConsultant = await loc(`/s/${s.slug}/${c.code}`);
+    expect(viaConsultant.searchParams.get("text")).toContain(c.name);
+    const general = await loc(`/s/${s.slug}`);
+    expect(general.host).toBe("wa.me");
+    expect(general.searchParams.get("text")).toContain(s.title);
+
+    const all = await db.select().from(linkClicks).where(eq(linkClicks.seminarId, s.id));
+    expect(all.map((x) => x.action).sort()).toEqual(["after_redirect", "after_redirect", "after_redirect"]);
+    expect(all.find((x) => x.linkType === "consultant")!.consultantId).toBe(c.id);
+  });
+
+  test("4. kademe: seminerde değer yoksa Ayarlar'daki genel yönlendirme (link) kullanılır; süre dolmadan randevu linki", async ({ page }) => {
+    const t = await tenant();
+    const target = `${E2E.stubURL}/after/genel-${uid()}`;
+    await db.update(tenants).set({ afterRedirect: target }).where(eq(tenants.id, t.id));
+    try {
+      const c = await createConsultant({ bookingUrl: `${E2E.stubURL}/booking/dort-${uid()}` });
+      const during = await createSeminar({ startsInMin: -3 * 60, consultantIds: [c.id], bookingKeepMinutes: 24 * 60 });
+      const r1 = await insertRegistration(during.id, { consultantId: c.id });
+      await page.goto(`/j/${r1.token}`);
+      await expect(page).toHaveURL(c.bookingUrl!);
+      const after = await createSeminar({ startsInMin: -3 * 60, consultantIds: [c.id], bookingKeepMinutes: 0 });
+      const r2 = await insertRegistration(after.id, { consultantId: c.id });
+      await page.goto(`/j/${r2.token}`);
+      await expect(page).toHaveURL(target);
+    } finally {
+      await db.update(tenants).set({ afterRedirect: null }).where(eq(tenants.id, t.id));
+    }
+  });
+
   test("admin seminer formunda süreyi saat olarak girer, kaydedilince dakikaya çevrilir", async ({ page }) => {
     const s = await createSeminar();
     await adminLogin(page);
     await page.goto(`/admin/seminars/${s.id}/edit`);
     const keep = page.locator('input[name="bookingKeepHours"]');
-    await expect(keep).toHaveValue("24");
+    await expect(keep).toHaveValue("30");
     await keep.fill("36");
     await page.getByRole("button", { name: /^Kaydet/ }).click();
     // the edit URL also contains the id: wait until we are on the detail page itself
@@ -307,14 +361,15 @@ test.describe("Datenschutz, iletişim izni, Erstinformation", () => {
   test("isteğe bağlı kutu ekibin iletişim iznini içerir ve kaydedilir", async ({ page }) => {
     const s = await createSeminar();
     await page.goto(`/s/${s.slug}`);
-    await expect(page.getByText(/Max Mustermann und sein Team kayıttan sonra benimle e-posta, telefon veya WhatsApp/)).toBeVisible();
+    await expect(page.getByText("Hatırlatmalar, fırsatlar ve yeni seminerler hakkında e-posta, telefon veya WhatsApp ile bilgilendirilmek istiyorum (isteğe bağlı, istediğim zaman geri alabilirim).")).toBeVisible();
+    await expect(page.locator("form").getByText(/und sein Team/)).toHaveCount(0);
     const email = `iletisim-${uid()}@e2e.test`;
     await fillRegistration(page, { email, phone: "+49 170 1234567", marketing: true });
     await submitRegistration(page);
     await expect(page).toHaveURL(/\/j\//);
     const r = await registrationByEmail(s.id, email);
     expect(r!.contactConsent).toBe(true);
-    expect(r!.consentVersion).toBe("2026-12-11");
+    expect(r!.consentVersion).toBe("2026-12-14");
 
     const s2 = await createSeminar();
     const email2 = `iletisimsiz-${uid()}@e2e.test`;

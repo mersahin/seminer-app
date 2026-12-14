@@ -1,4 +1,5 @@
 import type { SlugCheck } from "@/app/admin/actions";
+import { describeAfterRedirect, parseAfterRedirect } from "@/lib/after-redirect";
 
 export type Hint = { tone: "error" | "warn" | "ok" | "info"; text: string };
 export type Hints = Partial<Record<string, Hint>>;
@@ -81,12 +82,19 @@ export function seminarHints(v: Record<string, string>, slug: SlugCheck | null, 
 
   const keep = num(v.bookingKeepHours ?? "");
   if (Number.isNaN(keep) || keep < 0 || keep > 720) h.bookingKeepHours = { tone: "error", text: "0 ile 720 saat arası olmalı." };
-  else if (keep === 0) h.bookingKeepHours = { tone: "warn", text: "0: seminer biter bitmez linkler WhatsApp kanalına geçer; gelmeyenlere giden randevu e-postası da kanala düşer." };
 
   h.defaultBookingUrl = urlHint(v.defaultBookingUrl ?? "", { empty: { tone: "info", text: "Boşsa ayarlardaki varsayılan randevu linki kullanılır." } });
   h.poolFallbackUrl = urlHint(v.poolFallbackUrl ?? "", {
     empty: v.distributionMode === "manual" ? { tone: "warn", text: "Manuel dağıtımda önerilir: danışmanı atanmamış kişiler bu linke gider." } : undefined,
   });
+  {
+    const raw = (v.afterRedirect ?? "").trim();
+    const r = parseAfterRedirect(raw);
+    if ("error" in r) h.afterRedirect = { tone: "error", text: "WhatsApp numarası (ör. +49 176 1234567) ya da https:// ile başlayan bir link girin." };
+    else if (!raw) h.afterRedirect = { tone: "info", text: "Boş: Ayarlar'daki genel seminer sonrası yönlendirme kullanılır." };
+    else if (!/^https?:/i.test(raw)) h.afterRedirect = { tone: "info", text: `${describeAfterRedirect(raw)}: WhatsApp açılır, mesajda seminer ve danışman adı hazır gelir.` };
+  }
+  if (keep === 0 && !Number.isNaN(keep)) h.bookingKeepHours = { tone: "warn", text: "0: seminer biter bitmez linkler 4. kademeye geçer; gelmeyenlere giden randevu e-postası da oraya düşer." };
   h.whatsappChannelUrl = urlHint(v.whatsappChannelUrl ?? "", {
     check: (u) => (/whatsapp\.com|wa\.me/.test(u.hostname) ? undefined : { tone: "warn", text: "WhatsApp linki değil gibi görünüyor (whatsapp.com/channel/…)." }),
   });

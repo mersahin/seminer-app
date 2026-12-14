@@ -63,6 +63,7 @@ export default async function SettingsPage() {
           name: t.name,
           defaultBookingUrl: t.defaultBookingUrl ?? "",
           whatsappChannelUrl: t.whatsappChannelUrl ?? "",
+          afterRedirect: t.afterRedirect ?? "",
           contactTeam: l.contactTeam ?? "",
           erstinformation: l.erstinformation ?? "",
           senderName: t.senderName ?? "",
