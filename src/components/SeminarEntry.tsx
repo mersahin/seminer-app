@@ -27,7 +27,7 @@ import { RegistrationForm } from "./RegistrationForm";
 import { SeminarHeader } from "./SeminarHeader";
 
 /** Handles both the default link /s/{slug} and referral links /s/{slug}/{code}. */
-export async function SeminarEntry({ slug, code, auto = false, tag }: { slug: string; code?: string; auto?: boolean; tag?: string }) {
+export async function SeminarEntry({ slug, code, auto = false, tag, fresh = false }: { slug: string; code?: string; auto?: boolean; tag?: string; fresh?: boolean }) {
   const tenant = await getTenant();
   const seminar = await getPublicSeminar(tenant.id, slug);
   if (!seminar) notFound();
@@ -40,7 +40,9 @@ export async function SeminarEntry({ slug, code, auto = false, tag }: { slug: st
   const reg = token
     ? ((await getDb().select().from(registrations).where(eq(registrations.token, token)).limit(1))[0] ?? null)
     : null;
-  const registered = !!reg && reg.seminarId === seminar.id;
+  // fresh (?new=1): "register someone else" from a personal page, so this device's earlier
+  // registration must not send the visitor back to that person's page.
+  const registered = !fresh && !!reg && reg.seminarId === seminar.id;
 
   const now = new Date();
   const phase = getPhase(seminar, now);
