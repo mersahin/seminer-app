@@ -5,6 +5,7 @@ import { regCookieName } from "@/lib/cookies";
 import { getDb } from "@/db";
 import { registrations } from "@/db/schema";
 import {
+  afterRedirectFor,
   afterUrlFor,
   bookingUrlFor,
   getConsultant,
@@ -14,11 +15,11 @@ import {
   getTenant,
   logClick,
 } from "@/lib/data";
+import { afterRedirectUrl } from "@/lib/after-redirect";
 import { isPreviewBot } from "@/lib/bots";
 import { detectChannel } from "@/lib/channel";
 import { getEnv } from "@/lib/env";
 import { t } from "@/lib/i18n";
-import { contactTeam } from "@/lib/legal";
 import { decideLink, getPhase, phaseBoundaries } from "@/lib/phase";
 import { seminarVersion } from "@/lib/seminarVersion";
 import { LiveSeminarWatch } from "./LiveSeminarWatch";
@@ -64,6 +65,23 @@ export async function SeminarEntry({ slug, code, auto = false, tag }: { slug: st
   }
 
   if (decision.action === "after") {
+    // Stage 4: the office's WhatsApp (or another link), with a message naming the seminar and consultant.
+    const stage4 = afterRedirectFor(tenant, seminar);
+    if (stage4) {
+      const owner = registered ? await getConsultant(reg!.consultantId) : refConsultant;
+      const url = afterRedirectUrl(stage4, {
+        locale: seminar.locale,
+        title: seminar.title,
+        consultantName: owner && !owner.deletedAt ? owner.name : null,
+        firstName: registered ? reg!.firstName : null,
+        lastName: registered ? reg!.lastName : null,
+        code: registered ? reg!.token : null,
+      });
+      if (url) {
+        await logClick({ ...base, consultantId: owner?.id ?? null, action: "after_redirect" });
+        redirect(url);
+      }
+    }
     const channelUrl = afterUrlFor(tenant, seminar);
     if (channelUrl) {
       await logClick({ ...base, action: "channel" });
@@ -136,7 +154,6 @@ export async function SeminarEntry({ slug, code, auto = false, tag }: { slug: st
                 d={d}
                 turnstileSiteKey={getEnv().TURNSTILE_SITE_KEY}
                 lang={seminar.locale}
-                contactTeam={contactTeam(tenant)}
               />
             )}
           </div>

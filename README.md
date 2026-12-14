@@ -18,8 +18,8 @@ Seminer kayıt ve akıllı link yönlendirme uygulaması. Next.js 16 (App Router
 | Seminerden X dk öncesine kadar | Bilgi sayfası | Kayıt formu (kayıtlıysa kişisel sayfa) |
 | X dk önce → başlangıç + 45 dk | Toplantı | Kayıtlıysa toplantı, değilse hızlı kayıt → toplantı |
 | 45. dk → seminer sonu | Danışmanın randevu linki | Danışmanın randevu linki (genel link: varsayılan) |
-| Seminer sonu → + randevu süresi (`seminars.booking_keep_minutes`, varsayılan 24 saat) | Danışmanın randevu linki | Danışmanın randevu linki (genel link: varsayılan) |
-| Randevu süresi doldu | WhatsApp kanalı (seminer, yoksa `tenants.whatsapp_channel_url`); yoksa randevu linki | WhatsApp kanalı; yoksa bir sonraki yayındaki seminer, o da yoksa randevu linki |
+| Seminer sonu → + randevu süresi (`seminars.booking_keep_minutes`, varsayılan 30 saat; eski seminerler 24 saat) | Danışmanın randevu linki | Danışmanın randevu linki (genel link: varsayılan) |
+| Randevu süresi doldu (4. kademe) | Seminer sonrası yönlendirme (`seminars.after_redirect`, yoksa `tenants.after_redirect`: WhatsApp numarası → wa.me + hazır mesaj (seminer, danışman, ad, kod), ya da link; `src/lib/after-redirect.ts`, tıklama `after_redirect`); yoksa WhatsApp kanalı, yoksa randevu linki | Seminer sonrası yönlendirme (hazır mesajda seminer + danışman); yoksa WhatsApp kanalı, yoksa bir sonraki yayındaki seminer, o da yoksa randevu linki |
 
   Link önizleme botları (WhatsApp, Telegram, iMessage, Facebook …, `src/lib/bots.ts`) hiçbir aşamada yönlendirilmez ve tıklama sayılmaz; paylaşım etiketleri (`src/lib/seo.ts`, `htmlLimitedBots: /.*/`) her zaman `<head>` içinde.
   Danışmanın randevu linki yoksa seminerin, o da yoksa genel ayarlardaki varsayılan randevu linki kullanılır. Randevu linki her tıklamada veritabanından okunur: panelde değiştirilen link, daha önce paylaşılmış tüm linklerde hemen geçerli olur. Toplantı linki katılımcıya hiçbir zaman doğrudan gösterilmez.

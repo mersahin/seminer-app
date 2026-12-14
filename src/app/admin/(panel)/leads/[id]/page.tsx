@@ -24,6 +24,7 @@ const CLICK: Record<string, string> = {
   quick_form: "Hızlı kayıt sayfasını açtı",
   channel: "WhatsApp kanalına yönlendirildi",
   next_seminar: "Sonraki seminere yönlendirildi",
+  after_redirect: "Seminer sonrası WhatsApp'a (büroya) yönlendirildi",
 };
 const AUDIT: Record<string, string> = {
   "registration.update": "Bilgileri admin tarafından düzenlendi",

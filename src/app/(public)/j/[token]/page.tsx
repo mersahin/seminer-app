@@ -9,7 +9,8 @@ import { EntryCountdown } from "@/components/EntryCountdown";
 import { PublicShell } from "@/components/PublicShell";
 import { SeminarHeader } from "@/components/SeminarHeader";
 import { googleCalendarUrl, outlookCalendarUrl } from "@/lib/calendar";
-import { afterUrlFor, bookingUrlFor, getConsultant, getTenant, logClick } from "@/lib/data";
+import { afterRedirectFor, afterUrlFor, bookingUrlFor, getConsultant, getTenant, logClick } from "@/lib/data";
+import { afterRedirectUrl } from "@/lib/after-redirect";
 import { fill, t } from "@/lib/i18n";
 import { calendarEventFor, getRegistrationByToken } from "@/lib/personal";
 import { decideLink, getPhase, phaseBoundaries } from "@/lib/phase";
@@ -49,6 +50,23 @@ export default async function PersonalLinkPage({ params, searchParams }: PagePro
     redirect(s.meetingUrl);
   }
   if (decision.action === "after") {
+    // Stage 4: the office's WhatsApp (or another link), with a message naming the seminar, consultant and code.
+    const stage4 = afterRedirectFor(tenant, s);
+    if (stage4) {
+      const owner = await getConsultant(r.consultantId);
+      const url = afterRedirectUrl(stage4, {
+        locale: s.locale,
+        title: s.title,
+        consultantName: owner && !owner.deletedAt ? owner.name : null,
+        firstName: r.firstName,
+        lastName: r.lastName,
+        code: r.token,
+      });
+      if (url) {
+        await logClick({ ...base, action: "after_redirect" });
+        redirect(url);
+      }
+    }
     const channelUrl = afterUrlFor(tenant, s);
     if (channelUrl) {
       await logClick({ ...base, action: "channel" });

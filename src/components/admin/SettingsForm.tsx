@@ -5,7 +5,7 @@ import { saveSettingsAction, type FormState } from "@/app/admin/actions";
 import { keepValuesOnSubmit } from "./keepValues";
 
 export type SettingsValues = Record<
-  "name" | "defaultBookingUrl" | "whatsappChannelUrl" | "contactTeam" | "erstinformation" | "senderName" | "senderEmail" | "replyToEmail" | "inboundForwardTo" | "companyName" | "address" | "representative" | "legalEmail" | "legalPhone" | "register" | "vatId" | "dpoContact" | "permits" | "disputeResolution" | "dataAuthority",
+  "name" | "defaultBookingUrl" | "whatsappChannelUrl" | "afterRedirect" | "contactTeam" | "erstinformation" | "senderName" | "senderEmail" | "replyToEmail" | "inboundForwardTo" | "companyName" | "address" | "representative" | "legalEmail" | "legalPhone" | "register" | "vatId" | "dpoContact" | "permits" | "disputeResolution" | "dataAuthority",
   string
 >;
 
@@ -35,7 +35,14 @@ export function SettingsForm({ initial: v }: { initial: SettingsValues }) {
           type="url"
           v={v}
           placeholder="https://whatsapp.com/channel/…"
-          help="Seminerin randevu süresi dolunca tüm linkler buraya gider (seminerde ayrı kanal girilmediyse)."
+          help="Onay e-postasında “kanala katıl” kutusu. Seminer sonrası yönlendirme boşsa, randevu süresi dolunca linkler buraya gider."
+        />
+        <F
+          name="afterRedirect"
+          label="Seminer sonrası yönlendirme (4. kademe)"
+          v={v}
+          placeholder="+49 176 1234567 veya https://…"
+          help="Randevu süresi dolunca (varsayılan seminer bitiminden 30 saat sonra) tüm linkler buraya gider. WhatsApp numarası girersen mesajda seminer, danışman, kayıtlıysa ad ve kod hazır yazılı gelir. Seminerde ayrı değer girilirse o geçerli."
         />
       </section>
       <section className="card grid gap-4 sm:grid-cols-2">
