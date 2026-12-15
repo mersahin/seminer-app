@@ -308,3 +308,32 @@ test.describe("Saat dilimleri", () => {
     await ctx.close();
   });
 });
+
+test.describe("Aynı cihazdan ikinci kayıt", () => {
+  test("kayıtlı cihaz davet linkini açınca kişisel sayfaya gider; sayfada isim ve 'başka biri için yeni kayıt' var, o düğme formu açar ve ikinci kişi aynı danışmana kaydolur", async ({ page }) => {
+    const s = await createSeminar({ startsInMin: 3 * 24 * 60 });
+    const c = await createConsultant();
+    const first = `ilk-${uid()}@e2e.test`;
+    await page.goto(`/s/${s.slug}/${c.code}`);
+    await fillRegistration(page, { firstName: "Ayşe", lastName: "Yılmaz", email: first });
+    await submitRegistration(page);
+    await page.waitForURL(/\/j\//);
+    await expect(page.getByTestId("registered-as")).toContainText("Ayşe Y. olarak kayıtlısınız");
+
+    // The same device opens the invite link again: the personal page, as before.
+    await page.goto(`/s/${s.slug}/${c.code}`);
+    await page.waitForURL(/\/j\//);
+    const btn = page.getByRole("link", { name: /Başka biri için yeni kayıt/ });
+    await expect(btn).toHaveAttribute("href", `/s/${s.slug}/${c.code}?new=1`);
+    await btn.click();
+    await expect(page.locator("#email")).toBeVisible();
+
+    const second = `ikinci-${uid()}@e2e.test`;
+    await fillRegistration(page, { firstName: "Mehmet", lastName: "Kaya", email: second });
+    await submitRegistration(page);
+    await page.waitForURL(/\/j\//);
+    await expect(page.getByTestId("registered-as")).toContainText("Mehmet K. olarak kayıtlısınız");
+    const r2 = await registrationByEmail(s.id, second);
+    expect(r2?.consultantId).toBe(c.id);
+  });
+});

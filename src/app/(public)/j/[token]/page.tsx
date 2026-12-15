@@ -89,6 +89,13 @@ export default async function PersonalLinkPage({ params, searchParams }: PagePro
   // Before the meeting opens (or live without a meeting URL yet): countdown + auto-redirect.
   const waiting = phase === "before" || (phase === "live" && !s.meetingUrl);
   const { openAt } = phaseBoundaries(s);
+  // Who this page belongs to, and a way out for someone else on the same device (shared phone,
+  // a consultant testing their own link): the registration form with the same consultant's link,
+  // ignoring this device's registration cookie.
+  const lastInitial = r.lastName.trim().charAt(0);
+  const displayName = `${r.firstName.trim()}${lastInitial ? ` ${lastInitial.toLocaleUpperCase(s.locale)}.` : ""}`;
+  const owner = phase === "before" || phase === "live" ? await getConsultant(r.consultantId) : null;
+  const newRegHref = phase === "before" || phase === "live" ? `/s/${s.slug}${owner ? `/${owner.code}` : ""}?new=1` : null;
   return (
     <PublicShell locale={s.locale} wide>
       <div className="grid gap-10 lg:grid-cols-[1fr_1fr] lg:items-start">
@@ -102,6 +109,22 @@ export default async function PersonalLinkPage({ params, searchParams }: PagePro
                 <p className="font-display text-2xl">{d.successTitle}</p>
                 <p className="text-ink-soft">{d.successText}</p>
               </div>
+            </div>
+          )}
+          {!bot && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-ink/10 bg-white/60 p-4" data-testid="registered-as">
+              <p className="flex items-center gap-2 font-semibold">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sage text-sm text-white">✓</span>
+                {fill(d.registeredAs, { name: displayName })}
+              </p>
+              {newRegHref && (
+                <>
+                  <p className="basis-full text-sm text-ink-soft">{d.registeredAsHint}</p>
+                  <a href={newRegHref} className="inline-flex items-center gap-1 rounded-xl border border-ink/15 px-3 py-2 text-sm font-medium transition hover:bg-ink/5">
+                    {d.newRegistration} →
+                  </a>
+                </>
+              )}
             </div>
           )}
           <SeminarHeader seminar={s} showDescription={false} showCountdown={!waiting} />

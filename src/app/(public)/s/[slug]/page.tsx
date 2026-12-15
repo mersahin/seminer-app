@@ -13,5 +13,5 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function Page({ params, searchParams }: PageProps<"/s/[slug]">) {
   const { slug } = await params;
   const sp = await searchParams;
-  return <SeminarEntry slug={slug} auto={sp.auto === "1"} tag={tagFromSearchParams(sp)} />;
+  return <SeminarEntry slug={slug} auto={sp.auto === "1"} tag={tagFromSearchParams(sp)} fresh={sp.new === "1"} />;
 }
