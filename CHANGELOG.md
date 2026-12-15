@@ -4,6 +4,7 @@ Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
 ## 2026-12-15
 
+- **Seminer hazırlık kontrolü**: yaklaşan her seminerin sayfasının en üstünde yeni bir kart var. Seminer gününden önce neyin eksik olduğunu tek bakışta gösteriyor: seminer yayında mı, toplantı linki girilmiş mi, hangi danışmanların **randevu linki** veya **e-postası** yok (randevu linki olmayanlar varsayılan linke gider; varsayılan da yoksa kırmızı sorun), **atanmamış kayıt** var mı, seminer sonrası yönlendirme (4. kademe) tanımlı mı, kaç kişiye **son e-posta ulaşmadı** (hata/iade), kalan hatırlatmalar için **SMTP2GO limiti** yetiyor mu, kayıt formunda bot koruması açık mı. Her uyarının yanında "Düzelt →" linki ilgili sayfayı açar. Her şey tamamsa "Her şey hazır" yazar; seminer bitince kart kaybolur.
 - **"Sizi göremedik" e-postası ertesi gün istenen saatte**: seminer düzenleme sayfasında "Sizi göremedik" kutusunun altına **"Gönderim: ertesi gün saat"** alanı eklendi (seminerin saat dilimiyle, ör. 11:00). Doluysa e-posta seminere hiç girmeyenlere seminerden sonraki gün o saatte gider; boşsa eskisi gibi seminer bitince gider. Seminer sayfasındaki "E-posta serisi" listesinde gönderim zamanı görünür.
 - **"Sizi bekliyoruz" başlangıç anında**: bu e-postanın süresi artık **0 dakika** olabilir; o zaman seminer başladığı anda (20:00) henüz girmemiş olanlara gider. Giriş yapmış olanlara hiçbir zaman gitmez.
 
