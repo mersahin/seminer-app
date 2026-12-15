@@ -6,7 +6,9 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { adminUsers, consultants, registrations, seminarConsultants, seminars, tenants, type EmailTemplate, type FormField } from "@/db/schema";
-import { createSession, destroySession, hashPassword, requireAdmin, requireSuperadmin, verifyPassword } from "@/lib/auth";
+import { clearPending2fa, createPending2fa, createSession, destroySession, hashPassword, readPending2fa, requireAdmin, requireSuperadmin, verifyPassword } from "@/lib/auth";
+import { checkSecondFactor, recoveryHashes, TWO_FACTOR_OFF } from "@/lib/two-factor";
+import { generateRecoveryCodes, generateSecret, otpauthUri, qrSvg, verifyTotp } from "@/lib/totp";
 import { adminActor, audit } from "@/lib/audit";
 import { getTenant } from "@/lib/data";
 import { maskEmail } from "@/lib/privacy";
@@ -28,7 +30,7 @@ import { saveSmtp2goLimits, smtp2goShare, smtp2goUsage } from "@/lib/smtp2go-quo
 import { clearAlerts } from "@/lib/ops";
 import { parseAfterRedirect } from "@/lib/after-redirect";
 
-export type FormState = { error?: string; ok?: string; email?: string };
+export type FormState = { error?: string; ok?: string; email?: string; /** Login: password OK, 2FA code needed. */ need2fa?: boolean };
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 /** "30" / "1,5" hours -> minutes; empty or invalid = 30 h, clamped to 0..720 h. */
@@ -62,6 +64,7 @@ const int = (f: FormData, k: string, def: number) => {
 // ---------- auth ----------
 
 export async function loginAction(_: FormState, form: FormData): Promise<FormState> {
+  if (form.get("step") === "2fa") return loginSecondFactor(form);
   const email = str(form, "email").toLowerCase();
   const password = String(form.get("password") ?? "");
   const [user] = await getDb().select().from(adminUsers).where(eq(adminUsers.email, email)).limit(1);
@@ -76,10 +79,50 @@ export async function loginAction(_: FormState, form: FormData): Promise<FormSta
     });
     return { error: "E-posta veya şifre hatalı", email };
   }
+  if (user.totpEnabledAt) {
+    await createPending2fa(user.id);
+    return { need2fa: true, email };
+  }
   await getDb().update(adminUsers).set({ lastLoginAt: new Date() }).where(eq(adminUsers.id, user.id));
   await createSession(user.id);
   await audit({ actor: adminActor(user), action: "auth.login", entityType: "admin_user", entityId: user.id });
   redirect("/admin");
+}
+
+/** Second login step: 6-digit code from the authenticator app, or a recovery code. */
+async function loginSecondFactor(form: FormData): Promise<FormState> {
+  const id = await readPending2fa();
+  const email = str(form, "email");
+  if (!id) return { error: "Süre doldu. Lütfen e-posta ve şifreyle tekrar giriş yapın.", email };
+  const [user] = await getDb().select().from(adminUsers).where(eq(adminUsers.id, id)).limit(1);
+  if (!user || !user.active) {
+    await clearPending2fa();
+    return { error: "E-posta veya şifre hatalı", email };
+  }
+  const r = await checkSecondFactor(getDb(), user, str(form, "code"));
+  if (!r.ok) {
+    if (r.reason === "not_enabled") {
+      // 2FA was reset meanwhile: the password was already checked, so let them in.
+    } else {
+      await audit({ actor: adminActor(user), action: "auth.2fa_failed", level: "warn", entityType: "admin_user", entityId: user.id, details: { reason: r.reason } });
+      const error =
+        r.reason === "locked"
+          ? `Çok fazla hatalı kod. ${new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" }).format(r.lockedUntil!)} sonrasında tekrar deneyin.`
+          : "Kod hatalı. Uygulamadaki güncel 6 haneli kodu veya bir kurtarma kodunu girin.";
+      return { need2fa: true, email: user.email, error };
+    }
+  }
+  await clearPending2fa();
+  await getDb().update(adminUsers).set({ lastLoginAt: new Date() }).where(eq(adminUsers.id, user.id));
+  await createSession(user.id);
+  await audit({
+    actor: adminActor(user),
+    action: "auth.login",
+    entityType: "admin_user",
+    entityId: user.id,
+    details: { twoFactor: r.ok ? r.method : "reset", ...(r.ok && r.method === "recovery" ? { recoveryLeft: r.recoveryLeft } : {}) },
+  });
+  redirect(r.ok && r.method === "recovery" && r.recoveryLeft <= 3 ? "/admin/settings?rc=low#iki-adim" : "/admin");
 }
 
 export async function logoutAction() {
@@ -538,6 +581,83 @@ export async function changePasswordAction(_: FormState, form: FormData): Promis
   await getDb().update(adminUsers).set({ passwordHash: await hashPassword(next) }).where(eq(adminUsers.id, user.id));
   await audit({ actor: adminActor(user), action: "auth.password_change", entityType: "admin_user", entityId: user.id });
   return { ok: "Şifre değiştirildi" };
+}
+
+// ---------- two-factor authentication (own account) ----------
+
+export type TwoFactorState = FormState & {
+  /** Setup in progress: secret + QR to scan. */
+  setup?: { secret: string; uri: string; qr: string };
+  /** Shown exactly once after enabling or regenerating. */
+  recoveryCodes?: string[];
+};
+
+const ISSUER = "Almanya'da Emlak Admin";
+
+/** Step 1: create a fresh secret (not active yet) and show the QR code. */
+export async function startTwoFactorAction(_: TwoFactorState, form: FormData): Promise<TwoFactorState> {
+  const me = await requireAdmin();
+  if (me.totpEnabledAt) return { error: "İki adımlı doğrulama zaten açık." };
+  if (!(await verifyPassword(String(form.get("password") ?? ""), me.passwordHash))) return { error: "Şifre hatalı" };
+  const secret = generateSecret();
+  await getDb().update(adminUsers).set({ totpSecret: secret, totpLastStep: null, totpFailedCount: 0, totpLockedUntil: null }).where(eq(adminUsers.id, me.id));
+  const uri = otpauthUri(secret, me.email, ISSUER);
+  return { setup: { secret, uri, qr: qrSvg(uri) } };
+}
+
+/** Step 2: the first code from the app proves the setup worked; then 2FA is on. */
+export async function confirmTwoFactorAction(prev: TwoFactorState, form: FormData): Promise<TwoFactorState> {
+  const me = await requireAdmin();
+  if (me.totpEnabledAt) return { error: "İki adımlı doğrulama zaten açık." };
+  if (!me.totpSecret) return { error: "Kurulum süresi doldu, lütfen baştan başlayın." };
+  const step = await verifyTotp(me.totpSecret, str(form, "code"));
+  if (step == null) return { ...prev, recoveryCodes: undefined, error: "Kod tutmadı. Uygulamadaki güncel 6 haneli kodu girin (telefonun saati otomatik olmalı)." };
+  const codes = generateRecoveryCodes();
+  await getDb()
+    .update(adminUsers)
+    .set({ totpEnabledAt: new Date(), totpLastStep: step, totpRecoveryHashes: await recoveryHashes(codes), totpFailedCount: 0, totpLockedUntil: null })
+    .where(eq(adminUsers.id, me.id));
+  await audit({ actor: adminActor(me), action: "auth.2fa_enable", level: "warn", entityType: "admin_user", entityId: me.id });
+  revalidatePath("/admin/settings");
+  return { ok: "İki adımlı doğrulama açıldı.", recoveryCodes: codes };
+}
+
+/** New set of recovery codes (old ones stop working). Needs a current code. */
+export async function regenerateRecoveryCodesAction(_: TwoFactorState, form: FormData): Promise<TwoFactorState> {
+  const me = await requireAdmin();
+  const r = await checkSecondFactor(getDb(), me, str(form, "code"));
+  if (!r.ok) return { error: r.reason === "locked" ? "Çok fazla hatalı kod, 15 dakika sonra tekrar deneyin." : "Kod hatalı" };
+  const codes = generateRecoveryCodes();
+  await getDb().update(adminUsers).set({ totpRecoveryHashes: await recoveryHashes(codes) }).where(eq(adminUsers.id, me.id));
+  await audit({ actor: adminActor(me), action: "auth.2fa_recovery_regenerate", level: "warn", entityType: "admin_user", entityId: me.id });
+  revalidatePath("/admin/settings");
+  return { ok: "Yeni kurtarma kodları oluşturuldu. Eski kodlar artık geçersiz.", recoveryCodes: codes };
+}
+
+/** Turn 2FA off: needs the password and a current code (or recovery code). */
+export async function disableTwoFactorAction(_: TwoFactorState, form: FormData): Promise<TwoFactorState> {
+  const me = await requireAdmin();
+  if (!(await verifyPassword(String(form.get("password") ?? ""), me.passwordHash))) return { error: "Şifre hatalı" };
+  const r = await checkSecondFactor(getDb(), me, str(form, "code"));
+  if (!r.ok) return { error: r.reason === "locked" ? "Çok fazla hatalı kod, 15 dakika sonra tekrar deneyin." : "Kod hatalı" };
+  await getDb().update(adminUsers).set(TWO_FACTOR_OFF).where(eq(adminUsers.id, me.id));
+  await audit({ actor: adminActor(me), action: "auth.2fa_disable", level: "warn", entityType: "admin_user", entityId: me.id });
+  revalidatePath("/admin/settings");
+  return { ok: "İki adımlı doğrulama kapatıldı." };
+}
+
+/** Superadmin: turn off another admin's 2FA (lost phone and no recovery codes). */
+export async function resetAdminTwoFactorAction(form: FormData) {
+  const me = await requireSuperadmin();
+  const id = str(form, "id");
+  if (id === me.id) return;
+  const [u] = await getDb()
+    .update(adminUsers)
+    .set(TWO_FACTOR_OFF)
+    .where(and(eq(adminUsers.id, id), eq(adminUsers.tenantId, me.tenantId)))
+    .returning({ email: adminUsers.email });
+  if (u) await audit({ actor: adminActor(me), action: "admin_user.2fa_reset", level: "warn", entityType: "admin_user", entityId: id, details: { email: u.email } });
+  revalidatePath("/admin/users");
 }
 
 // ---------- admin users (superadmin only) ----------
