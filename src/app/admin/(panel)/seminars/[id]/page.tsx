@@ -19,7 +19,10 @@ import { SeminarDeleteButton } from "@/components/admin/SeminarDeleteDialog";
 import { PERMANENT_CONFIRM_WORD } from "@/lib/seminar-delete";
 import { effectiveSteps, reminderSchedule } from "@/lib/reminders";
 import { getDb } from "@/db";
-import { consultants, registrations, seminars } from "@/db/schema";
+import { consultants, registrations, seminarConsultants, seminars } from "@/db/schema";
+import { seminarReadiness, type ReadinessCheck } from "@/lib/readiness";
+import { smtp2goUsage } from "@/lib/smtp2go-quota";
+import { mailProvider } from "@/lib/mail-transport";
 import { afterRedirectFor, afterUrlFor, getTenant } from "@/lib/data";
 import { describeAfterRedirect } from "@/lib/after-redirect";
 import { getEnv } from "@/lib/env";
@@ -125,6 +128,53 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
         .map((x) => ({ label: channelLabel(x.channel), clicks: x.clicks, regs: x.regs })),
     }));
 
+  // Seminar-day readiness. Run after the Promise.all above (Workers hang with >5 concurrent queries).
+  let readiness: ReadinessCheck[] = [];
+  if (s.status === "published" || s.status === "draft") {
+    const now = new Date();
+    if (b.endAt > now) {
+      const env = getEnv();
+      const scRows = await db
+        .select({ name: consultants.name, bookingUrl: consultants.bookingUrl, email: consultants.email })
+        .from(seminarConsultants)
+        .innerJoin(consultants, eq(consultants.id, seminarConsultants.consultantId))
+        .where(and(eq(seminarConsultants.seminarId, s.id), isNull(consultants.deletedAt)))
+        .orderBy(consultants.name);
+      const [probRow] = await db.execute<{ n: number }>(sql`
+        select count(*)::int as n from registrations r
+        where r.seminar_id = ${s.id} and r.cancelled_at is null
+          and (select m.status from email_messages m where m.registration_id = r.id order by m.created_at desc limit 1)
+              in ('failed','hard_bounce','soft_bounce','blocked','invalid_email','spam','error')`);
+      const smtp2goOn = Boolean(env.SMTP2GO_API_KEY) && mailProvider(env) === "smtp2go";
+      const usage = smtp2goOn ? await smtp2goUsage(db, now, env) : { day: 0, month: 0, dailyLimit: 0, monthlyLimit: 0 };
+      const steps = reminderSchedule(s.startsAt, effectiveSteps(tenant.reminderSteps, s.reminderSteps)).filter((r) => r.at > now).length;
+      const perReg =
+        steps +
+        (b.openAt > now ? 1 : 0) +
+        (s.waitingEmailAfterMin != null && s.startsAt.getTime() + s.waitingEmailAfterMin * 60_000 > now.getTime() ? 1 : 0) +
+        (s.missedEmailEnabled ? 1 : 0);
+      readiness = seminarReadiness({
+        seminarId: s.id,
+        status: s.status,
+        meetingUrl: s.meetingUrl,
+        startsAt: s.startsAt,
+        endAt: b.endAt,
+        defaultBookingUrl: s.defaultBookingUrl || tenant.defaultBookingUrl || null,
+        poolFallbackUrl: s.poolFallbackUrl,
+        hasAfterRedirect: Boolean(afterRedirectFor(tenant, s) || afterUrlFor(tenant, s)),
+        consultants: scRows,
+        activeRegistrations: total,
+        unassigned: unassignedCount,
+        manualDistribution: manual,
+        emailProblems: Number(probRow?.n ?? 0),
+        emailsPerRegistrantLeft: perReg,
+        smtp2go: { configured: smtp2goOn, ...usage },
+        turnstileConfigured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET),
+        now,
+      });
+    }
+  }
+
   const savedRaw = (await searchParams).saved;
   const savedDraft = typeof savedRaw === "string" && savedRaw.startsWith("seminar:") ? savedRaw : null;
   const restored = (await searchParams).restored === "1";
@@ -171,6 +221,8 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
           />
         </div>
       </div>
+
+      {readiness.length > 0 && <ReadinessCard checks={readiness} />}
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Toplam kayıt" value={total} note={funnel.cancelled ? `+ ${funnel.cancelled} iptal (sayılmadı)` : undefined} />
@@ -473,5 +525,41 @@ function Stat({ label, value, note }: { label: string; value: number; note?: str
       <div className="font-display text-4xl tabular-nums">{value.toLocaleString("tr-TR")}</div>
       {note && <div className="text-xs text-ink-soft">{note}</div>}
     </div>
+  );
+}
+
+function ReadinessCard({ checks }: { checks: ReadinessCheck[] }) {
+  const errors = checks.filter((c) => c.level === "error").length;
+  const warns = checks.filter((c) => c.level === "warn").length;
+  const order = { error: 0, warn: 1, ok: 2 } as const;
+  const sorted = [...checks].sort((a, b) => order[a.level] - order[b.level]);
+  const icon = { error: "✕", warn: "!", ok: "✓" } as const;
+  const tone = { error: "bg-red-100 text-red-800", warn: "bg-amber-100 text-amber-800", ok: "bg-green-100 text-green-800" } as const;
+  return (
+    <section id="hazirlik" className={`card space-y-3 ${errors ? "border-red-300" : warns ? "border-amber-300" : "border-green-300"}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-lg font-semibold">Seminer hazırlık kontrolü</h2>
+        <span className={`rounded px-2 py-0.5 text-xs font-semibold ${errors ? tone.error : warns ? tone.warn : tone.ok}`}>
+          {errors ? `${errors} sorun` : warns ? `${warns} uyarı` : "Her şey hazır"}
+          {errors && warns ? ` · ${warns} uyarı` : ""}
+        </span>
+      </div>
+      <ul className="space-y-2 text-sm">
+        {sorted.map((c) => (
+          <li key={c.key} className="flex gap-2">
+            <span aria-hidden className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold ${tone[c.level]}`}>{icon[c.level]}</span>
+            <div className="min-w-0">
+              <div className={c.level === "ok" ? "text-ink-soft" : "font-medium"}>
+                {c.title}
+                {c.href && c.level !== "ok" && (
+                  <Link href={c.href} className="ml-2 whitespace-nowrap text-blue-700 hover:underline">Düzelt →</Link>
+                )}
+              </div>
+              {c.detail && c.level !== "ok" && <div className="text-xs text-ink-soft">{c.detail}</div>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
