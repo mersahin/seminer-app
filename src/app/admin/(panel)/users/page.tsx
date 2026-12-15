@@ -1,5 +1,5 @@
 import { asc, eq } from "drizzle-orm";
-import { toggleAdminAction } from "@/app/admin/actions";
+import { resetAdminTwoFactorAction, toggleAdminAction } from "@/app/admin/actions";
 import { CreateAdminForm, ResetPasswordButton } from "@/components/admin/AdminUserForms";
 import { getDb } from "@/db";
 import { adminUsers } from "@/db/schema";
@@ -20,6 +20,7 @@ export default async function UsersPage() {
               <th className="p-3">Ad</th>
               <th className="p-3">Rol</th>
               <th className="p-3">Durum</th>
+              <th className="p-3">2FA</th>
               <th className="p-3">Son giriş</th>
               <th className="p-3"></th>
             </tr>
@@ -31,6 +32,7 @@ export default async function UsersPage() {
                 <td className="p-3">{u.name}</td>
                 <td className="p-3">{u.role === "superadmin" ? "Süper admin" : "Admin"}</td>
                 <td className="p-3">{u.active ? "Aktif" : <span className="text-red-600">Pasif</span>}</td>
+                <td className="p-3">{u.totpEnabledAt ? <span className="text-green-700">Açık</span> : <span className="text-zinc-500">Kapalı</span>}</td>
                 <td className="p-3">{u.lastLoginAt ? formatInZone(u.lastLoginAt, "Europe/Berlin") : "—"}</td>
                 <td className="space-y-2 p-3">
                   {u.id !== me.id && (
@@ -40,6 +42,12 @@ export default async function UsersPage() {
                         <input type="hidden" name="id" value={u.id} />
                         <button className="text-xs text-ink-soft hover:underline">{u.active ? "Pasifleştir" : "Aktifleştir"}</button>
                       </form>
+                      {u.totpEnabledAt && (
+                        <form action={resetAdminTwoFactorAction}>
+                          <input type="hidden" name="id" value={u.id} />
+                          <button className="text-xs text-red-700 hover:underline" title="Telefonunu kaybeden ve kurtarma kodu olmayan admin için">2FA&apos;yı sıfırla</button>
+                        </form>
+                      )}
                     </>
                   )}
                 </td>

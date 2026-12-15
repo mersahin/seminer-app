@@ -1,4 +1,6 @@
 import { PasswordForm } from "@/components/admin/PasswordForm";
+import { TwoFactorCard } from "@/components/admin/TwoFactorCard";
+import { requireAdmin } from "@/lib/auth";
 import { SettingsForm } from "@/components/admin/SettingsForm";
 import { getTenant } from "@/lib/data";
 import { getEnv } from "@/lib/env";
@@ -8,7 +10,9 @@ import { getDb } from "@/db";
 import { smtp2goUsage } from "@/lib/smtp2go-quota";
 import { Smtp2goLimitsForm } from "@/components/admin/Smtp2goLimitsForm";
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ rc?: string }> }) {
+  const me = await requireAdmin();
+  const { rc } = await searchParams;
   const t = await getTenant();
   const l = t.legal;
   const sender = senderFor(t);
@@ -58,6 +62,11 @@ export default async function SettingsPage() {
         <Smtp2goLimitsForm monthlyLimit={usage?.monthlyLimit ?? 10000} dailyLimit={usage?.dailyLimit ?? 0} />
       </section>
       <PasswordForm />
+      <TwoFactorCard
+        enabledAt={me.totpEnabledAt ? new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Berlin", dateStyle: "medium" }).format(me.totpEnabledAt) : null}
+        recoveryLeft={me.totpRecoveryHashes?.length ?? 0}
+        lowWarning={rc === "low"}
+      />
       <SettingsForm
         initial={{
           name: t.name,
