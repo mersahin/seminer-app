@@ -2,6 +2,11 @@
 
 Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
+## 2026-12-15
+
+- **"Sizi göremedik" e-postası ertesi gün istenen saatte**: seminer düzenleme sayfasında "Sizi göremedik" kutusunun altına **"Gönderim: ertesi gün saat"** alanı eklendi (seminerin saat dilimiyle, ör. 11:00). Doluysa e-posta seminere hiç girmeyenlere seminerden sonraki gün o saatte gider; boşsa eskisi gibi seminer bitince gider. Seminer sayfasındaki "E-posta serisi" listesinde gönderim zamanı görünür.
+- **"Sizi bekliyoruz" başlangıç anında**: bu e-postanın süresi artık **0 dakika** olabilir; o zaman seminer başladığı anda (20:00) henüz girmemiş olanlara gider. Giriş yapmış olanlara hiçbir zaman gitmez.
+
 ## 2026-12-14
 
 - **Aynı telefondan ikinci kayıt**: bir tarayıcıdan kayıt olunduktan sonra o cihazda açılan her davet linki (danışman linki veya genel link) eskisi gibi kişinin **kendi sayfasına** gider. Bu yüzden kendi linkini test eden danışmanlar ve aynı telefonu kullanan aile üyeleri formu göremiyor, "kayıt linki çalışmıyor" sanılıyordu. Kişisel sayfanın üstünde artık **"✓ Ayşe Y. olarak kayıtlısınız"** yazıyor (kaydın alındığı, e-posta geç gelse bile, net görünür) ve seminerden önce bir **"Başka biri için yeni kayıt"** düğmesi var. Düğme aynı danışmanın linkiyle kayıt formunu açar; yeni kişi yine o danışmana yazılır. Kişisel link başkasına iletilmişse de o kişi bu düğmeyle kendi kaydını yapabilir.

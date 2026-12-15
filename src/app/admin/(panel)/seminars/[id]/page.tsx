@@ -29,7 +29,7 @@ import { DailyRegistrations, FunnelChart, RateTile } from "@/components/admin/ch
 import { ConsultantPerformance, type PerformanceRow } from "@/components/admin/charts/ConsultantPerformance";
 import { ChannelBreakdown } from "@/components/admin/charts/ChannelBreakdown";
 import { channelLabel } from "@/lib/channel";
-import { formatInZone } from "@/lib/time";
+import { nextDayAtInZone, formatInZone } from "@/lib/time";
 import { phoneSearchDigits } from "@/lib/phone";
 
 const phaseLabel = {
@@ -225,7 +225,12 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
           {s.waitingEmailAfterMin != null && (
             <li><b>Sizi bekliyoruz</b> (katılmayanlara): {formatInZone(new Date(s.startsAt.getTime() + s.waitingEmailAfterMin * 60_000), tz)}</li>
           )}
-          {s.missedEmailEnabled && <li><b>Sizi göremedik</b> (katılmayanlara, randevu linkiyle): {formatInZone(b.endAt, tz)}</li>}
+          {s.missedEmailEnabled && (
+            <li>
+              <b>Sizi göremedik</b> (katılmayanlara, randevu linkiyle):{" "}
+              {formatInZone(s.missedEmailNextDayAt ? new Date(Math.max(b.endAt.getTime(), nextDayAtInZone(s.startsAt, s.missedEmailNextDayAt, s.timezone).getTime())) : b.endAt, tz)}
+            </li>
+          )}
         </ul>
         <p className="text-sm"><Link href={`/admin/seminars/${s.id}/emails`} className="underline">Bu seminerin e-posta metinlerini düzenle →</Link></p>
         <p className="text-xs text-zinc-500">Bir hatırlatma zamanından sonra kayıt olanlar o hatırlatmayı almaz (onay e-postası yeterli). Brevo anahtarı yoksa e-postalar gönderilmez, &quot;skipped&quot; görünür.</p>

@@ -1,0 +1,1 @@
+ALTER TABLE "seminars" ADD COLUMN "missed_email_next_day_at" text;

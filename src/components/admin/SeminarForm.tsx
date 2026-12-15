@@ -31,6 +31,8 @@ export type SeminarFormValues = {
   bookingKeepHours: number;
   waitingEmailAfterMin: number | null;
   missedEmailEnabled: boolean;
+  /** "HH:MM" or "" = when the seminar ends. */
+  missedEmailNextDayAt: string;
   ogImageUrl: string;
   listed: boolean;
   askPhone: boolean;
@@ -251,13 +253,18 @@ export function SeminarForm({ initial, draftKey, copyFrom }: { initial: SeminarF
         <label className="flex flex-wrap items-center gap-2 text-sm">
           <input type="checkbox" name="waitingEmailOn" defaultChecked={initial.waitingEmailAfterMin != null} />
           <span className="font-semibold">&quot;Sizi bekliyoruz&quot;</span> e-postası, başlangıçtan
-          <input className="input py-1" style={{ width: "5rem" }} type="number" name="waitingEmailAfterMin" min={1} max={120} defaultValue={initial.waitingEmailAfterMin ?? 10} />
+          <input className="input py-1" style={{ width: "5rem" }} type="number" name="waitingEmailAfterMin" min={0} max={120} defaultValue={initial.waitingEmailAfterMin ?? 10} />
           dk sonra (katılma linkiyle)
         </label>
         {hint("waitingEmailAfterMin")}
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="missedEmailEnabled" defaultChecked={initial.missedEmailEnabled} />
-          <span><span className="font-semibold">&quot;Sizi göremedik&quot;</span> e-postası seminer bitince (ücretsiz randevu linkiyle)</span>
+          <span><span className="font-semibold">&quot;Sizi göremedik&quot;</span> e-postası seminere girmeyenlere (ücretsiz randevu linkiyle)</span>
+        </label>
+        <label className="flex flex-wrap items-center gap-2 pl-6 text-sm">
+          <span>Gönderim: ertesi gün saat</span>
+          <input className="input py-1" style={{ width: "7rem" }} type="time" name="missedEmailNextDayAt" defaultValue={initial.missedEmailNextDayAt} />
+          <span className="text-ink-soft">(seminerin saat dilimiyle; boş bırakılırsa seminer bitince gider)</span>
         </label>
       </section>
 

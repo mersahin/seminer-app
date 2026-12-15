@@ -83,3 +83,12 @@ export function hoursAgo(h: number): Date {
 export function nowMs(): number {
   return Date.now();
 }
+
+/** The day after `date` (in `timeZone`) at wall-clock "HH:MM" in that zone, as a UTC Date. */
+export function nextDayAtInZone(date: Date, hhmm: string, timeZone: string): Date {
+  const [d] = utcToZonedLocal(date, timeZone).split("T");
+  const [y, m, day] = d.split("-").map(Number);
+  const next = new Date(Date.UTC(y, m - 1, day + 1));
+  const ymd = next.toISOString().slice(0, 10);
+  return zonedLocalToUtc(`${ymd}T${hhmm}`, timeZone);
+}
