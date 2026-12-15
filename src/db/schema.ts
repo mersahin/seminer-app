@@ -80,6 +80,15 @@ export const adminUsers = pgTable("admin_users", {
   role: text("role").$type<"superadmin" | "admin">().notNull().default("admin"),
   active: boolean("active").notNull().default(true),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  /** TOTP 2FA (RFC 6238). Secret is set while setting up; 2FA is on only once totpEnabledAt is set. */
+  totpSecret: text("totp_secret"),
+  totpEnabledAt: timestamp("totp_enabled_at", { withTimezone: true }),
+  /** SHA-256 hex of each unused recovery code. */
+  totpRecoveryHashes: jsonb("totp_recovery_hashes").$type<string[]>(),
+  /** Last accepted 30-second step, so a code cannot be used twice. */
+  totpLastStep: integer("totp_last_step"),
+  totpFailedCount: integer("totp_failed_count").notNull().default(0),
+  totpLockedUntil: timestamp("totp_locked_until", { withTimezone: true }),
   createdAt: createdAt(),
 });
 

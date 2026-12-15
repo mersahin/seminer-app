@@ -81,3 +81,40 @@ export async function requireAdmin() {
   if (!user) redirect("/admin/login");
   return user;
 }
+
+// ---------- 2FA login step ----------
+
+const PENDING_COOKIE = "admin_2fa_pending";
+const PENDING_MINUTES = 5;
+
+/** After a correct password for an account with 2FA: remember who is logging in for 5 minutes. */
+export async function createPending2fa(userId: string) {
+  const jwt = await new SignJWT({ sub: userId, purpose: "2fa" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(`${PENDING_MINUTES}m`)
+    .sign(secret());
+  (await cookies()).set(PENDING_COOKIE, jwt, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/admin",
+    maxAge: 60 * PENDING_MINUTES,
+  });
+}
+
+/** The user id waiting for its 2FA code, or null when there is none or it expired. */
+export async function readPending2fa(): Promise<string | null> {
+  const token = (await cookies()).get(PENDING_COOKIE)?.value;
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, secret());
+    return payload.purpose === "2fa" && payload.sub ? String(payload.sub) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearPending2fa() {
+  (await cookies()).delete({ name: PENDING_COOKIE, path: "/admin" });
+}
