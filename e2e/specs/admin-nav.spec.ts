@@ -64,4 +64,29 @@ test.describe("Admin menüsü", () => {
     await expect(page).toHaveURL(/\/admin\/changelog$/);
     await expect(page.getByRole("link", { name: "Siteyi gör ↗" })).toHaveAttribute("href", "/");
   });
+
+  // DMN 15 Dec: labels like "Gelen kutusu" / "Siteyi gör ↗" wrapped to two lines on laptop widths.
+  test("menü etiketleri hiçbir genişlikte iki satıra bölünmez", async ({ page }) => {
+    for (const width of [1024, 1100, 1180, 1280, 1440, 1600]) {
+      await page.setViewportSize({ width, height: 700 });
+      const wrapped = await page.evaluate(() =>
+        [...document.querySelectorAll("header a, header button")]
+          .filter((e) => (e as HTMLElement).offsetParent)
+          .filter((e) => e.getBoundingClientRect().height > 40)
+          .map((e) => e.textContent?.trim()),
+      );
+      expect(wrapped, `${width}px`).toEqual([]);
+      const row = await page.evaluate(() => {
+        const r = document.querySelector("header > div")!;
+        return r.scrollWidth <= r.clientWidth;
+      });
+      expect(row, `${width}px taşma`).toBe(true);
+    }
+    // Between lg and xl the secondary links live in the Menü panel.
+    await page.setViewportSize({ width: 1100, height: 700 });
+    await expect(page.getByRole("navigation", { name: "Ana menü" }).first().getByRole("link")).toHaveCount(6);
+    await page.getByRole("button", { name: "Menü" }).click();
+    await page.getByRole("link", { name: "Yenilikler" }).click();
+    await expect(page).toHaveURL(/\/admin\/changelog$/);
+  });
 });
