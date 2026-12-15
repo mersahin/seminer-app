@@ -14,7 +14,9 @@ const under = (...prefixes: string[]) => (p: string) => prefixes.some((x) => p =
 /**
  * Admin navigation, grouped into six sections. Sections with several pages
  * (E-postalar, Yönetim) show their pages as tabs in a second row.
- * Below lg the sections collapse into a "Menü" panel.
+ * Labels never wrap: every label is whitespace-nowrap. From lg the sections sit in the bar; between
+ * lg and xl the secondary links (Yenilikler, Siteyi gör, Çıkış) move into the "Menü" panel, and below
+ * lg the sections go there too. The e-mail only shows from 2xl.
  */
 const SECTIONS: Section[] = [
   { href: "/admin", label: "Seminerler", active: (p) => p === "/admin" || under("/admin/seminars")(p) },
@@ -45,7 +47,7 @@ const SECTIONS: Section[] = [
 
 function Badge({ n }: { n: number }) {
   if (n <= 0) return null;
-  return <span className="ml-1.5 rounded-full bg-gold px-1.5 py-0.5 text-[10px] font-bold text-ink">{n}</span>;
+  return <span className="ml-1.5 inline-block rounded-full bg-gold px-1.5 py-0.5 text-[10px] font-bold text-ink">{n}</span>;
 }
 
 export function AdminNav({
@@ -72,12 +74,12 @@ export function AdminNav({
   const changelogActive = under("/admin/changelog")(pathname);
 
   const topLink = (active: boolean) =>
-    `rounded-md px-3 py-1.5 transition-colors ${active ? "bg-white/15 font-semibold text-cream" : "text-cream/75 hover:bg-white/10 hover:text-cream"}`;
+    `whitespace-nowrap rounded-md px-3 py-1.5 transition-colors ${active ? "bg-white/15 font-semibold text-cream" : "text-cream/75 hover:bg-white/10 hover:text-cream"}`;
 
   return (
     <header className="bg-ink text-cream">
       <div className="mx-auto flex max-w-7xl items-center gap-2 px-5 py-2.5 text-sm">
-        <Link href="/admin" className="mr-3 flex shrink-0 items-center gap-2">
+        <Link href="/admin" className="mr-3 flex shrink-0 items-center gap-2 whitespace-nowrap">
           <BrandMark className="h-7 w-7" />
           <span className="font-display text-base font-semibold">{tenantName}</span>
           <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-cream/70">Admin</span>
@@ -85,7 +87,7 @@ export function AdminNav({
         </Link>
 
         {/* Desktop: sections */}
-        <nav aria-label="Ana menü" className="hidden items-center gap-1 lg:flex">
+        <nav aria-label="Ana menü" className="hidden shrink-0 items-center gap-0.5 lg:flex">
           {SECTIONS.map((s) => (
             <Link key={s.href} href={s.href} className={topLink(s === current)} aria-current={s === current ? "page" : undefined}>
               {s.label}
@@ -95,20 +97,20 @@ export function AdminNav({
         </nav>
 
         {/* Desktop: secondary links + account */}
-        <div className="ml-auto hidden items-center gap-1 lg:flex">
+        <div className="ml-auto hidden min-w-0 items-center gap-0.5 xl:flex">
           <Link href="/admin/changelog" className={topLink(changelogActive)}>Yenilikler</Link>
           <Link href="/" target="_blank" className={topLink(false)}>Siteyi gör ↗</Link>
-          <span className="mx-2 h-5 w-px bg-white/20" aria-hidden="true" />
-          <span className="hidden max-w-48 truncate text-cream/50 xl:inline" title={email}>{email}</span>
+          <span className="mx-1.5 h-5 w-px bg-white/20" aria-hidden="true" />
+          <span className="hidden min-w-0 max-w-48 truncate text-cream/50 2xl:inline" title={email}>{email}</span>
           <form action={logoutAction}>
             <button className={topLink(false)}>Çıkış</button>
           </form>
         </div>
 
         {/* Mobile: inbox shortcut + menu toggle */}
-        <div className="ml-auto flex items-center gap-1 lg:hidden">
+        <div className="ml-auto flex items-center gap-1 xl:hidden">
           {unread > 0 && (
-            <Link href="/admin/inbox" className={topLink(false)} aria-label={`Gelen kutusu, ${unread} okunmamış`}>
+            <Link href="/admin/inbox" className={`lg:hidden ${topLink(false)}`} aria-label={`Gelen kutusu, ${unread} okunmamış`}>
               ✉<Badge n={unread} />
             </Link>
           )}
@@ -117,7 +119,7 @@ export function AdminNav({
             onClick={() => setOpenOn(open ? null : pathname)}
             aria-expanded={open}
             aria-controls="admin-mobile-menu"
-            className="flex items-center gap-1.5 rounded-md border border-white/20 px-3 py-1.5 text-cream hover:bg-white/10"
+            className="flex items-center gap-1.5 whitespace-nowrap rounded-md border border-white/20 px-3 py-[5px] text-cream hover:bg-white/10"
           >
             <span aria-hidden="true" className="text-base leading-none">{open ? "✕" : "☰"}</span>
             Menü
@@ -127,12 +129,12 @@ export function AdminNav({
 
       {/* Mobile: full menu, grouped */}
       {open && (
-        <nav id="admin-mobile-menu" aria-label="Ana menü" className="border-t border-white/10 lg:hidden">
+        <nav id="admin-mobile-menu" aria-label="Ana menü" className="border-t border-white/10 xl:hidden">
           <ul className="mx-auto max-w-7xl space-y-1 px-5 py-3 text-base">
             {SECTIONS.map((s) => {
               const kids = (s.children ?? []).filter(visible);
               return (
-                <li key={s.href}>
+                <li key={s.href} className="lg:hidden">
                   {kids.length > 1 ? (
                     <>
                       <div className="px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wider text-cream/50">{s.label}</div>
@@ -153,7 +155,7 @@ export function AdminNav({
                 </li>
               );
             })}
-            <li className="mt-3 border-t border-white/10 pt-3">
+            <li className="mt-3 border-t border-white/10 pt-3 lg:mt-0 lg:border-t-0 lg:pt-0">
               <Link href="/admin/changelog" className={`block ${topLink(changelogActive)}`}>Yenilikler</Link>
             </li>
             <li>

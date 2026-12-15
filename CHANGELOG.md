@@ -4,6 +4,7 @@ Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
 ## 2026-12-15
 
+- **Admin menüsü tek satırda**: üst menüdeki yazılar (ör. "Gelen kutusu", "E-postalar", "Siteyi gör ↗") dizüstü genişliklerinde (1024–1180 px) iki üç satıra bölünüyordu. Artık hiçbir genişlikte bölünmüyor: 1280 px ve üstünde menünün tamamı tek satırda; 1024–1279 px arasında altı bölüm üstte kalır, Yenilikler / Siteyi gör / Çıkış sağdaki **Menü** düğmesine geçer; telefonda her şey eskisi gibi Menü'de. Giriş yapılan e-posta adresi üst satırda yalnızca geniş ekranlarda (1536 px+) görünür, Menü içinde her zaman.
 - **"Sizi göremedik" e-postası ertesi gün istenen saatte**: seminer düzenleme sayfasında "Sizi göremedik" kutusunun altına **"Gönderim: ertesi gün saat"** alanı eklendi (seminerin saat dilimiyle, ör. 11:00). Doluysa e-posta seminere hiç girmeyenlere seminerden sonraki gün o saatte gider; boşsa eskisi gibi seminer bitince gider. Seminer sayfasındaki "E-posta serisi" listesinde gönderim zamanı görünür.
 - **"Sizi bekliyoruz" başlangıç anında**: bu e-postanın süresi artık **0 dakika** olabilir; o zaman seminer başladığı anda (20:00) henüz girmemiş olanlara gider. Giriş yapmış olanlara hiçbir zaman gitmez.
 
