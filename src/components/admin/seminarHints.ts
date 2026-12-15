@@ -105,7 +105,7 @@ export function seminarHints(v: Record<string, string>, slug: SlugCheck | null, 
 
   if (v.waitingEmailOn === "on") {
     const w = num(v.waitingEmailAfterMin ?? "");
-    if (Number.isNaN(w) || w < 1 || w > 120) h.waitingEmailAfterMin = { tone: "error", text: "1 ile 120 dakika arası olmalı." };
+    if (Number.isNaN(w) || w < 0 || w > 120) h.waitingEmailAfterMin = { tone: "error", text: "0 ile 120 dakika arası olmalı (0 = başlangıç anında)." };
   }
   if (v.phoneRequired === "on" && v.askPhone !== "on") h.phoneRequired = { tone: "warn", text: "Telefon zorunluysa 'Telefon sor' da açık olmalı; kaydederken ikisi birlikte açılır." };
   for (const k of Object.keys(h)) if (!h[k]) delete h[k];

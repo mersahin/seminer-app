@@ -80,6 +80,10 @@ export async function GET(req: Request) {
   }
   // Attendance follow-ups: "attended" = a meeting click by this registrant (personal link, or own link while registered).
   const notJoined = sql`not exists (select 1 from link_clicks l where l.registration_id = ${registrations.id} and l.action = 'meeting')`;
+  const endAt = sql`${seminars.startsAt} + make_interval(mins => greatest(${seminars.durationMinutes}, ${seminars.bookingSwitchAfterMin}))`;
+  // Next day at HH:MM in the seminar's time zone (DST-safe: local date + 1, local time, back to UTC).
+  const nextDayAt = sql`((((${seminars.startsAt} at time zone ${seminars.timezone})::date + 1) + (${seminars.missedEmailNextDayAt})::time) at time zone ${seminars.timezone})`;
+  const missedDueAt = sql`(case when ${seminars.missedEmailNextDayAt} is null then ${endAt} else greatest(${endAt}, ${nextDayAt}) end)`;
   const followUps: { kind: EmailKind; due: ReturnType<typeof sql> }[] = [
     {
       // "We're waiting for you": X min after start, while the meeting is still open (max 30 min late).
@@ -90,11 +94,12 @@ export async function GET(req: Request) {
         and ${registrations.createdAt} < ${seminars.startsAt} + make_interval(mins => ${seminars.waitingEmailAfterMin})`,
     },
     {
-      // "We missed you": after the seminar ends (up to 24 h later), with the booking link via the personal link.
+      // "We missed you": after the seminar ends, or the next day at a set local time (up to 24 h later),
+      // with the booking link via the personal link.
       kind: "reminder_missed",
       due: sql`${seminars.missedEmailEnabled}
-        and now() >= ${seminars.startsAt} + make_interval(mins => greatest(${seminars.durationMinutes}, ${seminars.bookingSwitchAfterMin}))
-        and now() < ${seminars.startsAt} + make_interval(mins => greatest(${seminars.durationMinutes}, ${seminars.bookingSwitchAfterMin})) + interval '24 hours'`,
+        and now() >= ${missedDueAt}
+        and now() < ${missedDueAt} + interval '24 hours'`,
     },
   ];
   for (const f of followUps) {

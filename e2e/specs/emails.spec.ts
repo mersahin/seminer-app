@@ -123,6 +123,30 @@ test.describe("Hatırlatma e-postaları (cron)", () => {
     await expect(page).toHaveURL(c.bookingUrl!);
   });
 
+  test("'Sizi göremedik' ertesi gün saati girilmişse o saate kadar beklenir, saat gelince gider", async ({ request }) => {
+    // Seminar started 25 h ago (Berlin): its "next day" is today (except right after local midnight).
+    const berlin = (d: Date) => new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
+    const hour = Number(berlin(new Date()).slice(0, 2));
+    test.skip(hour < 2 || hour >= 22, "needs a Berlin time with room on both sides");
+    const past = berlin(new Date(Date.now() - 30 * 60_000));
+    const future = berlin(new Date(Date.now() + 90 * 60_000));
+    const waiting = await createSeminar({ startsInMin: -25 * 60, missedEmailNextDayAt: future, timezone: "Europe/Berlin" });
+    const due = await createSeminar({ startsInMin: -25 * 60, missedEmailNextDayAt: past, timezone: "Europe/Berlin" });
+    const r1 = await insertRegistration(waiting.id, { createdMinAgo: 2 * D });
+    const r2 = await insertRegistration(due.id, { createdMinAgo: 2 * D });
+    await runCron(request);
+    const [m] = await waitForEmails(r2.email, 1, "reminder_missed");
+    expect(m.subject).toBe(`Sizi seminerde göremedik: ${due.title}`);
+    expect((await inbox(r1.email)).filter((x) => x.tags.includes("reminder_missed"))).toHaveLength(0);
+  });
+
+  test("'Sizi bekliyoruz' 0 dakika: başlangıç anında girmeyenlere gider", async ({ request }) => {
+    const s = await createSeminar({ startsInMin: -1, waitingEmailAfterMin: 0 });
+    const r = await insertRegistration(s.id, { createdMinAgo: 2 * D });
+    await runCron(request);
+    await waitForEmails(r.email, 1, "reminder_waiting");
+  });
+
   test("cron uç noktası şifresiz çağrılamaz", async ({ request }) => {
     expect((await request.get("/api/cron/reminders")).status()).toBe(403);
     expect((await request.get("/api/cron/reminders", { headers: { authorization: "Bearer yanlis" } })).status()).toBe(403);

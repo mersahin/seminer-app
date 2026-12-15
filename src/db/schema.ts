@@ -144,6 +144,8 @@ export const seminars = pgTable(
     waitingEmailAfterMin: integer("waiting_email_after_min").default(10),
     /** After the seminar: "you missed it" email with the booking link to registrants who never joined. */
     missedEmailEnabled: boolean("missed_email_enabled").notNull().default(true),
+    /** "HH:MM": send the "missed" email the day after the seminar at this time (seminar's time zone). null = when it ends. */
+    missedEmailNextDayAt: text("missed_email_next_day_at"),
     /** WhatsApp channel promoted in the confirmation email; also where links go after the booking window. */
     whatsappChannelUrl: text("whatsapp_channel_url"),
     /** After the seminar ends, links keep sending to the consultant's booking link for this many minutes. */

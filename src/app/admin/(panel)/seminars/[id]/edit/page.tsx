@@ -36,6 +36,7 @@ export default async function EditSeminar({ params }: PageProps<"/admin/seminars
           bookingKeepHours: s.bookingKeepMinutes / 60,
           waitingEmailAfterMin: s.waitingEmailAfterMin,
           missedEmailEnabled: s.missedEmailEnabled,
+          missedEmailNextDayAt: s.missedEmailNextDayAt ?? "",
           ogImageUrl: s.ogImageUrl ?? "",
           listed: s.listed,
           askPhone: s.askPhone,

@@ -48,6 +48,12 @@ const optUrl = (f: FormData, k: string) => {
   if (!z.url({ protocol: /^https?$/ }).safeParse(v).success) throw new Error(`Geçersiz URL: ${v}`);
   return v;
 };
+/** "HH:MM" (24 h) or null for empty/invalid input. */
+function parseHourMinute(v: FormDataEntryValue | null): string | null {
+  const m = typeof v === "string" ? v.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/) : null;
+  return m ? `${m[1].padStart(2, "0")}:${m[2]}` : null;
+}
+
 const int = (f: FormData, k: string, def: number) => {
   const n = parseInt(str(f, k), 10);
   return Number.isFinite(n) ? n : def;
@@ -186,8 +192,9 @@ export async function saveSeminarAction(_: FormState, form: FormData): Promise<F
       whatsappChannelUrl: optUrl(form, "whatsappChannelUrl"),
       afterRedirect: afterRedirectValue(form, "afterRedirect"),
       bookingKeepMinutes: keepMinutes(str(form, "bookingKeepHours")),
-      waitingEmailAfterMin: form.get("waitingEmailOn") === "on" ? Math.min(120, Math.max(1, int(form, "waitingEmailAfterMin", 10))) : null,
+      waitingEmailAfterMin: form.get("waitingEmailOn") === "on" ? Math.min(120, Math.max(0, int(form, "waitingEmailAfterMin", 10))) : null,
       missedEmailEnabled: form.get("missedEmailEnabled") === "on",
+      missedEmailNextDayAt: parseHourMinute(form.get("missedEmailNextDayAt")),
       ogImageUrl: optUrl(form, "ogImageUrl"),
       listed: form.get("listed") === "on",
       askPhone: form.get("askPhone") === "on" || form.get("phoneRequired") === "on",
