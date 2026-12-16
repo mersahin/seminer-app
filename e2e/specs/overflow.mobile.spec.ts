@@ -49,7 +49,7 @@ test("admin ve herkese açık sayfalar 360px telefonda yatay taşmaz", async ({ 
     results.push({ url, ...(await overflowOf(page)) });
   };
 
-  for (const url of ["/", `/s/${s.slug}`, `/s/${s.slug}/${c.code}`, `/j/${r.token}`, "/impressum", "/datenschutz", "/erstinformation", "/admin/login"]) await check(url);
+  for (const url of ["/", `/s/${s.slug}`, `/s/${s.slug}/${c.code}`, `/j/${r.token}`, `/d/${r.inviteCode}`, "/impressum", "/datenschutz", "/erstinformation", "/admin/login"]) await check(url);
 
   await adminLogin(page);
   for (const url of [

@@ -99,6 +99,13 @@
       "when": 1797350331832,
       "tag": "0013_admin_totp",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797455366600,
+      "tag": "0014_invite_chain",
+      "breakpoints": true
     }
   ]
 }

@@ -150,6 +150,22 @@ export default async function LeadPage({ params }: PageProps<"/admin/leads/[id]"
                     </div>
                   )}
                   {!r.consultantId && r.source !== "consultant_link" && <div className="mt-1 text-xs text-zinc-500">danışman atanmadı</div>}
+                  {r.invitedBy && (
+                    <div className="mt-1 text-xs" data-testid="lead-invited-by">
+                      Davet eden: <Link href={`/admin/leads/${r.invitedBy.id}`} className="text-blue-700 hover:underline">{r.invitedBy.name}</Link>
+                    </div>
+                  )}
+                  {r.invitees.length > 0 && (
+                    <div className="mt-1 text-xs" data-testid="lead-invitees">
+                      Davet ettikleri ({r.invitees.length}):{" "}
+                      {r.invitees.map((x, i) => (
+                        <span key={x.id}>
+                          {i > 0 && ", "}
+                          <Link href={`/admin/leads/${x.id}`} className={`hover:underline ${x.cancelled ? "text-zinc-400 line-through" : "text-blue-700"}`}>{x.name}</Link>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </td>
                 <td className="p-3 whitespace-nowrap">{when(r.createdAt)}</td>
                 <td className="p-3 whitespace-nowrap">{r.joinedAt ? <span className="text-green-800">✓ {when(r.joinedAt)}</span> : <span className="text-zinc-400">—</span>}</td>

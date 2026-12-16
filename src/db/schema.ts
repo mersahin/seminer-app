@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigserial,
   boolean,
   index,
@@ -226,11 +227,22 @@ export const registrations = pgTable(
     cancelSource: text("cancel_source").$type<"calendar" | "admin">(),
     /** Traffic source of the visit that led to this registration (lib/channel.ts). null = before tracking. */
     channel: text("channel"),
+    /**
+     * Short public code of this registrant's own invite link /d/{code}, which they can forward to friends.
+     * Separate from `token` (the personal page is not meant to be shared). null = rows from before the column.
+     */
+    inviteCode: text("invite_code").unique(),
+    /**
+     * Registrant whose invite link brought this person (multi-level chain). The consultant is inherited
+     * from the inviter (unless the inviter came via the pool), so the original consultant keeps the whole circle.
+     */
+    invitedByRegistrationId: uuid("invited_by_registration_id").references((): AnyPgColumn => registrations.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
   (t) => [
     uniqueIndex("registrations_seminar_email_uq").on(t.seminarId, t.emailNormalized),
     index("registrations_seminar_consultant_idx").on(t.seminarId, t.consultantId),
+    index("registrations_invited_by_idx").on(t.invitedByRegistrationId),
   ],
 );
 

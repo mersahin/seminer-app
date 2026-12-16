@@ -221,6 +221,9 @@ export type LeadRegistration = {
   createdAt: Date;
   joinedAt: Date | null;
   bookedAt: Date | null;
+  /** Invite chain (lib/invite.ts): who brought this registration, and whom it brought. */
+  invitedBy: { id: string; name: string } | null;
+  invitees: { id: string; name: string; cancelled: boolean }[];
 };
 
 export type LeadEvent = {
@@ -260,7 +263,10 @@ export async function getLead(db: DB, tenantId: string, registrationId: string):
 
   const regRows = await db.execute<Record<string, unknown>>(sql`
     select r.*, s.title, s.starts_at, s.status seminar_status, c.name cname, c.deleted_at c_deleted,
-      j.joined_at, j.booked_at
+      j.joined_at, j.booked_at,
+      (select i.first_name || ' ' || i.last_name from registrations i where i.id = r.invited_by_registration_id) inviter_name,
+      (select coalesce(json_agg(json_build_object('id', x.id, 'name', x.first_name || ' ' || x.last_name, 'cancelled', x.cancelled_at is not null) order by x.created_at), '[]'::json)
+        from registrations x where x.invited_by_registration_id = r.id) invitees
     from registrations r
     join seminars s on s.id = r.seminar_id
     left join consultants c on c.id = r.consultant_id
@@ -297,6 +303,8 @@ export async function getLead(db: DB, tenantId: string, registrationId: string):
     createdAt: new Date(r.created_at as string),
     joinedAt: date(r.joined_at),
     bookedAt: date(r.booked_at),
+    invitedBy: r.invited_by_registration_id ? { id: r.invited_by_registration_id as string, name: (r.inviter_name as string) ?? "silinmiş kayıt" } : null,
+    invitees: (typeof r.invitees === "string" ? JSON.parse(r.invitees) : (r.invitees ?? [])) as LeadRegistration["invitees"],
   }));
   const ids = registrations.map((r) => r.id);
   const idList = sql.join(ids.map((i) => sql`${i}::uuid`), sql`, `);
