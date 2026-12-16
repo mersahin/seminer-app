@@ -20,7 +20,8 @@ test.describe("Mobil (Pixel 7)", () => {
     const r = await insertRegistration(s.id);
     await page.goto(`/j/${r.token}`);
     await expect(page.getByText("Seminer girişine kalan süre")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Kopyala" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Kopyala" }).first()).toBeVisible(); // personal link
+    await expect(page.getByTestId("invite-box").getByRole("button", { name: "Kopyala" })).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
   });

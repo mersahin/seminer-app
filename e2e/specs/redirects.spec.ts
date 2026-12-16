@@ -324,7 +324,9 @@ test.describe("Aynı cihazdan ikinci kayıt", () => {
     await page.goto(`/s/${s.slug}/${c.code}`);
     await page.waitForURL(/\/j\//);
     const btn = page.getByRole("link", { name: /Başka biri için yeni kayıt/ });
-    await expect(btn).toHaveAttribute("href", `/s/${s.slug}/${c.code}?new=1`);
+    // The button uses Ayşe's invite link: the new person keeps the consultant and records Ayşe as inviter.
+    const r1 = (await registrationByEmail(s.id, first))!;
+    await expect(btn).toHaveAttribute("href", `/d/${r1.inviteCode}?new=1`);
     await btn.click();
     await expect(page.locator("#email")).toBeVisible();
 
@@ -335,5 +337,6 @@ test.describe("Aynı cihazdan ikinci kayıt", () => {
     await expect(page.getByTestId("registered-as")).toContainText("Mehmet K. olarak kayıtlısınız");
     const r2 = await registrationByEmail(s.id, second);
     expect(r2?.consultantId).toBe(c.id);
+    expect(r2?.invitedByRegistrationId).toBe(r1.id);
   });
 });
