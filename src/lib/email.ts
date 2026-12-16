@@ -58,7 +58,9 @@ export function participantVars(args: { tenant: Tenant; seminar: Seminar; regist
     date_box: { text: [whenBase, whenLocal].filter(Boolean).join("\n"), html: dateBoxHtml(d, whenBase, whenLocal) },
     link: { text: link },
     open_min: { text: String(seminar.meetingOpensBeforeMin) },
-    share_link: { text: `${appUrl}/s/${seminar.slug}` },
+    // The registrant's own invite link: friends who register through it stay with the same consultant.
+    share_link: { text: r.inviteCode ? `${appUrl}/d/${r.inviteCode}` : `${appUrl}/s/${seminar.slug}` },
+    seminar_link: { text: `${appUrl}/s/${seminar.slug}` },
     consultant: { text: args.consultantName ?? "" },
     whatsapp_link: { text: wa ?? "" },
     whatsapp_box: { text: wa ?? "", html: whatsappBoxHtml(d, wa) },

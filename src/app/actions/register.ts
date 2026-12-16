@@ -10,6 +10,7 @@ import { notifyConsultants } from "@/lib/consultant-notice";
 import { t } from "@/lib/i18n";
 import { getPhase } from "@/lib/phase";
 import { createRegistration } from "@/lib/registration";
+import { loadInvite } from "@/lib/invite";
 import { isValidTimeZone } from "@/lib/time";
 import { regCookieName } from "@/lib/cookies";
 import { allowRequest } from "@/lib/ratelimit";
@@ -88,13 +89,19 @@ export async function registerAction(_prev: RegisterState, form: FormData): Prom
   }
   if (Object.keys(fieldErrors).length) return { status: "error", fieldErrors, values };
 
-  const consultant = code ? await getConsultantByCode(tenant.id, code) : null;
-  const tz = String(form.get("_tz") ?? "");
   const db = getDb();
+  // Invite link of another registrant (/d/{code}): the inviter's consultant wins over any link code,
+  // so the whole circle stays with the consultant who brought the first person (pool inviter → pool).
+  const inviteCode = String(form.get("_inv") ?? "");
+  const invite = inviteCode ? await loadInvite(db, inviteCode) : null;
+  const inviter = invite && invite.seminar.id === seminar.id ? invite : null;
+  const consultant = inviter ? inviter.consultant : code ? await getConsultantByCode(tenant.id, code) : null;
+  const tz = String(form.get("_tz") ?? "");
   const result = await createRegistration(db, {
     tenantId: tenant.id,
     seminarId: seminar.id,
-    consultantId: consultant?.active ? consultant.id : null,
+    consultantId: consultant?.active && !consultant.deletedAt ? consultant.id : null,
+    invitedByRegistrationId: inviter?.inviter.id ?? null,
     input: {
       firstName: firstName.slice(0, 100),
       lastName: lastName.slice(0, 100),
@@ -119,7 +126,7 @@ export async function registerAction(_prev: RegisterState, form: FormData): Prom
     action: result.status === "duplicate" ? "registration.duplicate" : "registration.create",
     entityType: "registration",
     entityId: reg.id,
-    details: { seminarId: seminar.id, consultantId: reg.consultantId, source: reg.source, phase, quick, ...(result.status === "duplicate" && result.reactivated ? { reactivated: true } : {}) },
+    details: { seminarId: seminar.id, consultantId: reg.consultantId, source: reg.source, phase, quick, ...(inviter ? { invitedBy: inviter.inviter.id } : {}), ...(result.status === "duplicate" && result.reactivated ? { reactivated: true } : {}) },
   });
 
   if (result.status === "duplicate") {

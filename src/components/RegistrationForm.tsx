@@ -13,6 +13,8 @@ import { Turnstile } from "./Turnstile";
 type Props = {
   seminarSlug: string;
   refCode?: string;
+  /** Invite code of the registrant whose link was opened (/d/{code}). */
+  inviteCode?: string;
   /** Traffic source of this visit (lib/channel.ts), stored with the registration. */
   channel?: string;
   quick: boolean;
@@ -24,7 +26,7 @@ type Props = {
   lang?: string;
 };
 
-export function RegistrationForm({ seminarSlug, refCode, channel, quick, askPhone, phoneRequired, fields, d, turnstileSiteKey, lang = "tr" }: Props) {
+export function RegistrationForm({ seminarSlug, refCode, inviteCode, channel, quick, askPhone, phoneRequired, fields, d, turnstileSiteKey, lang = "tr" }: Props) {
   const [state, action, pending] = useActionState<RegisterState, FormData>(registerAction, { status: "idle" });
   const tz = useTimeZone();
   const v = state.values ?? {};
@@ -54,6 +56,7 @@ export function RegistrationForm({ seminarSlug, refCode, channel, quick, askPhon
       )}
       <input type="hidden" name="_seminar" value={seminarSlug} />
       <input type="hidden" name="_ref" value={refCode ?? ""} />
+      <input type="hidden" name="_inv" value={inviteCode ?? ""} />
       <input type="hidden" name="_ch" value={channel ?? ""} />
       <input type="hidden" name="_mode" value={quick ? "quick" : "full"} />
       <input type="hidden" name="_tz" value={tz} />

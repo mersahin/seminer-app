@@ -27,6 +27,11 @@ export type ConsultantRegistrant = {
   createdAt: Date;
   joinedAt: Date | null;
   bookedAt: Date | null;
+  /** Registrant whose invite link brought this person (lib/invite.ts). */
+  invitedById: string | null;
+  inviterName: string | null;
+  /** People who registered through this person's invite link (not cancelled). */
+  invitedCount: number;
 };
 
 export type ConsultantSeminarRow = {
@@ -96,7 +101,9 @@ export async function consultantRegistrants(
   }
   const rows = await db.execute<Record<string, unknown>>(sql`
     select r.id, r.seminar_id, s.title, s.starts_at, r.source, r.first_name, r.last_name, r.email, r.phone,
-      r.whatsapp_consent, r.created_at, j.joined_at, j.booked_at
+      r.whatsapp_consent, r.created_at, j.joined_at, j.booked_at, r.invited_by_registration_id,
+      (select i.first_name || ' ' || i.last_name from registrations i where i.id = r.invited_by_registration_id) inviter_name,
+      (select count(*)::int from registrations x where x.invited_by_registration_id = r.id and x.cancelled_at is null) invited_count
     from registrations r
     join seminars s on s.id = r.seminar_id
     left join lateral (
@@ -122,6 +129,9 @@ export async function consultantRegistrants(
     createdAt: new Date(r.created_at as string),
     joinedAt: date(r.joined_at),
     bookedAt: date(r.booked_at),
+    invitedById: (r.invited_by_registration_id as string) ?? null,
+    inviterName: (r.inviter_name as string) ?? null,
+    invitedCount: Number(r.invited_count ?? 0),
   }));
 }
 

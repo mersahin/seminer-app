@@ -69,6 +69,8 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
         consultantName: consultants.name,
         joined: sql<boolean>`exists (select 1 from link_clicks l where l.registration_id = ${registrations.id} and l.action = 'meeting')`,
         emailStatus: sql<string | null>`(select status from email_messages m where m.registration_id = ${registrations.id} order by m.created_at desc limit 1)`,
+        inviterName: sql<string | null>`(select i.first_name || ' ' || i.last_name from registrations i where i.id = ${registrations.invitedByRegistrationId})`,
+        invitedCount: sql<number>`(select count(*)::int from registrations x where x.invited_by_registration_id = ${registrations.id} and x.cancelled_at is null)`,
       })
       .from(registrations)
       .leftJoin(consultants, eq(consultants.id, registrations.consultantId))
@@ -443,7 +445,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
             </tr>
           </thead>
           <tbody>
-            {regs.map(({ r, joined, emailStatus }) => (
+            {regs.map(({ r, joined, emailStatus, inviterName, invitedCount }) => (
               <tr key={r.id} className={`border-t border-zinc-100 ${r.cancelledAt ? "bg-zinc-50 text-zinc-500" : ""}`} data-registration={r.id}>
                 <td className="p-3"><input type="checkbox" name="ids" value={r.id} form="bulk-assign" aria-label={`${r.firstName} ${r.lastName} seç`} /></td>
                 <td className="p-3 font-medium">
@@ -489,7 +491,20 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
                     );
                   })()}
                 </td>
-                <td className="p-3">{r.source === "pool" ? "Havuz" : r.source === "consultant_link" ? "Danışman linki" : "Admin"}</td>
+                <td className="p-3">
+                  {r.invitedByRegistrationId ? "Davet linki" : r.source === "pool" ? "Havuz" : r.source === "consultant_link" ? "Danışman linki" : "Admin"}
+                  {r.invitedByRegistrationId && r.source === "pool" && <span className="text-zinc-500"> (havuz)</span>}
+                  {r.invitedByRegistrationId && (
+                    <a href={`/admin/leads/${r.invitedByRegistrationId}`} className="block text-xs text-blue-700 hover:underline" data-testid="invited-by">
+                      Davet eden: {inviterName ?? "silinmiş kayıt"}
+                    </a>
+                  )}
+                  {Number(invitedCount) > 0 && (
+                    <span className="block text-xs text-zinc-500" data-testid="invited-count" title="Bu kişinin davet linkiyle kayıt olanlar (iptaller hariç)">
+                      {invitedCount} kişi davet etti
+                    </span>
+                  )}
+                </td>
                 <td className="p-3 whitespace-nowrap">{formatInZone(r.createdAt, tz)}</td>
                 <td className="p-3">{emailStatus ?? "—"}</td>
                 <td className="p-3 whitespace-nowrap">

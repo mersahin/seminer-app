@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { consultants, registrations, seminars } from "@/db/schema";
 import { adminActor, audit } from "@/lib/audit";
@@ -20,7 +20,12 @@ export async function GET(_req: Request, ctx: RouteContext<"/admin/seminars/[id]
   const [s] = await db.select().from(seminars).where(and(eq(seminars.id, id), eq(seminars.tenantId, tenant.id))).limit(1);
   if (!s) return new Response("Not found", { status: 404 });
   const rows = await db
-    .select({ r: registrations, consultant: consultants.name })
+    .select({
+      r: registrations,
+      consultant: consultants.name,
+      inviter: sql<string | null>`(select i.first_name || ' ' || i.last_name from registrations i where i.id = ${registrations.invitedByRegistrationId})`,
+      invited: sql<number>`(select count(*)::int from registrations x where x.invited_by_registration_id = ${registrations.id} and x.cancelled_at is null)`,
+    })
     .from(registrations)
     .leftJoin(consultants, eq(consultants.id, registrations.consultantId))
     .where(eq(registrations.seminarId, s.id))
@@ -28,11 +33,11 @@ export async function GET(_req: Request, ctx: RouteContext<"/admin/seminars/[id]
   // Exporting personal data is a sensitive operation: always on the audit trail.
   await audit({ actor: adminActor(me), action: "export.csv", level: "warn", entityType: "seminar", entityId: s.id, details: { rows: rows.length } });
   const fieldKeys = s.formFields.map((f) => f.key);
-  const header = ["Vorname", "Nachname", "E-Mail", "Telefon", "Berater", "Quelle", "Zeitzone", "Angemeldet", "Marketing", "WhatsApp", "Kontakt erlaubt", "Einwilligung (Fassung)", "Storniert", ...s.formFields.map((f) => f.label)];
+  const header = ["Vorname", "Nachname", "E-Mail", "Telefon", "Berater", "Quelle", "Eingeladen von", "Eingeladene", "Zeitzone", "Angemeldet", "Marketing", "WhatsApp", "Kontakt erlaubt", "Einwilligung (Fassung)", "Storniert", ...s.formFields.map((f) => f.label)];
   const lines = [header.map(cell).join(";")];
-  for (const { r, consultant } of rows) {
+  for (const { r, consultant, inviter, invited } of rows) {
     lines.push(
-      [r.firstName, r.lastName, r.email, r.phone, consultant, r.source, r.timezone, r.createdAt.toISOString(), r.marketingConsent ? "ja" : "nein", r.whatsappConsent ? "ja" : "nein", r.contactConsent ? "ja" : "nein", r.consentVersion, r.cancelledAt ? r.cancelledAt.toISOString() : "", ...fieldKeys.map((k) => r.answers[k])]
+      [r.firstName, r.lastName, r.email, r.phone, consultant, r.source, inviter ?? "", invited, r.timezone, r.createdAt.toISOString(), r.marketingConsent ? "ja" : "nein", r.whatsappConsent ? "ja" : "nein", r.contactConsent ? "ja" : "nein", r.consentVersion, r.cancelledAt ? r.cancelledAt.toISOString() : "", ...fieldKeys.map((k) => r.answers[k])]
         .map(cell)
         .join(";"),
     );

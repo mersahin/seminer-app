@@ -13,6 +13,8 @@ import { afterRedirectFor, afterUrlFor, bookingUrlFor, getConsultant, getTenant,
 import { afterRedirectUrl } from "@/lib/after-redirect";
 import { fill, t } from "@/lib/i18n";
 import { calendarEventFor, getRegistrationByToken } from "@/lib/personal";
+import { ensureInviteCode, inviteLink } from "@/lib/invite";
+import { getDb } from "@/db";
 import { decideLink, getPhase, phaseBoundaries } from "@/lib/phase";
 import { allowRequest } from "@/lib/ratelimit";
 import { formatInZone } from "@/lib/time";
@@ -95,7 +97,11 @@ export default async function PersonalLinkPage({ params, searchParams }: PagePro
   const lastInitial = r.lastName.trim().charAt(0);
   const displayName = `${r.firstName.trim()}${lastInitial ? ` ${lastInitial.toLocaleUpperCase(s.locale)}.` : ""}`;
   const owner = phase === "before" || phase === "live" ? await getConsultant(r.consultantId) : null;
-  const newRegHref = phase === "before" || phase === "live" ? `/s/${s.slug}${owner ? `/${owner.code}` : ""}?new=1` : null;
+  // Own invite link (/d/{code}): friends register under the same consultant, with this person as inviter.
+  const open = phase === "before" || phase === "live";
+  const inviteCode = open && !bot ? await ensureInviteCode(getDb(), r) : null;
+  const invite = inviteCode ? inviteLink(inviteCode) : null;
+  const newRegHref = open ? (inviteCode ? `/d/${inviteCode}?new=1` : `/s/${s.slug}${owner ? `/${owner.code}` : ""}?new=1`) : null;
   return (
     <PublicShell locale={s.locale} wide>
       <div className="grid gap-10 lg:grid-cols-[1fr_1fr] lg:items-start">
@@ -128,6 +134,24 @@ export default async function PersonalLinkPage({ params, searchParams }: PagePro
             </div>
           )}
           <SeminarHeader seminar={s} showDescription={false} showCountdown={!waiting} />
+          {invite && (
+            <div className="space-y-3 rounded-2xl border border-gold/40 bg-gold/10 p-5" data-testid="invite-box">
+              <p className="font-display text-xl">{d.inviteTitle}</p>
+              <p className="text-sm text-ink-soft">{d.inviteHint}</p>
+              <p className="break-all font-mono text-sm" data-testid="invite-link">{invite.replace(/^https?:\/\//, "")}</p>
+              <div className="flex flex-wrap gap-2">
+                <CopyButton value={invite} label={d.copy} done={d.copied} className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-sm font-semibold text-cream transition hover:bg-ink/90" />
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(fill(d.inviteMessage, { title: s.title, link: invite }))}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-xl border border-ink/15 px-4 py-2.5 text-sm font-medium transition hover:bg-ink/5"
+                >
+                  {d.inviteWhatsApp}
+                </a>
+              </div>
+            </div>
+          )}
         </div>
 
         <section className="animate-fade-up relative" style={{ animationDelay: "0.2s" }}>

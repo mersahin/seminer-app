@@ -206,6 +206,16 @@ export default async function EditConsultant({ params, searchParams }: PageProps
                       {r.source === "admin" ? "Admin" : "Havuz"}
                     </span>
                   )}
+                  {r.invitedById && (
+                    <Link href={`/admin/leads/${r.invitedById}`} className="mt-0.5 block text-xs text-blue-700 hover:underline" data-testid="invited-by">
+                      Davet eden: {r.inviterName ?? "silinmiş kayıt"}
+                    </Link>
+                  )}
+                  {r.invitedCount > 0 && (
+                    <span className="mt-0.5 block text-xs text-zinc-500" data-testid="invited-count" title="Bu kişinin davet linkiyle kayıt olanlar (iptaller hariç)">
+                      {r.invitedCount} kişi davet etti
+                    </span>
+                  )}
                 </td>
                 <td className="p-3 whitespace-nowrap">{short(r.createdAt)}</td>
                 <td className="p-3 whitespace-nowrap">{r.joinedAt ? <span className="text-green-800">✓ {short(r.joinedAt)}</span> : <span className="text-zinc-400">—</span>}</td>

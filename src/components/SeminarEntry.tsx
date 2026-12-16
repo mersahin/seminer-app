@@ -26,8 +26,11 @@ import { LiveSeminarWatch } from "./LiveSeminarWatch";
 import { RegistrationForm } from "./RegistrationForm";
 import { SeminarHeader } from "./SeminarHeader";
 
-/** Handles both the default link /s/{slug} and referral links /s/{slug}/{code}. */
-export async function SeminarEntry({ slug, code, auto = false, tag, fresh = false }: { slug: string; code?: string; auto?: boolean; tag?: string; fresh?: boolean }) {
+/**
+ * Handles the default link /s/{slug}, referral links /s/{slug}/{code} and registrants' invite links /d/{invite}
+ * (rendered with the inherited consultant's code, so they behave exactly like that consultant's link).
+ */
+export async function SeminarEntry({ slug, code, auto = false, tag, fresh = false, invite }: { slug: string; code?: string; auto?: boolean; tag?: string; fresh?: boolean; invite?: string }) {
   const tenant = await getTenant();
   const seminar = await getPublicSeminar(tenant.id, slug);
   if (!seminar) notFound();
@@ -127,7 +130,7 @@ export async function SeminarEntry({ slug, code, auto = false, tag, fresh = fals
             <LiveSeminarWatch
               query={`s=${seminar.slug}`}
               version={seminarVersion(seminar)}
-              reloadTo={`/s/${seminar.slug}${refConsultant ? `/${refConsultant.code}` : ""}?auto=1`}
+              reloadTo={invite ? `/d/${invite}?auto=1` : `/s/${seminar.slug}${refConsultant ? `/${refConsultant.code}` : ""}?auto=1`}
             />
           )}
           <SeminarHeader seminar={seminar} consultantName={refConsultant?.name} />
@@ -148,6 +151,7 @@ export async function SeminarEntry({ slug, code, auto = false, tag, fresh = fals
               <RegistrationForm
                 seminarSlug={seminar.slug}
                 refCode={refConsultant?.code}
+                inviteCode={invite}
                 channel={channel}
                 quick={quick}
                 askPhone={seminar.askPhone}

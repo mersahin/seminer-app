@@ -54,7 +54,7 @@ test.describe("Hatırlatma e-postaları (cron)", () => {
       expect(m.htmlContent).not.toContain(s.meetingUrl);
       expect(m.htmlContent).not.toMatch(BRAND_FORBIDDEN);
       expect(m.attachment ?? []).toHaveLength(0); // ICS only with the confirmation
-      if (rule.kind === "reminder_3d") expect(m.htmlContent).toContain(`${E2E.baseURL}/s/${s.slug}`); // share link
+      if (rule.kind === "reminder_3d") expect(m.htmlContent).toContain(`${E2E.baseURL}/d/${early.inviteCode}`); // share link = own invite link
       expect((await inbox(late.email)).filter((x) => x.tags.includes(rule.kind))).toHaveLength(0);
       expect((await emailRowsOf(early.id)).filter((r) => r.kind === rule.kind && r.status === "sent")).toHaveLength(1);
     });

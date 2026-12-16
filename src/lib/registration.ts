@@ -91,7 +91,14 @@ export async function findRegistration(db: DB, seminarId: string, email: string)
 
 export async function createRegistration(
   db: DB,
-  args: { tenantId: string; seminarId: string; consultantId?: string | null; input: RegistrationInput },
+  args: {
+    tenantId: string;
+    seminarId: string;
+    consultantId?: string | null;
+    /** Registrant whose invite link was used (lib/invite.ts); the caller resolves the inherited consultant. */
+    invitedByRegistrationId?: string | null;
+    input: RegistrationInput;
+  },
 ): Promise<CreateResult> {
   const { tenantId, seminarId, input } = args;
   const emailNormalized = normalizeEmail(input.email);
@@ -136,6 +143,8 @@ export async function createRegistration(
           answers: input.answers ?? {},
           timezone: input.timezone || null,
           token: personalCode(),
+          inviteCode: personalCode(),
+          invitedByRegistrationId: args.invitedByRegistrationId ?? null,
           consentPrivacyAt: new Date(),
           consentVersion: CONSENT_VERSION,
           marketingConsent: input.marketingConsent ?? false,
@@ -155,7 +164,7 @@ export async function createRegistration(
       if (dup) return { status: "duplicate", registration: dup };
     }
     // Short codes can collide: retry with a fresh one.
-    if (attempt < 6 && isConstraint(e, "registrations_token_unique")) continue;
+    if (attempt < 6 && (isConstraint(e, "registrations_token_unique") || isConstraint(e, "registrations_invite_code_unique"))) continue;
     throw e;
   }
   }

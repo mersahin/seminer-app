@@ -102,6 +102,7 @@ export async function insertRegistration(
       email,
       emailNormalized: email,
       token: `t${id}`.slice(0, 20),
+      inviteCode: `i${id}`.slice(0, 20),
       consentPrivacyAt: new Date(),
       consentVersion: "e2e",
       ...(createdMinAgo != null ? { createdAt: new Date(Date.now() - createdMinAgo * MIN) } : {}),

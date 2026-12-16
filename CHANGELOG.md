@@ -2,6 +2,10 @@
 
 Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
+## 2026-12-16
+
+- **Davet zinciri (kim kimi getirdi)**: kayıt olan herkesin artık kendi kısa **davet linki** var (ör. `seminer.almanyada-emlak.com/d/kemar7`). Kişisel sayfada yeni **"Arkadaşlarınızı davet edin"** kutusunda Kopyala ve **WhatsApp ile gönder** düğmeleriyle duruyor. Bu link, kişisel katılım linkinden ayrıdır (kişisel link başkasına iletilmemeli). Davet linkini açan kişi, ilk kişiyi getiren danışmanın linkiyle aynı kayıt sayfasını görür (geri sayım değil, kayıt formu; toplantı ve randevu kademeleri de aynı). Kayıt olunca **o danışmana** yazılır, danışman istatistiklerinde "kendi linki" sayılır ve kayıtta **davet eden** kişi saklanır. Zincir çok seviyelidir: Ali'nin linkiyle gelen Mehmet'in linkinden Hasan, Hasan'ın linkinden Ayşe gelirse hepsi Ali'ye yazılır; Hasan'da "Davet eden: Mehmet", Ayşe'de "Davet eden: Hasan" görünür. Havuzdan (genel linkten) gelen birinin davet ettikleri yine havuzdan adil dağıtılır; danışman silinmiş veya pasifse de havuza düşer. Panelde seminerin kayıt listesinde, danışman sayfasında ve lead sayfasında **"Davet eden: …"** ve **"N kişi davet etti"** görünür; CSV'ye "Eingeladen von" ve "Eingeladene" sütunları eklendi. E-posta şablonlarındaki `{share_link}` artık kişinin kendi davet linki (arkadaşına gönderdiğinde gelen kişi aynı danışmana yazılır); seminerin genel linki için yeni `{seminar_link}` var. Kişisel sayfadaki "Başka biri için yeni kayıt" düğmesi de bu davet linkini kullanır.
+
 ## 2026-12-15
 
 - **Admin menüsü tek satırda**: üst menüdeki yazılar (ör. "Gelen kutusu", "E-postalar", "Siteyi gör ↗") dizüstü genişliklerinde (1024–1180 px) iki üç satıra bölünüyordu. Artık hiçbir genişlikte bölünmüyor: 1280 px ve üstünde menünün tamamı tek satırda; 1024–1279 px arasında altı bölüm üstte kalır, Yenilikler / Siteyi gör / Çıkış sağdaki **Menü** düğmesine geçer; telefonda her şey eskisi gibi Menü'de. Giriş yapılan e-posta adresi üst satırda yalnızca geniş ekranlarda (1536 px+) görünür, Menü içinde her zaman.
