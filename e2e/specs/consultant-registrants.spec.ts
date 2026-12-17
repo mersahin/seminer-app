@@ -23,16 +23,27 @@ test.describe("Danışman sayfası: bu danışmanla gelenler", () => {
       { tenantId: t.id, seminarId: s1.id, consultantId: c.id, registrationId: own.id, linkType: "personal", phase: "booking", action: "booking" },
     ]);
 
-    await page.goto(`/admin/consultants/${c.id}`);
+    // Registrants are grouped per seminar: one seminar opens at a time.
+    await page.goto(`/admin/consultants/${c.id}?s=${s1.id}`);
     const rows = page.getByTestId("consultant-registrant");
-    await expect(rows).toHaveCount(3);
+    await expect(rows).toHaveCount(2);
     await expect(page.getByText(foreign.lastName)).toHaveCount(0);
     const ownRow = rows.filter({ hasText: own.lastName });
     await expect(ownRow).toContainText("Kendi linki");
     await expect(ownRow).toContainText("✓");
     await expect(rows.filter({ hasText: pool.lastName })).toContainText("Havuz");
 
-    // Seminar filter (select keeps its value after submit).
+    // Clicking another seminar opens it (and shows only its registrants); clicking it again closes it.
+    const s2row = page.locator(`tr[data-testid="consultant-seminar"][data-seminar="${s2.id}"]`);
+    await s2row.getByRole("link", { name: s2.title }).click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText(later.lastName);
+    await s2row.getByRole("link", { name: s2.title }).click();
+    await expect(rows).toHaveCount(0);
+
+    // Flat list over all seminars + seminar filter (select keeps its value after submit).
+    await page.goto(`/admin/consultants/${c.id}?all=1`);
+    await expect(rows).toHaveCount(3);
     await page.locator('select[name="s"]').selectOption(s2.id);
     await page.getByRole("button", { name: "Filtrele" }).click();
     await expect(rows).toHaveCount(1);
@@ -48,7 +59,7 @@ test.describe("Danışman sayfası: bu danışmanla gelenler", () => {
     await expect(rows.first()).toContainText(pool.lastName);
 
     // Cross view: seminar page filtered to this consultant.
-    await page.goto(`/admin/consultants/${c.id}`);
+    await page.goto(`/admin/consultants/${c.id}?s=none`);
     await page.getByRole("row", { name: new RegExp(s1.title) }).getByRole("link", { name: /Seminer sayfasında/ }).click();
     await expect(page).toHaveURL(new RegExp(`/admin/seminars/${s1.id}\\?c=${c.id}`));
     await expect(page.locator("#kayitlar")).toContainText(c.name);
