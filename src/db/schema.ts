@@ -188,6 +188,8 @@ export const seminarConsultants = pgTable(
     inPool: boolean("in_pool").notNull().default(true),
     /** Max registrations (incl. own link) before pool skips this consultant. null = unlimited. */
     capacity: integer("capacity"),
+    /** Booking link for this consultant in this seminar only. Wins over consultants.booking_url. null = use the default. */
+    bookingUrl: text("booking_url"),
     lastPoolAssignedAt: timestamp("last_pool_assigned_at", { withTimezone: true }),
   },
   (t) => [primaryKey({ columns: [t.seminarId, t.consultantId] })],

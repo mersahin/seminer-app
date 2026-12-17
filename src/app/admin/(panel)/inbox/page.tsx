@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Pager } from "@/components/admin/ListTools";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { getTenant } from "@/lib/data";
@@ -180,15 +181,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/admin/inbo
         </form>
       </details>
 
-      {total > PAGE && (
-        <div className="flex items-center justify-between text-sm">
-          <span className="text-zinc-500">{total} konuşma</span>
-          <div className="flex gap-2">
-            {page > 1 && <Link className="btn-secondary px-3 py-1" href={href(page - 1)}>← Önceki</Link>}
-            {page * PAGE < total && <Link className="btn-secondary px-3 py-1" href={href(page + 1)}>Sonraki →</Link>}
-          </div>
-        </div>
-      )}
+      {total > 0 && <Pager page={page} total={total} pageSize={PAGE} href={href} noun="konuşma" always />}
     </div>
   );
 }

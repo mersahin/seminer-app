@@ -106,6 +106,13 @@
       "when": 1797455366600,
       "tag": "0014_invite_chain",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797494955897,
+      "tag": "0015_seminar_booking_url",
+      "breakpoints": true
     }
   ]
 }

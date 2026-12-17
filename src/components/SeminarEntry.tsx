@@ -8,6 +8,7 @@ import {
   afterRedirectFor,
   afterUrlFor,
   bookingUrlFor,
+  getSeminarBookingOverride,
   getConsultant,
   getConsultantByCode,
   getNextSeminar,
@@ -101,7 +102,7 @@ export async function SeminarEntry({ slug, code, auto = false, tag, fresh = fals
 
   if (decision.action === "booking" || decision.action === "after") {
     const owner = registered ? await getConsultant(reg!.consultantId) : refConsultant;
-    const url = bookingUrlFor(tenant, seminar, owner);
+    const url = bookingUrlFor(tenant, seminar, owner, await getSeminarBookingOverride(seminar.id, owner?.id));
     if (url) {
       await logClick({ ...base, consultantId: owner?.id ?? null, action: "booking" });
       redirect(url);

@@ -357,6 +357,62 @@ export async function updatePoolMemberAction(form: FormData) {
   revalidatePath(`/admin/seminars/${seminarId}`);
 }
 
+/** Accepts "calendly.com/x" too (adds https://). Returns { error } for anything that is not an http(s) link. */
+function bookingUrlInput(form: FormData): { url: string | null } | { error: string } {
+  let v = str(form, "bookingUrl");
+  if (!v) return { url: null };
+  if (!/^https?:\/\//i.test(v)) v = `https://${v}`;
+  if (!z.url({ protocol: /^https?$/ }).safeParse(v).success) return { error: "Geçerli bir link girin (https://…)" };
+  return { url: v };
+}
+
+/** Consultant's default booking link (used in every seminar without its own link). Inline edit on consultant screens. */
+export async function updateConsultantBookingAction(form: FormData) {
+  const me = await requireAdmin();
+  const tenant = await getTenant();
+  const consultantId = str(form, "consultantId");
+  const parsed = bookingUrlInput(form);
+  if ("error" in parsed) return parsed;
+  const db = getDb();
+  const updated = await db
+    .update(consultants)
+    .set({ bookingUrl: parsed.url })
+    .where(and(eq(consultants.id, consultantId), eq(consultants.tenantId, tenant.id), isNull(consultants.deletedAt)))
+    .returning({ id: consultants.id });
+  if (!updated.length) return { error: "Danışman bulunamadı" };
+  await audit({ actor: adminActor(me), action: "consultant.booking_update", entityType: "consultant", entityId: consultantId, details: { hasBookingUrl: !!parsed.url } });
+  revalidatePath("/admin/consultants");
+  revalidatePath(`/admin/consultants/${consultantId}`);
+  revalidatePath("/admin/seminars/[id]", "page");
+  return { ok: true };
+}
+
+/** Booking link for one consultant in one seminar only (empty = use the consultant's default). */
+export async function updateSeminarBookingAction(form: FormData) {
+  const me = await requireAdmin();
+  const tenant = await getTenant();
+  const seminarId = str(form, "seminarId");
+  const consultantId = str(form, "consultantId");
+  const parsed = bookingUrlInput(form);
+  if ("error" in parsed) return parsed;
+  const db = getDb();
+  const [ok] = await db
+    .select({ s: seminars.id, c: consultants.id })
+    .from(seminars)
+    .innerJoin(consultants, and(eq(consultants.id, consultantId), eq(consultants.tenantId, tenant.id)))
+    .where(and(eq(seminars.id, seminarId), eq(seminars.tenantId, tenant.id)))
+    .limit(1);
+  if (!ok) return { error: "Seminer veya danışman bulunamadı" };
+  await db
+    .insert(seminarConsultants)
+    .values({ seminarId, consultantId, bookingUrl: parsed.url })
+    .onConflictDoUpdate({ target: [seminarConsultants.seminarId, seminarConsultants.consultantId], set: { bookingUrl: parsed.url } });
+  await audit({ actor: adminActor(me), action: "seminar.booking_update", entityType: "seminar", entityId: seminarId, details: { consultantId, hasBookingUrl: !!parsed.url } });
+  revalidatePath(`/admin/seminars/${seminarId}`);
+  revalidatePath(`/admin/consultants/${consultantId}`);
+  return { ok: true };
+}
+
 export async function reassignRegistrationAction(form: FormData) {
   const me = await requireAdmin();
   const tenant = await getTenant();

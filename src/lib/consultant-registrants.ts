@@ -83,7 +83,8 @@ export async function consultantRegistrants(
   f: RegistrantFilter,
   timeZone: string,
   limit = 1000,
-): Promise<ConsultantRegistrant[]> {
+  offset = 0,
+): Promise<ConsultantRegistrant[] & { total?: number }> {
   const where: SQL[] = [sql`r.tenant_id = ${tenantId}`, sql`r.consultant_id = ${consultantId}`];
   if (f.seminarId) where.push(sql`r.seminar_id = ${f.seminarId}`);
   if (f.source === "own") where.push(sql`r.source = 'consultant_link'`);
@@ -103,7 +104,8 @@ export async function consultantRegistrants(
     select r.id, r.seminar_id, s.title, s.starts_at, r.source, r.first_name, r.last_name, r.email, r.phone,
       r.whatsapp_consent, r.created_at, j.joined_at, j.booked_at, r.invited_by_registration_id,
       (select i.first_name || ' ' || i.last_name from registrations i where i.id = r.invited_by_registration_id) inviter_name,
-      (select count(*)::int from registrations x where x.invited_by_registration_id = r.id and x.cancelled_at is null) invited_count
+      (select count(*)::int from registrations x where x.invited_by_registration_id = r.id and x.cancelled_at is null) invited_count,
+      count(*) over()::int total_rows
     from registrations r
     join seminars s on s.id = r.seminar_id
     left join lateral (
@@ -113,9 +115,9 @@ export async function consultantRegistrants(
     ) j on true
     where ${sql.join(where, sql` and `)}
     order by r.created_at desc
-    limit ${limit}
+    limit ${limit} offset ${offset}
   `);
-  return rows.map((r) => ({
+  const out: ConsultantRegistrant[] & { total?: number } = rows.map((r) => ({
     id: r.id as string,
     seminarId: r.seminar_id as string,
     seminarTitle: r.title as string,
@@ -133,6 +135,9 @@ export async function consultantRegistrants(
     inviterName: (r.inviter_name as string) ?? null,
     invitedCount: Number(r.invited_count ?? 0),
   }));
+  /** All rows matching the filter (not only this page); 0 when the page is empty. */
+  out.total = Number(rows[0]?.total_rows ?? 0);
+  return out;
 }
 
 /** One row per seminar the consultant took part in (assigned, had registrations or link views). */

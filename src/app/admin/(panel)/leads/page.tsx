@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Pager } from "@/components/admin/ListTools";
 import { asc, eq, isNull, and } from "drizzle-orm";
 import { getDb } from "@/db";
 import { consultants, seminars } from "@/db/schema";
@@ -171,14 +172,8 @@ export default async function LeadsPage({ searchParams }: PageProps<"/admin/lead
             )}
           </tbody>
         </table>
-        <div className="flex items-center justify-between gap-3 p-3 text-sm">
-          <span className="text-xs text-ink-soft">İzinler kişinin en son kaydındaki tercihidir. Tarihler Almanya saatiyle.</span>
-          <span className="flex items-center gap-2">
-            {page > 1 && <Link className="btn-secondary px-3 py-1" href={href(filter, page - 1)}>← Önceki</Link>}
-            <span>Sayfa {page} / {Math.max(1, Math.ceil(total / PAGE))} · {total} lead</span>
-            {page * PAGE < total && <Link className="btn-secondary px-3 py-1" href={href(filter, page + 1)}>Sonraki →</Link>}
-          </span>
-        </div>
+        <Pager page={page} total={total} pageSize={PAGE} href={(p) => href(filter, p)} noun="lead" always />
+        <p className="px-3 pb-3 text-xs text-ink-soft">İzinler kişinin en son kaydındaki tercihidir. Tarihler Almanya saatiyle.</p>
       </section>
     </div>
   );

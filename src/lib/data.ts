@@ -3,7 +3,8 @@ import { log } from "./log";
 import { connection } from "next/server";
 import { cache } from "react";
 import { getDb } from "@/db";
-import { consultants, linkClicks, seminars, tenants } from "@/db/schema";
+import { consultants, linkClicks, seminarConsultants, seminars, tenants } from "@/db/schema";
+import { resolveBooking } from "./booking";
 import { getEnv } from "./env";
 
 export type Tenant = typeof tenants.$inferSelect;
@@ -67,12 +68,30 @@ export async function getNextSeminar(tenantId: string, after: Date, excludeId: s
 
 /**
  * Always read at redirect time, so a booking link changed in the admin panel applies to every link already shared.
+ * Order: link set for this consultant in this seminar -> consultant's default -> seminar default -> tenant default.
  * Without a consultant (unassigned pool registrant, deleted consultant, general link) the seminar's
  * pool fallback (e.g. a coordinator's WhatsApp) wins over the default booking link.
  */
-export function bookingUrlFor(tenant: Tenant, seminar: Seminar, consultant: Consultant | null): string | null {
-  if (consultant) return consultant.bookingUrl || seminar.defaultBookingUrl || tenant.defaultBookingUrl || null;
-  return seminar.poolFallbackUrl || seminar.defaultBookingUrl || tenant.defaultBookingUrl || null;
+export function bookingUrlFor(tenant: Tenant, seminar: Seminar, consultant: Consultant | null, seminarOverride?: string | null): string | null {
+  return resolveBooking({
+    hasConsultant: !!consultant,
+    seminarOverride,
+    consultantDefault: consultant?.bookingUrl,
+    poolFallbackUrl: seminar.poolFallbackUrl,
+    seminarDefault: seminar.defaultBookingUrl,
+    tenantDefault: tenant.defaultBookingUrl,
+  }).url;
+}
+
+/** Booking link set for this consultant in this seminar only (null = none). */
+export async function getSeminarBookingOverride(seminarId: string, consultantId: string | null | undefined): Promise<string | null> {
+  if (!consultantId) return null;
+  const [row] = await getDb()
+    .select({ url: seminarConsultants.bookingUrl })
+    .from(seminarConsultants)
+    .where(and(eq(seminarConsultants.seminarId, seminarId), eq(seminarConsultants.consultantId, consultantId)))
+    .limit(1);
+  return row?.url ?? null;
 }
 
 /** Where every link goes once the post-seminar booking window is over (WhatsApp channel; stage-4 redirect wins, see afterRedirectFor). */
