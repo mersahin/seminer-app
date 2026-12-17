@@ -147,7 +147,7 @@ export default async function EditConsultant({ params, searchParams }: PageProps
                 <td className="p-3 text-right font-semibold">{s.total}</td>
                 <td className="p-3 text-right">{s.joined} <span className="text-zinc-500">({pct(s.joined, s.total)})</span></td>
                 <td className="p-3 text-right">{s.booked}</td>
-                <td className="min-w-[10rem] p-3">
+                <td className="p-3">
                   {deleted ? (
                     <span className="text-xs text-zinc-400">—</span>
                   ) : (

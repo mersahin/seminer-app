@@ -474,8 +474,8 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
                     </a>
                   )}
                 </td>
-                <td className="min-w-[11rem] p-3"><BookingLinkEdit consultantId={b.consultantId} seminarId={s.id} value={b.overrideUrl} emptyLabel="yok (varsayılan)" /></td>
-                <td className="min-w-[13rem] p-3"><BookingLinkEdit consultantId={b.consultantId} value={b.defaultUrl} emptyLabel="yok" /></td>
+                <td className="p-3"><BookingLinkEdit consultantId={b.consultantId} seminarId={s.id} value={b.overrideUrl} emptyLabel="yok (varsayılan)" /></td>
+                <td className="p-3"><BookingLinkEdit consultantId={b.consultantId} value={b.defaultUrl} emptyLabel="yok" /></td>
               </tr>
             ))}
             <tr className="border-t border-zinc-100 text-ink-soft">

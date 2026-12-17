@@ -107,7 +107,7 @@ export default async function ConsultantsPage({ searchParams }: PageProps<"/admi
                 </td>
                 <td className="p-3 font-mono">{c.code}</td>
                 <td className="p-3">{c.email || <span className="text-amber-700" title="Yeni katılımcı bildirimi gitmez">e-posta yok</span>}</td>
-                <td className="min-w-[13rem] p-3"><BookingLinkEdit consultantId={c.id} value={c.bookingUrl} emptyLabel="varsayılan" /></td>
+                <td className="p-3"><BookingLinkEdit consultantId={c.id} value={c.bookingUrl} emptyLabel="varsayılan" /></td>
                 <td className="p-3">{c.weight}</td>
                 <td className="p-3 text-right">{counts.get(c.id)?.total ?? 0}</td>
                 <td className="p-3">{c.active ? <span className="text-green-800">Aktif</span> : <span className="text-zinc-500">Pasif</span>}</td>

@@ -23,7 +23,7 @@ export function BookingLinkEdit({
   wide?: boolean;
 }) {
   return (
-    <span className="inline-flex max-w-full items-center gap-1" data-testid={seminarId ? "seminar-booking-edit" : "consultant-booking-edit"}>
+    <span className={`inline-flex max-w-full items-center gap-1 ${wide ? "" : "min-w-[9.5rem]"}`} data-testid={seminarId ? "seminar-booking-edit" : "consultant-booking-edit"}>
       <InlineEdit
         action={seminarId ? updateSeminarBookingAction : updateConsultantBookingAction}
         editLabel={seminarId ? "Bu seminere özel randevu linkini düzenle" : "Varsayılan randevu linkini düzenle"}
