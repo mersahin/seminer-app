@@ -1,0 +1,1 @@
+ALTER TABLE "seminar_consultants" ADD COLUMN "booking_url" text;

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Pager } from "@/components/admin/ListTools";
 import { and, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
 import { emailMessages, registrations, seminars } from "@/db/schema";
@@ -174,14 +175,7 @@ export default async function SentEmailsPage({ searchParams }: PageProps<"/admin
           </tbody>
         </table>
       </section>
-      {total > PAGE && (
-        <div className="flex items-center gap-3 text-sm">
-          {page > 1 && <Link className="btn-secondary px-3 py-1" href={href(page - 1)}>← Önceki</Link>}
-          <span>Sayfa {page} / {Math.ceil(total / PAGE)} · {total} e-posta</span>
-          {page * PAGE < total && <Link className="btn-secondary px-3 py-1" href={href(page + 1)}>Sonraki →</Link>}
-        </div>
-      )}
-      {total > 0 && total <= PAGE && <p className="text-sm text-zinc-500">{total} e-posta</p>}
+      {total > 0 && <Pager page={page} total={total} pageSize={PAGE} href={href} noun="e-posta" always />}
     </div>
   );
 }

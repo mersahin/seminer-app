@@ -41,7 +41,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
           </div>
         </div>
       )}
-      <main className="mx-auto max-w-7xl px-5 py-8">{children}</main>
+      <main className="admin-ui mx-auto max-w-7xl px-4 py-6 sm:px-5 sm:py-8">{children}</main>
     </div>
   );
 }

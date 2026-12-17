@@ -101,3 +101,17 @@ body {
   .reveal { opacity: 1; transform: none; }
   .draw-path { stroke-dashoffset: 0; }
 }
+
+/* ---------- admin: compact tables (unlayered, so it wins over the p-3 utilities on cells) ---------- */
+.admin-ui table th,
+.admin-ui table td {
+  padding: 0.4rem 0.6rem;
+}
+.admin-ui table thead th {
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.admin-ui table tbody tr:hover > td {
+  background-color: rgb(241 231 214 / 0.35);
+}

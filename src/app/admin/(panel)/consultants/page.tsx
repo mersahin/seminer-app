@@ -7,8 +7,28 @@ import { getDb } from "@/db";
 import { consultants, registrations, seminars } from "@/db/schema";
 import { getTenant } from "@/lib/data";
 import { phaseBoundaries } from "@/lib/phase";
+import { BookingLinkEdit } from "@/components/admin/BookingLinkEdit";
+import { PAGE_SIZE, Pager, parsePage, SummaryChips } from "@/components/admin/ListTools";
 
-export default async function ConsultantsPage() {
+type View = "" | "active" | "passive" | "nobooking" | "noemail";
+const VIEWS: View[] = ["", "active", "passive", "nobooking", "noemail"];
+
+export default async function ConsultantsPage({ searchParams }: PageProps<"/admin/consultants">) {
+  const sp = await searchParams;
+  const one = (k: string) => (Array.isArray(sp[k]) ? sp[k][0] : sp[k])?.trim() ?? "";
+  const q = one("q").slice(0, 100);
+  const view = (VIEWS.includes(one("f") as View) ? one("f") : "") as View;
+  const page = parsePage(sp.page);
+  const href = (o: { f?: View; q?: string; page?: number } = {}) => {
+    const u = new URLSearchParams();
+    const f = o.f ?? view;
+    const qq = o.q ?? q;
+    if (f) u.set("f", f);
+    if (qq) u.set("q", qq);
+    if (o.page && o.page > 1) u.set("page", String(o.page));
+    const str = u.toString();
+    return `/admin/consultants${str ? `?${str}` : ""}`;
+  };
   const tenant = await getTenant();
   const db = getDb();
   const [all, regCounts, seminarList] = await Promise.all([
@@ -30,21 +50,50 @@ export default async function ConsultantsPage() {
     if (openSeminars.has(r.seminarId)) c.open += Number(r.n);
     counts.set(r.consultantId, c);
   }
-  const list = all.filter((c) => !c.deletedAt);
+  const live = all.filter((c) => !c.deletedAt);
   const deleted = all.filter((c) => c.deletedAt);
+  const needle = q.toLocaleLowerCase("tr-TR");
+  const matchesQ = (c: (typeof all)[number]) =>
+    !needle || [c.name, c.code, c.email ?? "", c.phone ?? "", c.bookingUrl ?? ""].some((x) => x.toLocaleLowerCase("tr-TR").includes(needle));
+  const inView = (c: (typeof all)[number], v: View) =>
+    v === "active" ? c.active : v === "passive" ? !c.active : v === "nobooking" ? !c.bookingUrl : v === "noemail" ? !c.email : true;
+  const searched = live.filter(matchesQ);
+  const filtered = searched.filter((c) => inView(c, view));
+  const list = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const countOf = (v: View) => searched.filter((c) => inView(c, v)).length;
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">Danışmanlar</h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-bold">Danışmanlar</h1>
+        <a href="#yeni" className="btn-secondary ml-auto py-1.5 text-sm">+ Yeni danışman</a>
+      </div>
       <div className="card overflow-x-auto p-0">
+        <div className="flex flex-wrap items-center gap-2 p-3">
+          <SummaryChips
+            items={[
+              { label: "toplam", value: countOf(""), href: href({ f: "", page: 1 }), active: view === "" },
+              { label: "aktif", value: countOf("active"), href: href({ f: "active" }), active: view === "active", tone: "ok" },
+              { label: "pasif", value: countOf("passive"), href: href({ f: "passive" }), active: view === "passive" },
+              { label: "randevu linki yok", value: countOf("nobooking"), href: href({ f: "nobooking" }), active: view === "nobooking", tone: countOf("nobooking") ? "warn" : "default", title: "Bu danışmanların kişileri varsayılan randevu linkine gider" },
+              { label: "e-posta yok", value: countOf("noemail"), href: href({ f: "noemail" }), active: view === "noemail", tone: countOf("noemail") ? "warn" : "default", title: "Yeni katılımcı bildirimi gitmez" },
+            ]}
+          />
+          {/* GET form: the search lives in the URL, nothing typed is lost. */}
+          <form method="get" className="ml-auto flex gap-2">
+            {view && <input type="hidden" name="f" value={view} />}
+            <input name="q" defaultValue={q} placeholder="İsim, kod, e-posta, link…" className="input w-48 py-1.5 text-sm sm:w-64" />
+            <button className="btn-secondary py-1.5 text-sm">Ara</button>
+          </form>
+        </div>
         <table className="w-full text-sm">
           <thead className="bg-zinc-50 text-left text-zinc-500">
             <tr>
               <th className="p-3">Ad</th>
               <th className="p-3">Kod</th>
               <th className="p-3">E-posta</th>
-              <th className="p-3">Randevu linki</th>
-              <th className="p-3">Ağırlık</th>
+              <th className="p-3" title="Varsayılan randevu linki; seminere özel link danışman sayfasından veya seminer sayfasından girilir">Randevu linki</th>
+              <th className="p-3" title="Havuz ağırlığı">Ağ.</th>
               <th className="p-3 text-right">Kayıt</th>
               <th className="p-3">Durum</th>
               <th className="p-3"></th>
@@ -58,10 +107,10 @@ export default async function ConsultantsPage() {
                 </td>
                 <td className="p-3 font-mono">{c.code}</td>
                 <td className="p-3">{c.email || <span className="text-amber-700" title="Yeni katılımcı bildirimi gitmez">e-posta yok</span>}</td>
-                <td className="p-3 max-w-[240px] truncate">{c.bookingUrl ?? <span className="text-zinc-400">varsayılan</span>}</td>
+                <td className="min-w-[13rem] p-3"><BookingLinkEdit consultantId={c.id} value={c.bookingUrl} emptyLabel="varsayılan" /></td>
                 <td className="p-3">{c.weight}</td>
                 <td className="p-3 text-right">{counts.get(c.id)?.total ?? 0}</td>
-                <td className="p-3">{c.active ? "Aktif" : "Pasif"}</td>
+                <td className="p-3">{c.active ? <span className="text-green-800">Aktif</span> : <span className="text-zinc-500">Pasif</span>}</td>
                 <td className="p-3 text-right">
                   <DeleteConsultantButton
                     id={c.id}
@@ -73,12 +122,13 @@ export default async function ConsultantsPage() {
               </tr>
             ))}
             {list.length === 0 && (
-              <tr><td className="p-3 text-zinc-500" colSpan={8}>Henüz danışman yok.</td></tr>
+              <tr><td className="p-3 text-zinc-500" colSpan={8}>{live.length ? "Bu filtreye uyan danışman yok." : "Henüz danışman yok."}</td></tr>
             )}
           </tbody>
         </table>
+        <Pager page={page} total={filtered.length} href={(p) => href({ page: p })} noun="danışman" />
       </div>
-      <h2 className="text-lg font-semibold">Yeni danışman</h2>
+      <h2 id="yeni" className="text-lg font-semibold">Yeni danışman</h2>
       <ConsultantForm initial={{ name: "", code: "", email: "", phone: "", bookingUrl: "", weight: 1, active: true }} />
 
       {deleted.length > 0 && (

@@ -34,6 +34,9 @@ import { ChannelBreakdown } from "@/components/admin/charts/ChannelBreakdown";
 import { channelLabel } from "@/lib/channel";
 import { nextDayAtInZone, formatInZone } from "@/lib/time";
 import { phoneSearchDigits } from "@/lib/phone";
+import { BookingLinkEdit, BookingSourceBadge } from "@/components/admin/BookingLinkEdit";
+import { PAGE_SIZE, Pager, parsePage, SummaryChips } from "@/components/admin/ListTools";
+import { bookingSourceLabel, resolveBooking, type BookingSource } from "@/lib/booking";
 
 const phaseLabel = {
   before: "Kayıt açık (seminer öncesi)",
@@ -54,6 +57,9 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
   const cancelledOnly = f === "cancelled";
   const cRaw = (await searchParams).c;
   const cFilter = typeof cRaw === "string" && /^[0-9a-f-]{36}$/i.test(cRaw) ? cRaw : null;
+  const page = parsePage((await searchParams).page);
+  // Unassigned view is used for bulk assignment: bigger pages so "select all" covers more people at once.
+  const pageSize = unassignedOnly ? 200 : PAGE_SIZE;
   const tenant = await getTenant();
   const db = getDb();
   const [s] = await db.select().from(seminars).where(and(eq(seminars.id, id), eq(seminars.tenantId, tenant.id))).limit(1);
@@ -71,6 +77,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
         emailStatus: sql<string | null>`(select status from email_messages m where m.registration_id = ${registrations.id} order by m.created_at desc limit 1)`,
         inviterName: sql<string | null>`(select i.first_name || ' ' || i.last_name from registrations i where i.id = ${registrations.invitedByRegistrationId})`,
         invitedCount: sql<number>`(select count(*)::int from registrations x where x.invited_by_registration_id = ${registrations.id} and x.cancelled_at is null)`,
+        totalRows: sql<number>`count(*) over()::int`,
       })
       .from(registrations)
       .leftJoin(consultants, eq(consultants.id, registrations.consultantId))
@@ -89,7 +96,8 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
         ),
       )
       .orderBy(desc(registrations.createdAt))
-      .limit(1000),
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
     db.select({ id: consultants.id, name: consultants.name, deletedAt: consultants.deletedAt }).from(consultants).where(eq(consultants.tenantId, tenant.id)).orderBy(consultants.name),
     db
       .select({ n: sql<number>`count(*)::int` })
@@ -107,6 +115,44 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
   const waCount = Number(waRows[0]?.n ?? 0);
   const manual = s.distributionMode === "manual";
   const activeConsultants = allConsultants.filter((c) => !c.deletedAt);
+  const regsTotal = Number(regs[0]?.totalRows ?? 0);
+  const regHref = (o: { f?: string; page?: number } = {}) => {
+    const u = new URLSearchParams();
+    const ff = o.f ?? (typeof f === "string" ? f : "");
+    if (ff) u.set("f", ff);
+    if (cFilter) u.set("c", cFilter);
+    if (q) u.set("q", q);
+    if (o.page && o.page > 1) u.set("page", String(o.page));
+    const str = u.toString();
+    return `/admin/seminars/${s.id}${str ? `?${str}` : ""}#kayitlar`;
+  };
+
+  // Booking links per consultant of this seminar (own query after the Promise.all: Workers hang with >5 concurrent queries).
+  const bookingRows = await db
+    .select({
+      consultantId: consultants.id,
+      name: consultants.name,
+      email: consultants.email,
+      active: consultants.active,
+      defaultUrl: consultants.bookingUrl,
+      overrideUrl: seminarConsultants.bookingUrl,
+    })
+    .from(seminarConsultants)
+    .innerJoin(consultants, eq(consultants.id, seminarConsultants.consultantId))
+    .where(and(eq(seminarConsultants.seminarId, s.id), isNull(consultants.deletedAt)))
+    .orderBy(consultants.name);
+  const booking = bookingRows.map((r) => ({
+    ...r,
+    ...resolveBooking({
+      hasConsultant: true,
+      seminarOverride: r.overrideUrl,
+      consultantDefault: r.defaultUrl,
+      seminarDefault: s.defaultBookingUrl,
+      tenantDefault: tenant.defaultBookingUrl,
+    }),
+  }));
+  const poolBooking = resolveBooking({ hasConsultant: false, poolFallbackUrl: s.poolFallbackUrl, seminarDefault: s.defaultBookingUrl, tenantDefault: tenant.defaultBookingUrl });
+  const bookingCount = (src: BookingSource) => booking.filter((b) => b.source === src).length;
 
   const appUrl = getEnv().APP_URL;
   const defaultLink = `${appUrl}/s/${s.slug}`;
@@ -136,12 +182,8 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
     const now = new Date();
     if (b.endAt > now) {
       const env = getEnv();
-      const scRows = await db
-        .select({ name: consultants.name, bookingUrl: consultants.bookingUrl, email: consultants.email })
-        .from(seminarConsultants)
-        .innerJoin(consultants, eq(consultants.id, seminarConsultants.consultantId))
-        .where(and(eq(seminarConsultants.seminarId, s.id), isNull(consultants.deletedAt)))
-        .orderBy(consultants.name);
+      // A seminar-specific link counts as the consultant's link here.
+      const scRows = bookingRows.map((r) => ({ name: r.name, bookingUrl: r.overrideUrl || r.defaultUrl, email: r.email }));
       const [probRow] = await db.execute<{ n: number }>(sql`
         select count(*)::int as n from registrations r
         where r.seminar_id = ${s.id} and r.cancelled_at is null
@@ -325,10 +367,10 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
               <th className="p-3 text-right">Kendi kaydı</th>
               <th className="p-3 text-right">Havuzdan</th>
               <th className="p-3 text-right">Toplam</th>
-              <th className="p-3 text-right">Toplantı</th>
+              <th className="hidden p-3 text-right xl:table-cell">Toplantı</th>
               <th className="p-3 text-right" title="Toplantıya giren / kayıt">Katılım</th>
-              <th className="p-3 text-right">Randevu tıklama</th>
-              <th className="p-3 text-right" title="gönderildi / teslim / açıldı">E-posta</th>
+              <th className="p-3 text-right" title="Randevu tıklaması">Randevu tık.</th>
+              <th className="hidden p-3 text-right xl:table-cell" title="gönderildi / teslim / açıldı">E-posta</th>
               <th className="p-3">Havuz</th>
             </tr>
           </thead>
@@ -337,20 +379,20 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
               const link = c.code && !c.deleted ? `${appUrl}/s/${s.slug}/${c.code}` : null;
               return (
                 <tr key={c.consultantId ?? "none"} className="border-t border-zinc-100 align-middle">
-                  <td className="p-3 font-medium">
+                  <td className="p-3 font-medium whitespace-nowrap">
                     {c.consultantId ? (
                       <Link href={`/admin/consultants/${c.consultantId}?s=${s.id}#kayitlar`} className="text-blue-700 hover:underline" title="Danışman sayfasında bu seminerden gelenler">{c.name}</Link>
                     ) : (
                       <span className="text-zinc-400">Atanmamış</span>
                     )}
                     {c.consultantId && c.totalRegs > 0 && (
-                      <Link href={`/admin/seminars/${s.id}?c=${c.consultantId}#kayitlar`} className="ml-2 text-xs text-ink-soft hover:underline" title="Aşağıdaki listeyi bu danışmana göre filtrele">kayıtlar ↓</Link>
+                      <Link href={`/admin/seminars/${s.id}?c=${c.consultantId}#kayitlar`} className="block text-xs font-normal text-ink-soft hover:underline" title="Aşağıdaki listeyi bu danışmana göre filtrele">kayıtlar ↓</Link>
                     )}
                   </td>
                   <td className="p-3">
                     {link && (
                       <div className="flex items-center gap-2">
-                        <code className="max-w-[260px] truncate text-xs">{link}</code>
+                        <code className="max-w-[180px] truncate text-xs" title={link}>{link.replace(/^https?:\/\//, "")}</code>
                         <CopyButton value={link} className="rounded border border-zinc-300 px-2 py-1 text-xs hover:bg-zinc-100" />
                       </div>
                     )}
@@ -359,10 +401,10 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
                   <td className="p-3 text-right">{c.ownRegs}</td>
                   <td className="p-3 text-right">{c.poolRegs}</td>
                   <td className="p-3 text-right font-semibold">{c.totalRegs}</td>
-                  <td className="p-3 text-right">{c.meetingJoins}</td>
+                  <td className="hidden p-3 text-right xl:table-cell">{c.meetingJoins}</td>
                   <td className="p-3 text-right">{c.totalRegs ? `${Math.round((100 * c.meetingJoins) / c.totalRegs)}%` : "–"}</td>
                   <td className="p-3 text-right">{c.bookingClicks}</td>
-                  <td className="p-3 text-right whitespace-nowrap">{c.emailsSent} / {c.emailsDelivered} / {c.emailsOpened}</td>
+                  <td className="hidden p-3 text-right whitespace-nowrap xl:table-cell">{c.emailsSent} / {c.emailsDelivered} / {c.emailsOpened}</td>
                   <td className="p-3">
                     {c.consultantId && !c.deleted && (
                       <InlineEdit
@@ -392,31 +434,99 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
         </table>
       </section>
 
+      <section className="card overflow-x-auto p-0" id="randevu-linkleri" data-testid="seminar-booking-links">
+        <div className="flex flex-wrap items-center gap-3 p-4">
+          <h2 className="text-lg font-semibold">Randevu linkleri</h2>
+          <SummaryChips
+            items={[
+              { label: "bu seminere özel", value: bookingCount("seminar_consultant") },
+              { label: "danışman varsayılanı", value: bookingCount("consultant") },
+              { label: "genel/seminer varsayılanı", value: bookingCount("seminar") + bookingCount("tenant"), tone: bookingCount("seminar") + bookingCount("tenant") ? "warn" : "default" },
+              ...(bookingCount("none") ? [{ label: "link yok", value: bookingCount("none"), tone: "bad" as const }] : []),
+            ]}
+          />
+          <p className="w-full text-xs text-ink-soft">
+            45. dakikadan sonra herkes kendi danışmanının linkine gider. Sıra: bu seminere özel link → danışmanın varsayılan linki →
+            seminerin varsayılan linki → Ayarlar&apos;daki genel link. Kalem simgesiyle düzenle; boş bırakırsan bir sonraki geçerli olur.
+          </p>
+        </div>
+        <table className="w-full text-sm">
+          <thead className="bg-zinc-50 text-left text-zinc-500">
+            <tr>
+              <th className="p-3">Danışman</th>
+              <th className="p-3">Şu an geçerli</th>
+              <th className="p-3">Bu seminere özel</th>
+              <th className="p-3">Danışmanın varsayılanı</th>
+            </tr>
+          </thead>
+          <tbody>
+            {booking.map((b) => (
+              <tr key={b.consultantId} className="border-t border-zinc-100" data-consultant={b.consultantId}>
+                <td className="p-3 font-medium whitespace-nowrap">
+                  <Link href={`/admin/consultants/${b.consultantId}#randevu`} className="text-blue-700 hover:underline">{b.name}</Link>
+                  {!b.active && <span className="ml-1 text-xs text-zinc-500">(pasif)</span>}
+                </td>
+                <td className="p-3">
+                  <BookingSourceBadge source={b.source} label={bookingSourceLabel[b.source]} />
+                  {b.url && (
+                    <a href={b.url} target="_blank" rel="noreferrer" className="ml-2 inline-block max-w-[14rem] truncate align-bottom font-mono text-xs text-blue-700 hover:underline" title={b.url}>
+                      {b.url.replace(/^https?:\/\/(www\.)?/, "")}
+                    </a>
+                  )}
+                </td>
+                <td className="min-w-[11rem] p-3"><BookingLinkEdit consultantId={b.consultantId} seminarId={s.id} value={b.overrideUrl} emptyLabel="yok (varsayılan)" /></td>
+                <td className="min-w-[13rem] p-3"><BookingLinkEdit consultantId={b.consultantId} value={b.defaultUrl} emptyLabel="yok" /></td>
+              </tr>
+            ))}
+            <tr className="border-t border-zinc-100 text-ink-soft">
+              <td className="p-3 whitespace-nowrap">Atanmamış (havuz)</td>
+              <td className="p-3">
+                <BookingSourceBadge source={poolBooking.source} label={bookingSourceLabel[poolBooking.source]} />
+                {poolBooking.url && <span className="ml-2 inline-block max-w-[14rem] truncate align-bottom font-mono text-xs" title={poolBooking.url}>{poolBooking.url.replace(/^https?:\/\/(www\.)?/, "")}</span>}
+              </td>
+              <td className="p-3 text-xs" colSpan={2}>
+                Seminerin varsayılan linki ve havuz yedek linki <Link href={`/admin/seminars/${s.id}/edit`} className="text-blue-700 hover:underline">seminer ayarlarında</Link>.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
       <section className="card overflow-x-auto p-0">
         <div id="kayitlar" className="flex flex-wrap items-center gap-3 p-4">
-          <h2 className="text-lg font-semibold">Kayıtlar ({regs.length}{q || f || cFilter ? ` / filtre` : ""})</h2>
-          {cFilter && (
-            <span className="rounded bg-sand px-2 py-1 text-sm">
-              Danışman: <b>{allConsultants.find((x) => x.id === cFilter)?.name ?? "?"}</b>{" "}
-              <Link href={`/admin/seminars/${s.id}${f && typeof f === "string" ? `?f=${f}` : ""}#kayitlar`} className="ml-1 text-blue-700 hover:underline">× kaldır</Link>
-            </span>
-          )}
-          <div className="flex gap-1 text-sm">
-            <Link href={`/admin/seminars/${s.id}#kayitlar`} className={`rounded px-2 py-1 ${!unassignedOnly && !absentOnly && !cancelledOnly ? "bg-ink text-cream" : "hover:bg-zinc-100"}`}>Tümü</Link>
-            <Link href={`/admin/seminars/${s.id}?f=unassigned#kayitlar`} className={`rounded px-2 py-1 ${unassignedOnly ? "bg-ink text-cream" : "hover:bg-zinc-100"}`}>Atanmamış ({unassignedCount})</Link>
-            {(funnel.cancelled ?? 0) > 0 && (
-              <Link href={`/admin/seminars/${s.id}?f=cancelled#kayitlar`} className={`rounded px-2 py-1 ${cancelledOnly ? "bg-ink text-cream" : "hover:bg-zinc-100"}`}>İptal edenler ({funnel.cancelled})</Link>
-            )}
-            {phase !== "before" && (
-              <Link href={`/admin/seminars/${s.id}?f=absent#kayitlar`} className={`rounded px-2 py-1 ${absentOnly ? "bg-ink text-cream" : "hover:bg-zinc-100"}`}>Katılmayanlar</Link>
-            )}
-          </div>
-          <form className="ml-auto flex gap-2">
+          <h2 className="text-lg font-semibold">Kayıtlar</h2>
+          <SummaryChips
+            items={[
+              { label: "tümü", value: total, href: regHref({ f: "" }), active: !f },
+              { label: "atanmamış", value: unassignedCount, href: regHref({ f: "unassigned" }), active: unassignedOnly, tone: unassignedCount ? "warn" : "default" },
+              ...(phase !== "before"
+                ? [
+                    { label: "katıldı", value: funnel.joined, tone: "ok" as const },
+                    { label: "katılmadı", value: Math.max(0, total - funnel.joined), href: regHref({ f: "absent" }), active: absentOnly },
+                  ]
+                : []),
+              ...((funnel.cancelled ?? 0) > 0 ? [{ label: "iptal", value: funnel.cancelled ?? 0, href: regHref({ f: "cancelled" }), active: cancelledOnly }] : []),
+            ]}
+          />
+          {/* GET form: filters live in the URL, nothing typed is lost. */}
+          <form className="flex w-full flex-wrap gap-2 lg:ml-auto lg:w-auto" action={`/admin/seminars/${s.id}#kayitlar`}>
             {f && typeof f === "string" && <input type="hidden" name="f" value={f} />}
-            {cFilter && <input type="hidden" name="c" value={cFilter} />}
-            <input name="q" defaultValue={q} placeholder="İsim, e-posta, telefon, danışman…" className="input w-64 py-2 text-sm" />
-            <button className="btn-secondary py-2 text-sm">Ara</button>
+            <select name="c" defaultValue={cFilter ?? ""} aria-label="Danışmana göre filtrele" className="rounded-lg border border-zinc-300 px-2 py-1.5 text-sm">
+              <option value="">Tüm danışmanlar</option>
+              {allConsultants.filter((c) => !c.deletedAt || c.id === cFilter).map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+            <input name="q" defaultValue={q} placeholder="İsim, e-posta, telefon, danışman…" className="input min-w-0 flex-1 py-1.5 text-sm lg:w-64 lg:flex-none" />
+            <button className="btn-secondary py-1.5 text-sm">Ara</button>
+            {(q || f || cFilter) && <Link href={`/admin/seminars/${s.id}#kayitlar`} className="self-center text-sm text-blue-700 hover:underline">Temizle</Link>}
           </form>
+          {(q || f || cFilter) && (
+            <p className="w-full text-sm text-ink-soft" data-testid="filter-result">
+              Filtreye uyan: <b>{regsTotal}</b>
+              {cFilter && <> · Danışman: <b>{allConsultants.find((x) => x.id === cFilter)?.name ?? "?"}</b></>}
+            </p>
+          )}
         </div>
         <form id="bulk-assign" action={bulkAssignAction} className="flex flex-wrap items-center gap-2 border-t border-zinc-100 bg-sand/40 px-4 py-3 text-sm">
           <input type="hidden" name="seminarId" value={s.id} />
@@ -429,7 +539,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
             <option value="none">— Atamayı kaldır (havuza geri)</option>
           </select>
           <button className="btn py-1.5 text-sm">Ata</button>
-          <span className="text-xs text-ink-soft">Soldaki kutularla seç. Atanan kişinin randevu yönlendirmesi o danışmanın linkine gider.</span>
+          <span className="hidden text-xs text-ink-soft sm:inline">Soldaki kutularla seç. Atanan kişinin randevu yönlendirmesi o danışmanın linkine gider.</span>
         </form>
         <table className="w-full text-sm">
           <thead className="bg-zinc-50 text-left text-zinc-500">
@@ -439,8 +549,8 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
               <th className="p-3">İletişim</th>
               <th className="p-3">Danışman</th>
               <th className="p-3">Kaynak</th>
-              <th className="p-3">Tarih</th>
-              <th className="p-3">E-posta</th>
+              <th className="hidden p-3 md:table-cell">Tarih</th>
+              <th className="hidden p-3 md:table-cell">E-posta</th>
               <th className="p-3"></th>
             </tr>
           </thead>
@@ -505,8 +615,8 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
                     </span>
                   )}
                 </td>
-                <td className="p-3 whitespace-nowrap">{formatInZone(r.createdAt, tz)}</td>
-                <td className="p-3">{emailStatus ?? "—"}</td>
+                <td className="hidden p-3 whitespace-nowrap md:table-cell">{formatInZone(r.createdAt, tz)}</td>
+                <td className="hidden p-3 md:table-cell">{emailStatus ?? "—"}</td>
                 <td className="p-3 whitespace-nowrap">
                   <form action={resendEmailAction} className="inline">
                     <input type="hidden" name="registrationId" value={r.id} />
@@ -526,8 +636,12 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
                 </td>
               </tr>
             ))}
+            {regs.length === 0 && (
+              <tr><td className="p-3 text-zinc-500" colSpan={8}>{page > 1 ? <Link href={regHref({ page: 1 })} className="text-blue-700 hover:underline">Bu sayfa boş, ilk sayfaya dön</Link> : q || f || cFilter ? "Bu filtreye uyan kayıt yok." : "Henüz kayıt yok."}</td></tr>
+            )}
           </tbody>
         </table>
+        <Pager page={page} total={regsTotal} pageSize={pageSize} href={(p) => regHref({ page: p })} />
       </section>
     </div>
   );

@@ -6,21 +6,23 @@ import { ConsultantForm } from "@/components/admin/ConsultantForm";
 import { DeleteConsultantButton } from "@/components/admin/DeleteConsultantButton";
 import { RegistrantContactEdit, RegistrantNameEdit } from "@/components/admin/RegistrantEdit";
 import { getDb } from "@/db";
-import { consultants, registrations, seminars } from "@/db/schema";
+import { consultants, registrations, seminarConsultants, seminars } from "@/db/schema";
+import { BookingLinkEdit, BookingSourceBadge } from "@/components/admin/BookingLinkEdit";
+import { PAGE_SIZE, Pager, parsePage, SummaryChips } from "@/components/admin/ListTools";
+import { bookingSourceLabel, resolveBooking } from "@/lib/booking";
 import { getTenant } from "@/lib/data";
 import { consultantRegistrants, consultantSeminars, hasFilter, parseRegistrantFilter, type RegistrantFilter } from "@/lib/consultant-registrants";
 import { phaseBoundaries } from "@/lib/phase";
 
 /** Admin views are read in the base zone (Germany). */
 const TZ = "Europe/Berlin";
-const LIMIT = 1000;
 
 const short = (d: Date) =>
   new Intl.DateTimeFormat("tr-TR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(d);
 const dayOnly = (d: Date) => new Intl.DateTimeFormat("tr-TR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
 const pct = (a: number, b: number) => (b ? `${Math.round((100 * a) / b)}%` : "–");
 
-function qs(base: string, f: RegistrantFilter, over: Partial<RegistrantFilter> = {}) {
+function qs(base: string, f: RegistrantFilter, over: Partial<RegistrantFilter> = {}, page = 1) {
   const m = { ...f, ...over };
   const p = new URLSearchParams();
   if (m.seminarId) p.set("s", m.seminarId);
@@ -29,19 +31,22 @@ function qs(base: string, f: RegistrantFilter, over: Partial<RegistrantFilter> =
   if (m.to) p.set("to", m.to);
   if (m.attendance) p.set("att", m.attendance);
   if (m.q) p.set("q", m.q);
+  if (page > 1) p.set("page", String(page));
   const s = p.toString();
   return `${base}${s ? `?${s}` : ""}#kayitlar`;
 }
 
 export default async function EditConsultant({ params, searchParams }: PageProps<"/admin/consultants/[id]">) {
   const { id } = await params;
-  const filter = parseRegistrantFilter(await searchParams);
+  const sp = await searchParams;
+  const filter = parseRegistrantFilter(sp);
+  const page = parsePage(sp.page);
   const tenant = await getTenant();
   const db = getDb();
   const [c] = await db.select().from(consultants).where(and(eq(consultants.id, id), eq(consultants.tenantId, tenant.id))).limit(1);
   if (!c) notFound();
-  // Max 3 parallel queries here (Workers + Hyperdrive hang above ~5).
-  const [regsBySeminar, perSeminar, people] = await Promise.all([
+  // Max 4 parallel queries here (Workers + Hyperdrive hang above ~5).
+  const [regsBySeminar, perSeminar, people, overrides] = await Promise.all([
     db
       .select({ seminar: seminars, n: sql<number>`count(*)::int` })
       .from(registrations)
@@ -49,8 +54,16 @@ export default async function EditConsultant({ params, searchParams }: PageProps
       .where(eq(registrations.consultantId, c.id))
       .groupBy(seminars.id),
     consultantSeminars(db, tenant.id, c.id),
-    consultantRegistrants(db, tenant.id, c.id, filter, TZ, LIMIT),
+    consultantRegistrants(db, tenant.id, c.id, filter, TZ, PAGE_SIZE, (page - 1) * PAGE_SIZE),
+    db
+      .select({ seminarId: seminarConsultants.seminarId, url: seminarConsultants.bookingUrl })
+      .from(seminarConsultants)
+      .where(eq(seminarConsultants.consultantId, c.id)),
   ]);
+  const overrideBy = new Map(overrides.filter((o) => o.url).map((o) => [o.seminarId, o.url as string]));
+  const peopleTotal = people.total ?? people.length;
+  const fallback = resolveBooking({ hasConsultant: true, tenantDefault: tenant.defaultBookingUrl });
+  const effectiveDefault = c.bookingUrl ? { url: c.bookingUrl, source: "consultant" as const } : fallback;
   const now = new Date();
   const total = regsBySeminar.reduce((a, r) => a + Number(r.n), 0);
   const open = regsBySeminar.filter((r) => phaseBoundaries(r.seminar).endAt > now).reduce((a, r) => a + Number(r.n), 0);
@@ -78,7 +91,24 @@ export default async function EditConsultant({ params, searchParams }: PageProps
         </section>
       ) : null}
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      {!deleted && (
+        <section className="card space-y-3 border-terra/30" id="randevu" data-testid="booking-card">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-semibold">Randevu linki</h2>
+            <BookingSourceBadge source={effectiveDefault.source} label={c.bookingUrl ? "Danışmanın kendi linki" : bookingSourceLabel[effectiveDefault.source]} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-ink-soft">Varsayılan:</span>
+            <BookingLinkEdit consultantId={c.id} value={c.bookingUrl} wide emptyLabel={fallback.url ? `girilmemiş, genel link kullanılır (${fallback.url.replace(/^https?:\/\//, "")})` : "girilmemiş"} />
+          </div>
+          <p className="text-xs text-ink-soft">
+            Seminerin 45. dakikasından sonra bu danışmanın kişileri bu linke yönlenir. Bir seminerde farklı link gerekiyorsa aşağıdaki
+            &quot;Seminerlere göre&quot; tablosunda o seminere özel link gir; özel link varsa o geçerli olur.
+          </p>
+        </section>
+      )}
+
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <Stat label="Toplam kayıt" value={sum("total")} />
         <Stat label="Kendi linkinden" value={sum("own")} />
         <Stat label="Havuzdan atanan" value={sum("pool")} />
@@ -99,6 +129,7 @@ export default async function EditConsultant({ params, searchParams }: PageProps
               <th className="p-3 text-right">Toplam</th>
               <th className="p-3 text-right">Katıldı</th>
               <th className="p-3 text-right">Randevu tık.</th>
+              <th className="p-3" title="Boşsa danışmanın varsayılan linki kullanılır">Randevu linki (bu seminer)</th>
               <th className="p-3"></th>
             </tr>
           </thead>
@@ -116,13 +147,20 @@ export default async function EditConsultant({ params, searchParams }: PageProps
                 <td className="p-3 text-right font-semibold">{s.total}</td>
                 <td className="p-3 text-right">{s.joined} <span className="text-zinc-500">({pct(s.joined, s.total)})</span></td>
                 <td className="p-3 text-right">{s.booked}</td>
+                <td className="min-w-[10rem] p-3">
+                  {deleted ? (
+                    <span className="text-xs text-zinc-400">—</span>
+                  ) : (
+                    <BookingLinkEdit consultantId={c.id} seminarId={s.seminarId} value={overrideBy.get(s.seminarId) ?? null} emptyLabel="varsayılan" />
+                  )}
+                </td>
                 <td className="p-3 whitespace-nowrap text-right">
                   <Link href={`/admin/seminars/${s.seminarId}?c=${c.id}#kayitlar`} className="text-xs text-blue-700 hover:underline">Seminer sayfasında →</Link>
                 </td>
               </tr>
             ))}
             {perSeminar.length === 0 && (
-              <tr><td className="p-3 text-zinc-500" colSpan={9}>Henüz hiçbir seminerde kaydı yok.</td></tr>
+              <tr><td className="p-3 text-zinc-500" colSpan={10}>Henüz hiçbir seminerde kaydı yok.</td></tr>
             )}
           </tbody>
         </table>
@@ -130,9 +168,16 @@ export default async function EditConsultant({ params, searchParams }: PageProps
 
       <section className="card overflow-x-auto p-0">
         <div id="kayitlar" className="space-y-3 p-4">
-          <h2 className="text-lg font-semibold">
-            Bu danışmanla gelenler ({people.length >= LIMIT ? `ilk ${LIMIT}` : people.length}{filtered ? " / filtre" : ""})
-          </h2>
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-lg font-semibold">Bu danışmanla gelenler</h2>
+            <SummaryChips
+              items={[
+                { label: filtered ? "filtreye uyan" : "kayıt", value: peopleTotal, active: true },
+                { label: "katıldı", value: sum("joined"), href: qs(base, filter, { attendance: "joined" }), tone: "ok" },
+                { label: "randevu tık.", value: sum("booked"), href: qs(base, filter, { attendance: "booked" }) },
+              ]}
+            />
+          </div>
           {/* GET form: values live in the URL, so nothing typed is ever lost. */}
           <form method="get" action={`${base}#kayitlar`} className="flex flex-wrap items-end gap-2 text-sm">
             <label className="flex flex-col gap-1">
@@ -200,7 +245,7 @@ export default async function EditConsultant({ params, searchParams }: PageProps
                 </td>
                 <td className="p-3">
                   {r.source === "consultant_link" ? (
-                    <span className="rounded bg-[#c8553d]/15 px-1.5 py-0.5 text-xs font-semibold text-[#8a3324]">Kendi linki</span>
+                    <span className="whitespace-nowrap rounded bg-[#c8553d]/15 px-1.5 py-0.5 text-xs font-semibold text-[#8a3324]">Kendi linki</span>
                   ) : (
                     <span className="rounded bg-[#2a78b5]/15 px-1.5 py-0.5 text-xs font-semibold text-[#1d5683]" title={r.source === "admin" ? "Admin tarafından eklendi" : "Genel linkten geldi, bu danışmana atandı"}>
                       {r.source === "admin" ? "Admin" : "Havuz"}
@@ -227,6 +272,10 @@ export default async function EditConsultant({ params, searchParams }: PageProps
             )}
           </tbody>
         </table>
+        <Pager page={page} total={peopleTotal} href={(p) => qs(base, filter, {}, p)} />
+        {people.length === 0 && page > 1 && (
+          <p className="px-3 text-sm"><Link href={qs(base, filter)} className="text-blue-700 hover:underline">İlk sayfaya dön</Link></p>
+        )}
         <p className="p-3 text-xs text-ink-soft">Saatler Almanya saatiyle (Europe/Berlin). &quot;Toplantı&quot; ve &quot;Randevu tık.&quot; kişisel linkten ilk tıklama zamanıdır.</p>
       </section>
 
@@ -261,9 +310,9 @@ export default async function EditConsultant({ params, searchParams }: PageProps
 
 function Stat({ label, value, note }: { label: string; value: number; note?: string }) {
   return (
-    <div className="card">
+    <div className="card p-4">
       <div className="text-sm text-ink-soft">{label}</div>
-      <div className="font-display text-3xl tabular-nums">
+      <div className="font-display text-2xl tabular-nums sm:text-3xl">
         {value.toLocaleString("tr-TR")}
         {note && <span className="ml-2 text-base text-ink-soft">{note}</span>}
       </div>

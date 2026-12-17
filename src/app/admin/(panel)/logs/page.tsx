@@ -37,6 +37,8 @@ const LABELS: Record<string, string> = {
   "seminar.update": "Semineri güncelledi",
   "seminar.duplicate": "Semineri kopyaladı",
   "seminar.pool_update": "Havuz ayarını değiştirdi",
+  "seminar.booking_update": "Seminere özel randevu linkini değiştirdi",
+  "consultant.booking_update": "Danışmanın randevu linkini değiştirdi",
   "consultant.create": "Danışman ekledi",
   "consultant.update": "Danışmanı güncelledi",
   "consultant.delete": "Danışmanı sildi/arşivledi",

@@ -9,7 +9,7 @@ import { EntryCountdown } from "@/components/EntryCountdown";
 import { PublicShell } from "@/components/PublicShell";
 import { SeminarHeader } from "@/components/SeminarHeader";
 import { googleCalendarUrl, outlookCalendarUrl } from "@/lib/calendar";
-import { afterRedirectFor, afterUrlFor, bookingUrlFor, getConsultant, getTenant, logClick } from "@/lib/data";
+import { afterRedirectFor, afterUrlFor, bookingUrlFor, getConsultant, getSeminarBookingOverride, getTenant, logClick } from "@/lib/data";
 import { afterRedirectUrl } from "@/lib/after-redirect";
 import { fill, t } from "@/lib/i18n";
 import { calendarEventFor, getRegistrationByToken } from "@/lib/personal";
@@ -76,7 +76,8 @@ export default async function PersonalLinkPage({ params, searchParams }: PagePro
     }
   }
   if (decision.action === "booking" || decision.action === "after") {
-    const url = bookingUrlFor(tenant, s, await getConsultant(r.consultantId));
+    const owner = await getConsultant(r.consultantId);
+    const url = bookingUrlFor(tenant, s, owner, await getSeminarBookingOverride(s.id, owner?.id));
     if (url) {
       await logClick({ ...base, action: "booking" });
       redirect(url);
