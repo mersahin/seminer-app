@@ -21,5 +21,7 @@ for (const name of ["AUTH_SECRET", "CRON_SECRET", "BREVO_WEBHOOK_SECRET"]) {
 for (const name of ["DATABASE_URL", "BREVO_API_KEY", "EMAIL_FROM", "EMAIL_FROM_NAME"]) {
   if (process.env[name]) put(name, process.env[name]);
 }
-const appUrl = process.env.APP_URL || process.env.DEPLOYED_URL;
+// APP_URL: an explicit value wins; the deployed workers.dev URL is only a first-deploy
+// fallback and must never overwrite the live custom-domain URL already stored.
+const appUrl = process.env.APP_URL || (!existing.has("APP_URL") ? process.env.DEPLOYED_URL : "");
 if (appUrl) put("APP_URL", appUrl.replace(/\/$/, ""));
