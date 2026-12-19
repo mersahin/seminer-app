@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { tagBookingUrl } from "@/lib/calendly";
 import { detectChannel, firstParam } from "@/lib/channel";
 import { isPreviewBot } from "@/lib/bots";
 import { seminarMetadata } from "@/lib/seo";
@@ -80,7 +81,7 @@ export default async function PersonalLinkPage({ params, searchParams }: PagePro
     const url = bookingUrlFor(tenant, s, owner, await getSeminarBookingOverride(s.id, owner?.id));
     if (url) {
       await logClick({ ...base, action: "booking" });
-      redirect(url);
+      redirect(tagBookingUrl(url, r.id));
     }
   }
   // auto=1: the countdown page re-checking on its own, not a visitor click.
