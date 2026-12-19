@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { tagBookingUrl } from "@/lib/calendly";
 import { regCookieName } from "@/lib/cookies";
 import { getDb } from "@/db";
 import { registrations } from "@/db/schema";
@@ -106,7 +107,7 @@ export async function SeminarEntry({ slug, code, auto = false, tag, fresh = fals
     const url = bookingUrlFor(tenant, seminar, owner, await getSeminarBookingOverride(seminar.id, owner?.id));
     if (url) {
       await logClick({ ...base, consultantId: owner?.id ?? null, action: "booking" });
-      redirect(url);
+      redirect(tagBookingUrl(url, registered ? reg!.id : null));
     }
   }
 

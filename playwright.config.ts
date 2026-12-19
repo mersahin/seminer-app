@@ -16,6 +16,7 @@ const appEnv = {
   BREVO_API_URL: E2E.brevoURL,
   BREVO_WEBHOOK_SECRET: E2E.webhookSecret,
   SMTP2GO_WEBHOOK_SECRET: E2E.webhookSecret,
+  CALENDLY_WEBHOOK_SIGNING_KEY: E2E.calendlyKey,
   EMAIL_FROM: E2E.senderEmail,
   DEFAULT_TENANT_SLUG: "default",
 };
