@@ -24,6 +24,8 @@ export type AppEnv = {
   /** Plan limits (free: 1000 / 200). 0 = no limit. Near the limit mail goes via Brevo. */
   SMTP2GO_MONTHLY_LIMIT?: string;
   SMTP2GO_DAILY_LIMIT?: string;
+  /** Signing key of the Calendly webhook subscription (lib/calendly.ts). Unset = webhook off. */
+  CALENDLY_WEBHOOK_SIGNING_KEY?: string;
   TEST_ENV?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET?: string;
@@ -56,6 +58,7 @@ export function getEnv(): AppEnv {
     SMTP2GO_WEBHOOK_SECRET: pick("SMTP2GO_WEBHOOK_SECRET"),
     SMTP2GO_MONTHLY_LIMIT: pick("SMTP2GO_MONTHLY_LIMIT"),
     SMTP2GO_DAILY_LIMIT: pick("SMTP2GO_DAILY_LIMIT"),
+    CALENDLY_WEBHOOK_SIGNING_KEY: pick("CALENDLY_WEBHOOK_SIGNING_KEY"),
     TEST_ENV: pick("TEST_ENV"),
     TURNSTILE_SITE_KEY: pick("TURNSTILE_SITE_KEY"),
     TURNSTILE_SECRET: pick("TURNSTILE_SECRET"),

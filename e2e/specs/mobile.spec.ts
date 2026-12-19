@@ -15,6 +15,20 @@ test.describe("Mobil (Pixel 7)", () => {
     await waitForEmails(email, 1, "confirmation");
   });
 
+  test("kayıt sayfasında alttaki sabit düğme forma götürür, formda kaybolur", async ({ page }) => {
+    const c = await createConsultant();
+    const s = await createSeminar({ consultantIds: [c.id], title: "Almanya'da Ev Almak: Kredi, Vergi ve Kira Getirisi Semineri" });
+    await page.setViewportSize({ width: 360, height: 640 }); // small phone: the form starts below the fold
+    await page.goto(`/s/${s.slug}/${c.code}`);
+    const cta = page.getByTestId("sticky-register");
+    await expect(cta).toBeVisible();
+    await expect(cta).toBeInViewport();
+    await cta.click();
+    await expect(page.locator("#firstName")).toBeInViewport();
+    await expect(page.locator("#firstName")).toBeFocused();
+    await expect(cta).not.toBeInViewport();
+  });
+
   test("geri sayım sayfası telefonda düzgün görünür", async ({ page }) => {
     const s = await createSeminar({ startsInMin: 2 * 24 * 60 });
     const r = await insertRegistration(s.id);

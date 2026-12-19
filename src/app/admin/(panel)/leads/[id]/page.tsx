@@ -34,6 +34,9 @@ const AUDIT: Record<string, string> = {
   "registration.restore": "İptal geri alındı",
   "registration.duplicate": "Aynı seminere tekrar kaydolmayı denedi",
   "email.preferences": "E-posta tercihlerini değiştirdi",
+  "booking.created": "Calendly'de randevu aldı",
+  "booking.canceled": "Calendly randevusunu iptal etti",
+  "booking.rescheduled": "Calendly randevusunu başka saate aldı",
 };
 const UNSUB: Record<string, string> = { reminders: "hatırlatmalar", followup: "seminer sonrası e-postalar", updates: "haberler / iletişim", all: "tüm e-postalar" };
 
@@ -67,7 +70,7 @@ export default async function LeadPage({ params }: PageProps<"/admin/leads/[id]"
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="card space-y-1 text-sm">
           <h2 className="mb-1 font-semibold">İletişim</h2>
-          <div className="break-all">{latest.email}</div>
+          <div className="[overflow-wrap:anywhere]">{latest.email}</div>
           <div>{latest.phone ? formatPhone(latest.phone) : <span className="text-zinc-400">telefon yok</span>}</div>
           {names.length > 1 && <div className="text-xs text-zinc-500">Kullandığı diğer isimler: {names.slice(0, -1).join(", ")}</div>}
           {emails.length > 1 && <div className="text-xs text-zinc-500">Yazım farkları: {emails.join(", ")}</div>}
@@ -169,7 +172,15 @@ export default async function LeadPage({ params }: PageProps<"/admin/leads/[id]"
                 </td>
                 <td className="p-3 whitespace-nowrap">{when(r.createdAt)}</td>
                 <td className="p-3 whitespace-nowrap">{r.joinedAt ? <span className="text-green-800">✓ {when(r.joinedAt)}</span> : <span className="text-zinc-400">—</span>}</td>
-                <td className="p-3 whitespace-nowrap">{r.bookedAt ? <span className="text-green-800">✓ {when(r.bookedAt)}</span> : <span className="text-zinc-400">—</span>}</td>
+                <td className="p-3 whitespace-nowrap">
+                  {r.bookedAt ? <span className="text-green-800">✓ {when(r.bookedAt)}</span> : <span className="text-zinc-400">—</span>}
+                  {r.appointmentBookedAt && (
+                    <div className={`mt-1 text-xs ${r.appointmentCancelledAt ? "text-red-800" : "font-semibold text-green-800"}`} data-testid="lead-appointment">
+                      {r.appointmentCancelledAt ? "Randevu iptal" : "Randevu alındı"}
+                      {r.appointmentStartsAt ? `: ${when(r.appointmentStartsAt)}` : ""}
+                    </div>
+                  )}
+                </td>
                 <td className="p-3">
                   <div className="font-medium"><RegistrantNameEdit r={r} /></div>
                   <RegistrantContactEdit r={r} />
