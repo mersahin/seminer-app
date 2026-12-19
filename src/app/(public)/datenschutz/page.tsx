@@ -76,10 +76,6 @@ export default async function Datenschutz() {
           Wir speichern dazu nur den Zeitpunkt der Buchung, die Terminzeit und gegebenenfalls die Stornierung bei Ihrer Anmeldung.
         </p>
         <p>
-          Wenn wir Sie nach dem Seminar kontaktieren, halten wir intern fest, wie der Stand ist (z. B. „Gespräch geführt“, Wiedervorlagedatum) und notieren
-          kurz das Besprochene. Diese Notizen sieht nur unser Team; sie werden zusammen mit Ihrer letzten Anmeldung gelöscht (Art. 6 Abs. 1 lit. b und f DSGVO).
-        </p>
-        <p>
           Nach Ablauf der Terminbuchungsphase (in der Regel etwa 30 Stunden nach Seminarende) können Ihre Links stattdessen zu einem WhatsApp-Chat mit unserem Büro weiterleiten.
           WhatsApp öffnet sich dann mit einer vorausgefüllten Nachricht, die das Seminar, Ihren Berater und gegebenenfalls Ihren Namen und Ihren
           persönlichen Code nennt, damit wir Ihre Anfrage zuordnen können. Die Nachricht wird nur verschickt, wenn Sie sie selbst absenden.

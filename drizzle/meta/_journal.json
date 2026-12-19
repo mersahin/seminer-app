@@ -120,13 +120,6 @@
       "when": 1797679530294,
       "tag": "0016_calendly_appointment",
       "breakpoints": true
-    },
-    {
-      "idx": 17,
-      "version": "7",
-      "when": 1797680544254,
-      "tag": "0017_lead_followup",
-      "breakpoints": true
     }
   ]
 }
