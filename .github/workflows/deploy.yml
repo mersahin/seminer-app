@@ -50,6 +50,7 @@ jobs:
         id: deploy
         if: steps.cf.outputs.ok == 'true'
         run: |
+          set -o pipefail
           npx opennextjs-cloudflare deploy 2>&1 | tee deploy.log
           url=$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' deploy.log | head -1 || true)
           echo "url=$url" >> "$GITHUB_OUTPUT"
@@ -69,3 +70,14 @@ jobs:
           sleep 5
           curl -s -o /dev/null -w "login page: %{http_code}\n" "${{ steps.deploy.outputs.url }}/admin/login"
           curl -s "${{ steps.deploy.outputs.url }}/api/health" || true
+      - name: Live health check
+        if: steps.cf.outputs.ok == 'true'
+        run: |
+          want="${GITHUB_SHA::7}"
+          for i in $(seq 1 12); do
+            h=$(curl -s "https://seminer.almanyada-emlak.com/api/health?t=$i" || true)
+            echo "$h"
+            if echo "$h" | grep -q "\"ok\":true" && echo "$h" | grep -q "\"version\":\"$want"; then echo "live is $want"; exit 0; fi
+            sleep 10
+          done
+          echo "::error::live site does not report version $want or is unhealthy"; exit 1

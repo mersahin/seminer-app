@@ -32,7 +32,7 @@
     {
       "binding": "HYPERDRIVE",
       "id": "a2c4793ca7cb4c97861004eff74b00ed",
-      "localConnectionString": "postgres://postgres@127.0.0.1:5432/seminer"
+      "localConnectionString": "postgres://postgres:postgres@127.0.0.1:5432/seminer"
     }
   ],
   // APP_URL, AUTH_SECRET, DATABASE_URL, CRON_SECRET, BREVO_* are Worker secrets (set by the deploy workflow).
@@ -51,7 +51,7 @@
         {
           "binding": "HYPERDRIVE",
           "id": "8295cda0813441768380e3f81d027a96",
-          "localConnectionString": "postgres://postgres@127.0.0.1:5432/seminer_test"
+          "localConnectionString": "postgres://postgres:postgres@127.0.0.1:5432/seminer_test"
         }
       ],
       "triggers": { "crons": [] },
