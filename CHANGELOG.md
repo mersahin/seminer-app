@@ -4,6 +4,7 @@ Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
 ## 2026-12-19
 
+- **Güvenlik güncellemesi**: Next.js 16.5.0'dan 16.5.3'e yükseltildi. Next.js ekibinin 15 Aralık güvenlik duyurusundaki açıkları (Server Action yönlendirmelerinde bilgi sızması, akışlı API uçlarında ve görsel optimizasyonunda hizmet dışı bırakma, link ön yüklemesinde XSS) kapatır. Cloudflare derleyicisi (OpenNext) de 1.21'e güncellendi. Görünen bir değişiklik yok.
 - **Telefonda sağa sola kayma kalmadı**: tüm sayfalar 320, 360, 390, 768 ve 1024 px genişlikte tek tek tarandı. Düzeltilenler: küçük telefonlarda (320 px) admin üst çubuğu 12 px taşıyordu, firma adı artık kısalıyor ve **Menü** düğmesi ekranda kalıyor. **Leadler** sayfasında uzun danışman/seminer adlı filtre kutuları sayfayı 30–100 px genişletiyordu; lead sayfasında uzun e-posta adresleri tüm kartları ekran dışına itiyordu; gelen kutusundaki arama ve dosya seçme alanı küçük ekrana sığmıyordu. Leadler'in özet sayıları telefonda ikişerli dizildi. Formlardaki iki sütunlu düzenler telefonda uzun içerikle artık genişlemiyor. **iPhone/iPad'de yakınlaşma kayması**: 16 px'ten küçük yazılı bir alana dokunulunca Safari sayfayı büyütüyor ve ekran yana kayıyordu (özellikle admin filtre kutularında); telefon ve tablette tüm form alanları artık 16 px. Uzun linkler ve e-postalar her yerde satır kırıyor. Otomatik test artık 34 sayfayı hem 320 hem 360 px'te kontrol ediyor.
 
 ## 2026-12-17
