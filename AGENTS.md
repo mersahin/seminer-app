@@ -1,3 +1,9 @@
+# Read CLAUDE.md first
+
+Two Claude accounts work on this repo in parallel. The coordination protocol
+(claiming issues, migrations, deploy log #80) and the project rules are in
+[`CLAUDE.md`](./CLAUDE.md). Follow them before any change.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
