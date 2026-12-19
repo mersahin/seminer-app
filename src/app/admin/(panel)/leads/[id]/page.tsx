@@ -8,6 +8,8 @@ import { effectiveSteps, type ReminderStep } from "@/lib/reminders";
 import { formatPhone } from "@/lib/phone";
 import { RegistrantContactEdit, RegistrantNameEdit } from "@/components/admin/RegistrantEdit";
 import { ConsentBadges, SourceBadge } from "@/components/admin/LeadBadges";
+import { LeadFollowupCard } from "@/components/admin/LeadFollowupCard";
+import { berlinToday, followupStatusLabel, getFollowup, isFollowupStatus } from "@/lib/lead-followup";
 
 export const metadata = { title: "Lead" };
 
@@ -35,6 +37,8 @@ const AUDIT: Record<string, string> = {
   "registration.duplicate": "Aynı seminere tekrar kaydolmayı denedi",
   "email.preferences": "E-posta tercihlerini değiştirdi",
   "booking.created": "Calendly'de randevu aldı",
+  "lead.note": "Ekipten not eklendi",
+  "lead.followup": "Takip durumu güncellendi",
   "booking.canceled": "Calendly randevusunu iptal etti",
   "booking.rescheduled": "Calendly randevusunu başka saate aldı",
 };
@@ -49,6 +53,7 @@ export default async function LeadPage({ params }: PageProps<"/admin/leads/[id]"
   const tenant = await getTenant();
   const lead = await getLead(getDb(), tenant.id, id);
   if (!lead || lead.registrations.length === 0) notFound();
+  const { followup, notes } = await getFollowup(getDb(), tenant.id, lead.emailNormalized);
   const regs = lead.registrations;
   const latest = regs[regs.length - 1];
   const first = regs[0];
@@ -104,6 +109,14 @@ export default async function LeadPage({ params }: PageProps<"/admin/leads/[id]"
           {regs.some((r) => r.cancelledAt) && <div className="text-red-800">{regs.filter((r) => r.cancelledAt).length} kayıt iptal</div>}
         </div>
       </section>
+
+      <LeadFollowupCard
+        registrationId={id}
+        status={followup.status}
+        followUpOn={followup.followUpOn}
+        today={berlinToday()}
+        notes={notes.map((n) => ({ id: n.id, body: n.body, author: n.author, when: when(n.createdAt) }))}
+      />
 
       {lead.samePhone.length > 0 && (
         <section className="card border border-amber-200 text-sm" data-testid="lead-same-phone">
@@ -249,6 +262,7 @@ function EventText({ e, reg, steps }: { e: LeadEvent; reg?: LeadRegistration; st
       const d = e.details ?? {};
       let extra = "";
       if (e.type === "registration.cancel" || e.type === "registration.restore") extra = d.source === "calendar" ? " (takvim cevabıyla)" : e.refId ? ` (${e.refId})` : "";
+      else if (e.type === "lead.followup") extra = `: ${isFollowupStatus(d.status) ? followupStatusLabel[d.status] : ""}${typeof d.followUpOn === "string" ? `, tekrar ara ${d.followUpOn.split("-").reverse().join(".")}` : ""}${e.refId ? ` (${e.refId})` : ""}`;
       else if (e.type === "email.preferences") extra = Array.isArray(d.unsubscribed) && d.unsubscribed.length ? `: çıktı → ${(d.unsubscribed as string[]).map((u) => UNSUB[u] ?? u).join(", ")}` : ": tekrar abone oldu";
       else if (e.type === "registration.update" && Array.isArray(d.changed)) extra = ` (${(d.changed as string[]).join(", ")})${e.refId ? ` · ${e.refId}` : ""}`;
       else if (e.refId) extra = ` (${e.refId})`;

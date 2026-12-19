@@ -3,6 +3,7 @@ import {
   type AnyPgColumn,
   bigserial,
   boolean,
+  date,
   index,
   integer,
   jsonb,
@@ -399,3 +400,38 @@ export const opsState = pgTable("ops_state", {
   value: jsonb("value").$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Follow-up of a lead (one per e-mail address, like the Leadler list): where the team stands with this
+ * person and when to contact them next. Removed by the retention cron once no registration of the
+ * address is left (lib/lead-followup.ts).
+ */
+export const leadFollowups = pgTable(
+  "lead_followups",
+  {
+    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    emailNormalized: text("email_normalized").notNull(),
+    status: text("status").$type<"new" | "contacted" | "unreachable" | "appointment" | "customer" | "not_interested">().notNull().default("new"),
+    /** Day to contact the lead again (Berlin calendar day); null = nothing planned. */
+    followUpOn: date("follow_up_on", { mode: "string" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid("updated_by").references(() => adminUsers.id, { onDelete: "set null" }),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.emailNormalized] }), index("lead_followups_due_idx").on(t.tenantId, t.followUpOn)],
+);
+
+/** Internal notes on a lead (calls, WhatsApp chats, what was agreed). Never shown to the lead. */
+export const leadNotes = pgTable(
+  "lead_notes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    emailNormalized: text("email_normalized").notNull(),
+    body: text("body").notNull(),
+    adminId: uuid("admin_id").references(() => adminUsers.id, { onDelete: "set null" }),
+    /** Author e-mail at the time of writing (kept if the admin account is removed). */
+    authorLabel: text("author_label"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("lead_notes_lead_idx").on(t.tenantId, t.emailNormalized, t.createdAt)],
+);
