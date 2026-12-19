@@ -2,6 +2,10 @@
 
 Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
+## 2026-12-19
+
+- **Güvenlik güncellemesi**: Next.js 16.5.0'dan 16.5.3'e yükseltildi. Next.js ekibinin 15 Aralık güvenlik duyurusundaki açıkları (Server Action yönlendirmelerinde bilgi sızması, akışlı API uçlarında ve görsel optimizasyonunda hizmet dışı bırakma, link ön yüklemesinde XSS) kapatır. Cloudflare derleyicisi (OpenNext) de 1.21'e güncellendi. Görünen bir değişiklik yok.
+
 ## 2026-12-17
 
 - **Danışman sayfasında kayıtlar seminere göre**: "Seminerlere göre" tablosu ile "Bu danışmanla gelenler" listesi birleşti (**Seminerler ve gelenler**). Bir seminere tıklayınca o seminere bu danışmanla kayıt olanlar hemen altında açılır, tekrar tıklayınca kapanır; açılışta sıradaki (en yakın) seminer açık gelir. Kayıt zamanı o seminere kayıt zamanıdır; aynı kişi başka bir seminere de kaydolduysa o seminerin altında ayrıca görünür. Açık seminerde özet sayılar (kayıt, katıldı, katılmadı, randevu tık.), filtreler ve sayfalama var. Eski tek liste "Tüm seminerler tek listede" linkiyle duruyor.
