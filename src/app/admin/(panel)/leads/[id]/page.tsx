@@ -8,8 +8,6 @@ import { effectiveSteps, type ReminderStep } from "@/lib/reminders";
 import { formatPhone } from "@/lib/phone";
 import { RegistrantContactEdit, RegistrantNameEdit } from "@/components/admin/RegistrantEdit";
 import { ConsentBadges, SourceBadge } from "@/components/admin/LeadBadges";
-import { LeadFollowupCard } from "@/components/admin/LeadFollowupCard";
-import { berlinToday, followupStatusLabel, getFollowup, isFollowupStatus } from "@/lib/lead-followup";
 
 export const metadata = { title: "Lead" };
 
@@ -36,11 +34,6 @@ const AUDIT: Record<string, string> = {
   "registration.restore": "İptal geri alındı",
   "registration.duplicate": "Aynı seminere tekrar kaydolmayı denedi",
   "email.preferences": "E-posta tercihlerini değiştirdi",
-  "booking.created": "Calendly'de randevu aldı",
-  "lead.note": "Ekipten not eklendi",
-  "lead.followup": "Takip durumu güncellendi",
-  "booking.canceled": "Calendly randevusunu iptal etti",
-  "booking.rescheduled": "Calendly randevusunu başka saate aldı",
 };
 const UNSUB: Record<string, string> = { reminders: "hatırlatmalar", followup: "seminer sonrası e-postalar", updates: "haberler / iletişim", all: "tüm e-postalar" };
 
@@ -53,7 +46,6 @@ export default async function LeadPage({ params }: PageProps<"/admin/leads/[id]"
   const tenant = await getTenant();
   const lead = await getLead(getDb(), tenant.id, id);
   if (!lead || lead.registrations.length === 0) notFound();
-  const { followup, notes } = await getFollowup(getDb(), tenant.id, lead.emailNormalized);
   const regs = lead.registrations;
   const latest = regs[regs.length - 1];
   const first = regs[0];
@@ -75,7 +67,7 @@ export default async function LeadPage({ params }: PageProps<"/admin/leads/[id]"
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="card space-y-1 text-sm">
           <h2 className="mb-1 font-semibold">İletişim</h2>
-          <div className="[overflow-wrap:anywhere]">{latest.email}</div>
+          <div className="break-all">{latest.email}</div>
           <div>{latest.phone ? formatPhone(latest.phone) : <span className="text-zinc-400">telefon yok</span>}</div>
           {names.length > 1 && <div className="text-xs text-zinc-500">Kullandığı diğer isimler: {names.slice(0, -1).join(", ")}</div>}
           {emails.length > 1 && <div className="text-xs text-zinc-500">Yazım farkları: {emails.join(", ")}</div>}
@@ -109,14 +101,6 @@ export default async function LeadPage({ params }: PageProps<"/admin/leads/[id]"
           {regs.some((r) => r.cancelledAt) && <div className="text-red-800">{regs.filter((r) => r.cancelledAt).length} kayıt iptal</div>}
         </div>
       </section>
-
-      <LeadFollowupCard
-        registrationId={id}
-        status={followup.status}
-        followUpOn={followup.followUpOn}
-        today={berlinToday()}
-        notes={notes.map((n) => ({ id: n.id, body: n.body, author: n.author, when: when(n.createdAt) }))}
-      />
 
       {lead.samePhone.length > 0 && (
         <section className="card border border-amber-200 text-sm" data-testid="lead-same-phone">
@@ -185,15 +169,7 @@ export default async function LeadPage({ params }: PageProps<"/admin/leads/[id]"
                 </td>
                 <td className="p-3 whitespace-nowrap">{when(r.createdAt)}</td>
                 <td className="p-3 whitespace-nowrap">{r.joinedAt ? <span className="text-green-800">✓ {when(r.joinedAt)}</span> : <span className="text-zinc-400">—</span>}</td>
-                <td className="p-3 whitespace-nowrap">
-                  {r.bookedAt ? <span className="text-green-800">✓ {when(r.bookedAt)}</span> : <span className="text-zinc-400">—</span>}
-                  {r.appointmentBookedAt && (
-                    <div className={`mt-1 text-xs ${r.appointmentCancelledAt ? "text-red-800" : "font-semibold text-green-800"}`} data-testid="lead-appointment">
-                      {r.appointmentCancelledAt ? "Randevu iptal" : "Randevu alındı"}
-                      {r.appointmentStartsAt ? `: ${when(r.appointmentStartsAt)}` : ""}
-                    </div>
-                  )}
-                </td>
+                <td className="p-3 whitespace-nowrap">{r.bookedAt ? <span className="text-green-800">✓ {when(r.bookedAt)}</span> : <span className="text-zinc-400">—</span>}</td>
                 <td className="p-3">
                   <div className="font-medium"><RegistrantNameEdit r={r} /></div>
                   <RegistrantContactEdit r={r} />
@@ -262,7 +238,6 @@ function EventText({ e, reg, steps }: { e: LeadEvent; reg?: LeadRegistration; st
       const d = e.details ?? {};
       let extra = "";
       if (e.type === "registration.cancel" || e.type === "registration.restore") extra = d.source === "calendar" ? " (takvim cevabıyla)" : e.refId ? ` (${e.refId})` : "";
-      else if (e.type === "lead.followup") extra = `: ${isFollowupStatus(d.status) ? followupStatusLabel[d.status] : ""}${typeof d.followUpOn === "string" ? `, tekrar ara ${d.followUpOn.split("-").reverse().join(".")}` : ""}${e.refId ? ` (${e.refId})` : ""}`;
       else if (e.type === "email.preferences") extra = Array.isArray(d.unsubscribed) && d.unsubscribed.length ? `: çıktı → ${(d.unsubscribed as string[]).map((u) => UNSUB[u] ?? u).join(", ")}` : ": tekrar abone oldu";
       else if (e.type === "registration.update" && Array.isArray(d.changed)) extra = ` (${(d.changed as string[]).join(", ")})${e.refId ? ` · ${e.refId}` : ""}`;
       else if (e.refId) extra = ` (${e.refId})`;

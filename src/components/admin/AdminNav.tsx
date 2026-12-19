@@ -174,7 +174,7 @@ export function AdminNav({
       {/* Section tabs (desktop and mobile) */}
       {tabs.length > 1 && (
         <div className="border-t border-white/10 bg-ink-soft/40">
-          <nav aria-label={`${current?.label} menüsü`} className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-5 text-sm max-sm:[mask-image:linear-gradient(to_right,black_85%,transparent)]">
+          <nav aria-label={`${current?.label} menüsü`} className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-5 text-sm">
             {tabs.map((t) => {
               const on = t.active(pathname);
               return (

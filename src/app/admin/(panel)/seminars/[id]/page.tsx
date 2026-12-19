@@ -224,8 +224,6 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
   const restored = (await searchParams).restored === "1";
   const deleted = s.status === "deleted";
   const totalClicks = funnel.clicks ?? 0;
-  // Real bookings come from the Calendly webhook; show the tile once it is set up or has data.
-  const showAppointments = Boolean(getEnv().CALENDLY_WEBHOOK_SIGNING_KEY) || (funnel.appointments ?? 0) > 0;
 
   return (
     <div className="space-y-8">
@@ -251,7 +249,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
             <span className="ml-2 text-zinc-600">Şu an: {phaseLabel[phase]}</span>
           </p>
         </div>
-        <div className="actions-compact flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2">
           <Link href={`/admin/seminars/${s.id}/edit`} className="btn-secondary">Düzenle</Link>
           <a href={`/admin/seminars/${s.id}/export`} className="btn-secondary">CSV indir</a>
           <Link href={`/admin/seminars/${s.id}/whatsapp`} className="btn-secondary">WhatsApp listesi ({waCount})</Link>
@@ -270,12 +268,11 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
 
       {readiness.length > 0 && <ReadinessCard checks={readiness} />}
 
-      <section className={`grid grid-cols-2 gap-3 sm:gap-4 ${showAppointments ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Toplam kayıt" value={total} note={funnel.cancelled ? `+ ${funnel.cancelled} iptal (sayılmadı)` : undefined} />
         <Stat label="Danışman linkinden" value={stats.reduce((a, x) => a + x.ownRegs, 0)} />
         <Stat label="Havuzdan dağıtılan" value={stats.reduce((a, x) => a + x.poolRegs, 0)} />
         <Stat label="Toplantıya katılan" value={funnel.joined} />
-        {showAppointments && <Stat label="Randevu alan" value={funnel.appointments ?? 0} note={`Calendly · linke tıklayan: ${funnel.booked}`} />}
       </section>
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -301,9 +298,9 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
         <p>
           Randevu yönlendirmesi biter: <b>{formatInZone(b.afterAt, tz)}</b>{" "}
           {describeAfterRedirect(afterRedirectFor(tenant, s)) ? (
-            <>(sonrasında tüm linkler 4. kademeye gider: <span className="[overflow-wrap:anywhere]">{describeAfterRedirect(afterRedirectFor(tenant, s))}</span>{s.afterRedirect ? "" : ", Ayarlar'daki genel değer"})</>
+            <>(sonrasında tüm linkler 4. kademeye gider: <span className="break-all">{describeAfterRedirect(afterRedirectFor(tenant, s))}</span>{s.afterRedirect ? "" : ", Ayarlar'daki genel değer"})</>
           ) : afterUrlFor(tenant, s) ? (
-            <>(sonrasında tüm linkler WhatsApp kanalına gider: <span className="[overflow-wrap:anywhere]">{afterUrlFor(tenant, s)}</span>)</>
+            <>(sonrasında tüm linkler WhatsApp kanalına gider: <span className="break-all">{afterUrlFor(tenant, s)}</span>)</>
           ) : (
             <span className="text-amber-700">(WhatsApp kanalı girilmemiş: danışman linkleri bir sonraki seminere, yoksa randevu linkine gider)</span>
           )}
@@ -564,11 +561,6 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
                 <td className="p-3 font-medium">
                   <RegistrantNameEdit r={r} />
                   {joined && <span className="ml-1 rounded bg-sage/20 px-1 text-[10px] font-semibold text-ink" title="Toplantıya girdi">katıldı</span>}
-                  {r.appointmentBookedAt && !r.appointmentCancelledAt && (
-                    <span className="ml-1 rounded bg-green-100 px-1 text-[10px] font-semibold text-green-800" title={r.appointmentStartsAt ? `Randevu: ${formatInZone(r.appointmentStartsAt, tz)}` : "Calendly'de randevu aldı"} data-testid="appointment-badge">
-                      randevu aldı
-                    </span>
-                  )}
                   {r.cancelledAt && (
                     <span
                       className="ml-1 rounded bg-red-100 px-1 text-[10px] font-semibold text-red-800"

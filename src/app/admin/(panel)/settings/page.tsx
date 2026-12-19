@@ -40,7 +40,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <li key={c.id + c.label} className="flex gap-2">
               <span>{c.ok ? (c.warn ? "🟡" : "✅") : "❌"}</span>
               <span>
-                <b>{c.label}:</b> <span className="[overflow-wrap:anywhere]">{c.detail}</span>
+                <b>{c.label}:</b> <span className="break-all">{c.detail}</span>
               </span>
             </li>
           ))}

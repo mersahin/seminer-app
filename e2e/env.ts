@@ -16,7 +16,6 @@ export const E2E = {
   cronSecret: "e2e-cron-secret",
   brevoKey: "e2e-brevo-key",
   webhookSecret: "e2e-webhook-secret",
-  calendlyKey: "e2e-calendly-signing-key",
   admin: { email: "admin@e2e.test", password: "e2e-admin-password-123" },
   brand: "Almanya'da Emlak",
   senderEmail: "seminer@almanyada-emlak.test",

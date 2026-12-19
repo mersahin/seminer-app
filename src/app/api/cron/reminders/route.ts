@@ -1,5 +1,4 @@
 import { and, eq, gt, isNull, lt, lte, sql } from "drizzle-orm";
-import { purgeOrphanFollowups } from "@/lib/lead-followup";
 import { getDb } from "@/db";
 import { registrations, seminars } from "@/db/schema";
 import { getTenant } from "@/lib/data";
@@ -148,8 +147,7 @@ export async function GET(req: Request) {
     select (select count(*)::int from old_regs) regs, (select count(*)::int from old_clicks) clicks, (select count(*)::int from old_audit) audit,
            (select count(*)::int from old_inbox) inbox
   `);
-  const leadPurged = await purgeOrphanFollowups(db);
-  const summary = { ...result, purged: { ...purged[0], ...leadPurged } };
+  const summary = { ...result, purged: purged[0] };
   await setState(db, "cron.reminders", summary);
   const p = purged[0] as { regs: number; clicks: number; audit: number; inbox: number };
   if (Object.values(result).some((n) => n > 0) || p.regs || p.clicks || p.audit || p.inbox) {

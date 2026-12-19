@@ -163,7 +163,7 @@ export async function tenantDaily(db: DB, tenantId: string, timeZone: string, da
   return fillDays(rows, from.toISOString().slice(0, 10), today);
 }
 
-export type Funnel = { views: number; regs: number; /** Cancelled registrations (not in regs). */ cancelled?: number; joined: number; booked: number; /** Appointments actually booked (Calendly webhook), not cancelled. */ appointments?: number; /** All link clicks (any action). */ clicks?: number };
+export type Funnel = { views: number; regs: number; /** Cancelled registrations (not in regs). */ cancelled?: number; joined: number; booked: number; /** All link clicks (any action). */ clicks?: number };
 
 export async function seminarFunnel(db: DB, seminarId: string): Promise<Funnel> {
   const [r] = await db.execute<Record<string, unknown>>(sql`
@@ -173,10 +173,9 @@ export async function seminarFunnel(db: DB, seminarId: string): Promise<Funnel> 
       (select count(*) from registrations where seminar_id = ${seminarId} and cancelled_at is not null) cancelled,
       (select count(distinct coalesce(registration_id::text, id::text)) from link_clicks where seminar_id = ${seminarId} and action = 'meeting') joined,
       (select count(distinct coalesce(registration_id::text, id::text)) from link_clicks where seminar_id = ${seminarId} and action = 'booking') booked,
-      (select count(*) from registrations where seminar_id = ${seminarId} and cancelled_at is null and appointment_booked_at is not null and appointment_cancelled_at is null) appointments,
       (select count(*) from link_clicks where seminar_id = ${seminarId}) clicks
   `);
-  return { views: num(r?.views), regs: num(r?.regs), cancelled: num(r?.cancelled), joined: num(r?.joined), booked: num(r?.booked), appointments: num(r?.appointments), clicks: num(r?.clicks) };
+  return { views: num(r?.views), regs: num(r?.regs), cancelled: num(r?.cancelled), joined: num(r?.joined), booked: num(r?.booked), clicks: num(r?.clicks) };
 }
 
 export type ConsultantDayPoint = { day: string; clicks: number; regs: number };

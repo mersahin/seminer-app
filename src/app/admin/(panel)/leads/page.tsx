@@ -7,8 +7,6 @@ import { getTenant } from "@/lib/data";
 import { hasLeadFilter, leadStats, listLeads, parseLeadFilter, type LeadFilter } from "@/lib/leads";
 import { formatPhone } from "@/lib/phone";
 import { ConsentBadges, SourceBadge } from "@/components/admin/LeadBadges";
-import { berlinToday } from "@/lib/lead-followup";
-import { FOLLOWUP_STATUSES, followupStatusLabel } from "@/lib/lead-followup-status";
 
 export const metadata = { title: "Leadler" };
 
@@ -24,8 +22,6 @@ function href(f: LeadFilter, page = 1) {
   if (f.repeat) p.set("repeat", "1");
   if (f.consultantId) p.set("c", f.consultantId);
   if (f.seminarId) p.set("s", f.seminarId);
-  if (f.status) p.set("st", f.status);
-  if (f.due) p.set("due", "1");
   if (page > 1) p.set("page", String(page));
   const s = p.toString();
   return `/admin/leads${s ? `?${s}` : ""}`;
@@ -55,7 +51,6 @@ export default async function LeadsPage({ searchParams }: PageProps<"/admin/lead
     .where(eq(seminars.tenantId, tenant.id))
     .orderBy(asc(seminars.startsAt));
   const filtered = hasLeadFilter(filter);
-  const today = berlinToday();
 
   return (
     <div className="space-y-5">
@@ -66,13 +61,12 @@ export default async function LeadsPage({ searchParams }: PageProps<"/admin/lead
         </p>
       </div>
 
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat label="Toplam lead" value={stats.total} />
         <Stat label="İletişim izni var" value={stats.contact} note={pct(stats.contact, stats.total)} href={href({ consent: "contact" })} />
         <Stat label="WhatsApp izni" value={stats.whatsapp} note={pct(stats.whatsapp, stats.total)} href={href({ consent: "whatsapp" })} />
         <Stat label="Birden çok seminer" value={stats.repeat} href={href({ repeat: true })} />
         <Stat label="En az bir toplantıya girdi" value={stats.joined} note={pct(stats.joined, stats.total)} href={href({ attendance: "joined" })} />
-        <Stat label="Aranacak (bugün ve geçmiş)" value={stats.due} href={href({ due: true })} />
       </section>
 
       <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
@@ -122,19 +116,6 @@ export default async function LeadsPage({ searchParams }: PageProps<"/admin/lead
             ))}
           </select>
         </label>
-        <label className="flex min-w-0 max-w-full flex-col gap-1">
-          <span className="text-xs text-ink-soft">Takip</span>
-          <select name="st" defaultValue={filter.status ?? ""} className="max-w-full rounded border border-zinc-300 px-2 py-1.5">
-            <option value="">Hepsi</option>
-            {FOLLOWUP_STATUSES.map((st) => (
-              <option key={st} value={st}>{followupStatusLabel[st]}</option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-1.5 pb-1.5">
-          <input type="checkbox" name="due" value="1" defaultChecked={!!filter.due} />
-          <span>Aranacaklar</span>
-        </label>
         <label className="flex items-center gap-1.5 pb-1.5">
           <input type="checkbox" name="repeat" value="1" defaultChecked={!!filter.repeat} />
           <span>Birden çok seminer</span>
@@ -153,7 +134,6 @@ export default async function LeadsPage({ searchParams }: PageProps<"/admin/lead
               <th className="p-3 text-right">Katıldı</th>
               <th className="p-3">Son kayıt</th>
               <th className="p-3">İzinler</th>
-              <th className="p-3">Takip</th>
             </tr>
           </thead>
           <tbody>
@@ -185,19 +165,10 @@ export default async function LeadsPage({ searchParams }: PageProps<"/admin/lead
                 <td className="p-3">
                   <ConsentBadges contact={r.contactConsent} email={r.marketingConsent} whatsapp={r.whatsappConsent} unsubscribed={r.unsubscribed} />
                 </td>
-                <td className="p-3" data-testid="lead-followup-cell">
-                  {r.followupStatus !== "new" && <div className="whitespace-nowrap">{followupStatusLabel[r.followupStatus]}</div>}
-                  {r.followUpOn && (
-                    <div className={`whitespace-nowrap text-xs ${r.followUpOn <= today ? "font-semibold text-amber-800" : "text-zinc-500"}`}>
-                      ara: {r.followUpOn.split("-").reverse().join(".")}
-                    </div>
-                  )}
-                  {r.followupStatus === "new" && !r.followUpOn && <span className="text-zinc-400">—</span>}
-                </td>
               </tr>
             ))}
             {rows.length === 0 && (
-              <tr><td colSpan={7} className="p-3 text-zinc-500">{filtered ? "Bu filtreye uyan lead yok." : "Henüz kayıt yok."}</td></tr>
+              <tr><td colSpan={6} className="p-3 text-zinc-500">{filtered ? "Bu filtreye uyan lead yok." : "Henüz kayıt yok."}</td></tr>
             )}
           </tbody>
         </table>

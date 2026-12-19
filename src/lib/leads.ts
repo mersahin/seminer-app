@@ -1,7 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { DB } from "@/db";
-import { berlinToday } from "./lead-followup";
-import { isFollowupStatus, type FollowupStatus } from "./lead-followup-status";
 import { phoneSearchDigits } from "./phone";
 
 /**
@@ -21,10 +19,6 @@ export type LeadFilter = {
   repeat?: boolean;
   consultantId?: string;
   seminarId?: string;
-  /** Follow-up status (lead_followups); "new" also matches leads without a follow-up row. */
-  status?: FollowupStatus;
-  /** Follow-up day is today or past. */
-  due?: boolean;
 };
 
 export type LeadRow = {
@@ -49,11 +43,9 @@ export type LeadRow = {
   marketingConsent: boolean;
   whatsappConsent: boolean;
   unsubscribed: string[];
-  followupStatus: FollowupStatus;
-  followUpOn: string | null;
 };
 
-export type LeadStats = { total: number; contact: number; whatsapp: number; repeat: number; joined: number; due: number };
+export type LeadStats = { total: number; contact: number; whatsapp: number; repeat: number; joined: number };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (s: string | undefined | null): s is string => !!s && UUID.test(s);
@@ -76,8 +68,6 @@ export function parseLeadFilter(sp: Record<string, string | string[] | undefined
     repeat: one("repeat") === "1" || undefined,
     consultantId: isUuid(c) ? c : undefined,
     seminarId: isUuid(s) ? s : undefined,
-    status: isFollowupStatus(one("st")) ? (one("st") as FollowupStatus) : undefined,
-    due: one("due") === "1" || undefined,
   };
 }
 
@@ -102,8 +92,6 @@ function whereFor(f: LeadFilter): SQL[] {
   if (f.repeat) where.push(sql`agg.n > 1`);
   if (f.consultantId) where.push(sql`exists (select 1 from b x where x.email_normalized = agg.email_normalized and x.consultant_id = ${f.consultantId})`);
   if (f.seminarId) where.push(sql`exists (select 1 from b x where x.email_normalized = agg.email_normalized and x.seminar_id = ${f.seminarId})`);
-  if (f.status) where.push(f.status === "new" ? sql`coalesce(fu.status, 'new') = 'new'` : sql`fu.status = ${f.status}`);
-  if (f.due) where.push(sql`fu.follow_up_on <= ${berlinToday()}::date`);
   return where;
 }
 
@@ -121,14 +109,13 @@ export async function listLeads(
     select agg.*, l.id last_id, l.first_name, l.last_name, l.email, l.phone, l.title last_title, l.cname last_cname,
       l.contact_consent, l.marketing_consent, l.whatsapp_consent,
       f.source first_source, f.cname first_cname, f.title first_title,
-      p.unsubscribed, fu.status fu_status, fu.follow_up_on::text fu_on, count(*) over () total_n
+      p.unsubscribed, count(*) over () total_n
     from agg
     join b l on l.email_normalized = agg.email_normalized and l.rn_last = 1
     join b f on f.email_normalized = agg.email_normalized and f.rn_first = 1
     left join email_preferences p on p.tenant_id = ${tenantId} and p.email_normalized = agg.email_normalized
-    left join lead_followups fu on fu.tenant_id = ${tenantId} and fu.email_normalized = agg.email_normalized
     ${where.length ? sql`where ${sql.join(where, sql` and `)}` : sql``}
-    order by ${f.due ? sql`fu.follow_up_on asc,` : sql``} agg.last_at desc, l.id
+    order by agg.last_at desc, l.id
     limit ${pageSize} offset ${(Math.max(1, page) - 1) * pageSize}
   `);
   return {
@@ -154,8 +141,6 @@ export async function listLeads(
       marketingConsent: Boolean(r.marketing_consent),
       whatsappConsent: Boolean(r.whatsapp_consent),
       unsubscribed: (r.unsubscribed as string[]) ?? [],
-      followupStatus: isFollowupStatus(r.fu_status) ? r.fu_status : "new",
-      followUpOn: (r.fu_on as string) ?? null,
     })),
   };
 }
@@ -202,12 +187,10 @@ export async function leadStats(db: DB, tenantId: string): Promise<LeadStats> {
       count(*) filter (where l.contact_consent) contact,
       count(*) filter (where l.whatsapp_consent) whatsapp,
       count(*) filter (where agg.n > 1) repeat,
-      count(*) filter (where agg.joined_n > 0) joined,
-      count(*) filter (where fu.follow_up_on <= ${berlinToday()}::date) due
+      count(*) filter (where agg.joined_n > 0) joined
     from agg join b l on l.email_normalized = agg.email_normalized and l.rn_last = 1
-    left join lead_followups fu on fu.tenant_id = ${tenantId} and fu.email_normalized = agg.email_normalized
   `);
-  return { total: num(r?.total), contact: num(r?.contact), whatsapp: num(r?.whatsapp), repeat: num(r?.repeat), joined: num(r?.joined), due: num(r?.due) };
+  return { total: num(r?.total), contact: num(r?.contact), whatsapp: num(r?.whatsapp), repeat: num(r?.repeat), joined: num(r?.joined) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -238,10 +221,6 @@ export type LeadRegistration = {
   createdAt: Date;
   joinedAt: Date | null;
   bookedAt: Date | null;
-  /** Calendly webhook: appointment actually booked / its time / cancelled. */
-  appointmentBookedAt: Date | null;
-  appointmentStartsAt: Date | null;
-  appointmentCancelledAt: Date | null;
   /** Invite chain (lib/invite.ts): who brought this registration, and whom it brought. */
   invitedBy: { id: string; name: string } | null;
   invitees: { id: string; name: string; cancelled: boolean }[];
@@ -324,9 +303,6 @@ export async function getLead(db: DB, tenantId: string, registrationId: string):
     createdAt: new Date(r.created_at as string),
     joinedAt: date(r.joined_at),
     bookedAt: date(r.booked_at),
-    appointmentBookedAt: date(r.appointment_booked_at),
-    appointmentStartsAt: date(r.appointment_starts_at),
-    appointmentCancelledAt: date(r.appointment_cancelled_at),
     invitedBy: r.invited_by_registration_id ? { id: r.invited_by_registration_id as string, name: (r.inviter_name as string) ?? "silinmiş kayıt" } : null,
     invitees: (typeof r.invitees === "string" ? JSON.parse(r.invitees) : (r.invitees ?? [])) as LeadRegistration["invitees"],
   }));

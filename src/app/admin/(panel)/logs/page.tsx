@@ -158,7 +158,7 @@ export default async function LogsPage({ searchParams }: PageProps<"/admin/logs"
                   </td>
                   <td className="max-w-md p-3 text-xs text-zinc-600">
                     {Object.entries(r.details).map(([k, v]) => (
-                      <div key={k} className="[overflow-wrap:anywhere]">
+                      <div key={k} className="break-all">
                         <span className="text-zinc-400">{k}:</span> {typeof v === "object" ? JSON.stringify(v) : String(v)}
                       </div>
                     ))}
