@@ -105,7 +105,7 @@ export default async function PersonalLinkPage({ params, searchParams }: PagePro
   const newRegHref = open ? (inviteCode ? `/d/${inviteCode}?new=1` : `/s/${s.slug}${owner ? `/${owner.code}` : ""}?new=1`) : null;
   return (
     <PublicShell locale={s.locale} wide>
-      <div className="grid gap-10 lg:grid-cols-[1fr_1fr] lg:items-start">
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_1fr] lg:items-start">
         <div className="space-y-6">
           <ClearFormDrafts prefix="reg:" kind="session" />
           {!bot && <LiveSeminarWatch query={`j=${r.token}`} version={seminarVersion(s)} reloadTo={`/j/${r.token}?auto=1`} />}

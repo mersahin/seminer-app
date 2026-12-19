@@ -61,7 +61,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/admin/lead
         </p>
       </div>
 
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat label="Toplam lead" value={stats.total} />
         <Stat label="İletişim izni var" value={stats.contact} note={pct(stats.contact, stats.total)} href={href({ consent: "contact" })} />
         <Stat label="WhatsApp izni" value={stats.whatsapp} note={pct(stats.whatsapp, stats.total)} href={href({ consent: "whatsapp" })} />
@@ -75,13 +75,13 @@ export default async function LeadsPage({ searchParams }: PageProps<"/admin/lead
 
       {/* GET form: values live in the URL, nothing typed is lost. */}
       <form method="get" action="/admin/leads" className="card flex flex-wrap items-end gap-2 text-sm">
-        <label className="flex flex-col gap-1">
+        <label className="flex min-w-0 max-w-full flex-col gap-1">
           <span className="text-xs text-ink-soft">Ara</span>
           <input name="q" defaultValue={filter.q ?? ""} placeholder="İsim, e-posta, telefon…" className="input w-56 py-1.5 text-sm" />
         </label>
-        <label className="flex flex-col gap-1">
+        <label className="flex min-w-0 max-w-full flex-col gap-1">
           <span className="text-xs text-ink-soft">İzin</span>
-          <select name="consent" defaultValue={filter.consent ?? ""} className="rounded border border-zinc-300 px-2 py-1.5">
+          <select name="consent" defaultValue={filter.consent ?? ""} className="max-w-full rounded border border-zinc-300 px-2 py-1.5">
             <option value="">Hepsi</option>
             <option value="contact">İletişim izni var</option>
             <option value="email">E-posta izni var</option>
@@ -89,27 +89,27 @@ export default async function LeadsPage({ searchParams }: PageProps<"/admin/lead
             <option value="none">İsteğe bağlı izin yok</option>
           </select>
         </label>
-        <label className="flex flex-col gap-1">
+        <label className="flex min-w-0 max-w-full flex-col gap-1">
           <span className="text-xs text-ink-soft">Katılım</span>
-          <select name="att" defaultValue={filter.attendance ?? ""} className="rounded border border-zinc-300 px-2 py-1.5">
+          <select name="att" defaultValue={filter.attendance ?? ""} className="max-w-full rounded border border-zinc-300 px-2 py-1.5">
             <option value="">Hepsi</option>
             <option value="joined">Toplantıya girdi</option>
             <option value="absent">Hiç girmedi</option>
             <option value="booked">Randevu linkine tıkladı</option>
           </select>
         </label>
-        <label className="flex flex-col gap-1">
+        <label className="flex min-w-0 max-w-full flex-col gap-1">
           <span className="text-xs text-ink-soft">Danışman</span>
-          <select name="c" defaultValue={filter.consultantId ?? ""} className="rounded border border-zinc-300 px-2 py-1.5">
+          <select name="c" defaultValue={filter.consultantId ?? ""} className="max-w-full rounded border border-zinc-300 px-2 py-1.5">
             <option value="">Hepsi</option>
             {cons.map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1">
+        <label className="flex min-w-0 max-w-full flex-col gap-1">
           <span className="text-xs text-ink-soft">Seminer</span>
-          <select name="s" defaultValue={filter.seminarId ?? ""} className="max-w-64 rounded border border-zinc-300 px-2 py-1.5">
+          <select name="s" defaultValue={filter.seminarId ?? ""} className="max-w-full rounded border sm:max-w-64 border-zinc-300 px-2 py-1.5">
             <option value="">Hepsi</option>
             {sems.map((s) => (
               <option key={s.id} value={s.id}>{s.title} ({day(s.startsAt)})</option>

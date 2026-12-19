@@ -79,10 +79,10 @@ export function AdminNav({
   return (
     <header className="bg-ink text-cream">
       <div className="mx-auto flex max-w-7xl items-center gap-2 px-5 py-2.5 text-sm">
-        <Link href="/admin" className="mr-3 flex shrink-0 items-center gap-2 whitespace-nowrap">
-          <BrandMark className="h-7 w-7" />
-          <span className="font-display text-base font-semibold">{tenantName}</span>
-          <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-cream/70">Admin</span>
+        <Link href="/admin" className="mr-3 flex min-w-0 items-center gap-2 whitespace-nowrap">
+          <BrandMark className="h-7 w-7 shrink-0" />
+          <span className="min-w-0 truncate font-display text-base font-semibold">{tenantName}</span>
+          <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-cream/70">Admin</span>
           {isTest && <span className="rounded bg-gold px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-ink">Test</span>}
         </Link>
 
@@ -108,7 +108,7 @@ export function AdminNav({
         </div>
 
         {/* Mobile: inbox shortcut + menu toggle */}
-        <div className="ml-auto flex items-center gap-1 xl:hidden">
+        <div className="ml-auto flex shrink-0 items-center gap-1 xl:hidden">
           {unread > 0 && (
             <Link href="/admin/inbox" className={`lg:hidden ${topLink(false)}`} aria-label={`Gelen kutusu, ${unread} okunmamış`}>
               ✉<Badge n={unread} />

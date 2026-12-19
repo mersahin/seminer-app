@@ -25,7 +25,7 @@ export function SettingsForm({ initial: v }: { initial: SettingsValues }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveSettingsAction, {});
   return (
     <form action={action} onSubmit={keepValuesOnSubmit(action)} className="space-y-6">
-      <section className="card grid gap-4 sm:grid-cols-2">
+      <section className="card grid grid-cols-1 gap-4 sm:grid-cols-2">
         <h2 className="text-lg font-semibold sm:col-span-2">Genel</h2>
         <F name="name" label="Firma / marka adı" v={v} />
         <F name="defaultBookingUrl" label="Varsayılan randevu linki" type="url" v={v} />
@@ -45,13 +45,13 @@ export function SettingsForm({ initial: v }: { initial: SettingsValues }) {
           help="Randevu süresi dolunca (varsayılan seminer bitiminden 30 saat sonra) tüm linkler buraya gider. WhatsApp numarası girersen mesajda seminer, danışman, kayıtlıysa ad ve kod hazır yazılı gelir. Seminerde ayrı değer girilirse o geçerli."
         />
       </section>
-      <section className="card grid gap-4 sm:grid-cols-2">
+      <section className="card grid grid-cols-1 gap-4 sm:grid-cols-2">
         <h2 className="text-lg font-semibold sm:col-span-2">E-posta gönderici (Brevo&apos;da doğrulanmış olmalı)</h2>
         <F name="senderName" label="Gönderen adı" v={v} />
         <F name="senderEmail" label="Gönderen e-posta" type="email" v={v} />
         <F name="replyToEmail" label="Yanıt adresi (reply-to)" type="email" v={v} />
       </section>
-      <section className="card grid gap-4 sm:grid-cols-2" id="gelen-kutusu">
+      <section className="card grid grid-cols-1 gap-4 sm:grid-cols-2" id="gelen-kutusu">
         <h2 className="text-lg font-semibold sm:col-span-2">Gelen kutusu</h2>
         <F
           name="inboundForwardTo"
@@ -61,7 +61,7 @@ export function SettingsForm({ initial: v }: { initial: SettingsValues }) {
           help="Gönderen adrese (info@) gelen e-postalar panelde Gelen kutusu'nda görünür ve bu adres(ler)e de iletilir. Her adres Cloudflare > Email Routing > Destination addresses'ta doğrulanmış olmalı. Virgülle ayırın."
         />
       </section>
-      <section className="card grid gap-4 sm:grid-cols-2">
+      <section className="card grid grid-cols-1 gap-4 sm:grid-cols-2">
         <h2 className="text-lg font-semibold sm:col-span-2">Impressum / Datenschutz bilgileri</h2>
         <F name="companyName" label="Şirket unvanı" v={v} />
         <F name="representative" label="Yetkili kişi" v={v} />

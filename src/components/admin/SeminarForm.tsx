@@ -140,7 +140,7 @@ export function SeminarForm({ initial, draftKey, copyFrom }: { initial: SeminarF
       )}
       <input type="hidden" name="formFields" value={JSON.stringify(fields)} />
 
-      <section className="card grid gap-4 sm:grid-cols-2">
+      <section className="card grid grid-cols-1 gap-4 sm:grid-cols-2">
         <h2 className="text-lg font-semibold sm:col-span-2">Genel</h2>
         <div className="sm:col-span-2">
           <label className="label">Başlık *</label>
@@ -173,7 +173,7 @@ export function SeminarForm({ initial, draftKey, copyFrom }: { initial: SeminarF
         </div>
       </section>
 
-      <section className="card grid gap-4 sm:grid-cols-2">
+      <section className="card grid grid-cols-1 gap-4 sm:grid-cols-2">
         <h2 className="text-lg font-semibold sm:col-span-2">Zaman ve yönlendirme</h2>
         <div>
           <label className="label">Başlangıç (seminer saat diliminde) *</label>
@@ -220,7 +220,7 @@ export function SeminarForm({ initial, draftKey, copyFrom }: { initial: SeminarF
         </div>
       </section>
 
-      <section className="card grid gap-4 sm:grid-cols-2">
+      <section className="card grid grid-cols-1 gap-4 sm:grid-cols-2">
         <h2 className="text-lg font-semibold sm:col-span-2">Havuz dağıtımı</h2>
         <p className="text-sm text-ink-soft sm:col-span-2">Genel linkten (danışman kodu olmadan) gelen kayıtlar ne olsun? Danışman linkinden gelenler her durumda o danışmana yazılır.</p>
         <div className="sm:col-span-2 grid gap-2 sm:grid-cols-2">
@@ -328,7 +328,7 @@ export function SeminarForm({ initial, draftKey, copyFrom }: { initial: SeminarF
         </div>
         {hint("phoneRequired")}
         {fields.map((f, i) => (
-          <div key={i} className="grid gap-2 rounded-lg border border-zinc-200 p-3 sm:grid-cols-[2fr_1fr_auto_auto]">
+          <div key={i} className="grid grid-cols-1 gap-2 rounded-lg border border-zinc-200 p-3 sm:grid-cols-[2fr_1fr_auto_auto]">
             <input className="input" placeholder="Soru / alan adı" value={f.label} onChange={(e) => update(i, { label: e.target.value })} />
             <select className="input" value={f.type} onChange={(e) => update(i, { type: e.target.value as FormField["type"] })}>
               {TYPES.map((t) => <option key={t.v} value={t.v}>{t.l}</option>)}

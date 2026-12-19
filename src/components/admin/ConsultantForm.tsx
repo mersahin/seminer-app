@@ -22,7 +22,7 @@ export function ConsultantForm({ initial }: { initial: ConsultantValues }) {
     if (state.ok && !initial.id) ref.current?.reset();
   }, [state, initial.id]);
   return (
-    <form action={action} onSubmit={keepValuesOnSubmit(action)} className="card grid gap-4 sm:grid-cols-2" ref={ref}>
+    <form action={action} onSubmit={keepValuesOnSubmit(action)} className="card grid grid-cols-1 gap-4 sm:grid-cols-2" ref={ref}>
       {initial.id && <input type="hidden" name="id" value={initial.id} />}
       <div>
         <label className="label">Ad Soyad *</label>

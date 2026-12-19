@@ -26,7 +26,7 @@ export function CreateAdminForm() {
   return (
     <form action={action} onSubmit={keepValuesOnSubmit(action)} className="card">
       <h2 className="mb-4 text-lg font-semibold">Yeni admin</h2>
-      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto]">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto_auto]">
         <input className="input" name="email" type="email" placeholder="E-posta" required />
         <input className="input" name="name" placeholder="Ad Soyad" />
         <select name="role" className="input">

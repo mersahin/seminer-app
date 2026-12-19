@@ -8,7 +8,7 @@ import { keepValuesOnSubmit } from "./keepValues";
 export function Smtp2goLimitsForm({ monthlyLimit, dailyLimit }: { monthlyLimit: number; dailyLimit: number }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveSmtp2goLimitsAction, {});
   return (
-    <form action={action} onSubmit={keepValuesOnSubmit(action)} className="grid gap-4 sm:grid-cols-3" data-testid="smtp2go-limits-form">
+    <form action={action} onSubmit={keepValuesOnSubmit(action)} className="grid grid-cols-1 gap-4 sm:grid-cols-3" data-testid="smtp2go-limits-form">
       <div>
         <label className="label" htmlFor="smtp2go-monthly">Aylık limit (e-posta)</label>
         <input id="smtp2go-monthly" className="input" name="monthlyLimit" inputMode="numeric" defaultValue={String(monthlyLimit)} required />

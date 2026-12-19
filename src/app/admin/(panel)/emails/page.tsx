@@ -66,7 +66,7 @@ export default async function EmailTemplatesPage() {
           </tbody>
         </table>
       </section>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ReminderScheduleForm scope="tenant" steps={steps} defaultSteps={steps} templateHrefBase="/admin/emails/edit?lang=tr&kind=" />
       <section className="card space-y-2">
         <h2 className="text-lg font-semibold">Seminere özel e-postası veya takvimi olan seminerler</h2>
