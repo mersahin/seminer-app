@@ -22,6 +22,7 @@ jobs:
           sudo -u postgres psql -q -c "alter user postgres password 'postgres'" -c "create database seminer_test"
       - uses: ./.github/actions/setup
       - run: npx next typegen
+      - run: node scripts/check-migrations.mjs
       - run: npm run typecheck
       - run: npx eslint src
       - run: npm test

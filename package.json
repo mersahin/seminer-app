@@ -10,6 +10,7 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:check": "node scripts/check-migrations.mjs",
     "db:seed": "tsx scripts/seed.ts",
     "typecheck": "tsc --noEmit",
     "cf:build": "node scripts/write-version.mjs && opennextjs-cloudflare build",
