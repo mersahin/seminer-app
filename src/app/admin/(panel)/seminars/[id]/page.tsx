@@ -249,7 +249,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
             <span className="ml-2 text-zinc-600">Şu an: {phaseLabel[phase]}</span>
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="actions-compact flex flex-wrap gap-2">
           <Link href={`/admin/seminars/${s.id}/edit`} className="btn-secondary">Düzenle</Link>
           <a href={`/admin/seminars/${s.id}/export`} className="btn-secondary">CSV indir</a>
           <Link href={`/admin/seminars/${s.id}/whatsapp`} className="btn-secondary">WhatsApp listesi ({waCount})</Link>
@@ -268,7 +268,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
 
       {readiness.length > 0 && <ReadinessCard checks={readiness} />}
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat label="Toplam kayıt" value={total} note={funnel.cancelled ? `+ ${funnel.cancelled} iptal (sayılmadı)` : undefined} />
         <Stat label="Danışman linkinden" value={stats.reduce((a, x) => a + x.ownRegs, 0)} />
         <Stat label="Havuzdan dağıtılan" value={stats.reduce((a, x) => a + x.poolRegs, 0)} />
@@ -298,9 +298,9 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
         <p>
           Randevu yönlendirmesi biter: <b>{formatInZone(b.afterAt, tz)}</b>{" "}
           {describeAfterRedirect(afterRedirectFor(tenant, s)) ? (
-            <>(sonrasında tüm linkler 4. kademeye gider: <span className="break-all">{describeAfterRedirect(afterRedirectFor(tenant, s))}</span>{s.afterRedirect ? "" : ", Ayarlar'daki genel değer"})</>
+            <>(sonrasında tüm linkler 4. kademeye gider: <span className="[overflow-wrap:anywhere]">{describeAfterRedirect(afterRedirectFor(tenant, s))}</span>{s.afterRedirect ? "" : ", Ayarlar'daki genel değer"})</>
           ) : afterUrlFor(tenant, s) ? (
-            <>(sonrasında tüm linkler WhatsApp kanalına gider: <span className="break-all">{afterUrlFor(tenant, s)}</span>)</>
+            <>(sonrasında tüm linkler WhatsApp kanalına gider: <span className="[overflow-wrap:anywhere]">{afterUrlFor(tenant, s)}</span>)</>
           ) : (
             <span className="text-amber-700">(WhatsApp kanalı girilmemiş: danışman linkleri bir sonraki seminere, yoksa randevu linkine gider)</span>
           )}

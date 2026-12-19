@@ -67,7 +67,7 @@ export default async function LeadPage({ params }: PageProps<"/admin/leads/[id]"
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="card space-y-1 text-sm">
           <h2 className="mb-1 font-semibold">İletişim</h2>
-          <div className="break-all">{latest.email}</div>
+          <div className="[overflow-wrap:anywhere]">{latest.email}</div>
           <div>{latest.phone ? formatPhone(latest.phone) : <span className="text-zinc-400">telefon yok</span>}</div>
           {names.length > 1 && <div className="text-xs text-zinc-500">Kullandığı diğer isimler: {names.slice(0, -1).join(", ")}</div>}
           {emails.length > 1 && <div className="text-xs text-zinc-500">Yazım farkları: {emails.join(", ")}</div>}
