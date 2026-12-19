@@ -239,14 +239,6 @@ export const registrations = pgTable(
      * from the inviter (unless the inviter came via the pool), so the original consultant keeps the whole circle.
      */
     invitedByRegistrationId: uuid("invited_by_registration_id").references((): AnyPgColumn => registrations.id, { onDelete: "set null" }),
-    /**
-     * Appointment actually booked in Calendly (webhook invitee.created, lib/calendly.ts), as opposed to a
-     * click on the booking link (link_clicks action 'booking'). appointmentStartsAt = appointment time.
-     * A cancel (not a reschedule) sets appointmentCancelledAt; a new booking clears it.
-     */
-    appointmentBookedAt: timestamp("appointment_booked_at", { withTimezone: true }),
-    appointmentStartsAt: timestamp("appointment_starts_at", { withTimezone: true }),
-    appointmentCancelledAt: timestamp("appointment_cancelled_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [

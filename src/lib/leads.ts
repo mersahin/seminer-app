@@ -221,10 +221,6 @@ export type LeadRegistration = {
   createdAt: Date;
   joinedAt: Date | null;
   bookedAt: Date | null;
-  /** Calendly webhook: appointment actually booked / its time / cancelled. */
-  appointmentBookedAt: Date | null;
-  appointmentStartsAt: Date | null;
-  appointmentCancelledAt: Date | null;
   /** Invite chain (lib/invite.ts): who brought this registration, and whom it brought. */
   invitedBy: { id: string; name: string } | null;
   invitees: { id: string; name: string; cancelled: boolean }[];
@@ -307,9 +303,6 @@ export async function getLead(db: DB, tenantId: string, registrationId: string):
     createdAt: new Date(r.created_at as string),
     joinedAt: date(r.joined_at),
     bookedAt: date(r.booked_at),
-    appointmentBookedAt: date(r.appointment_booked_at),
-    appointmentStartsAt: date(r.appointment_starts_at),
-    appointmentCancelledAt: date(r.appointment_cancelled_at),
     invitedBy: r.invited_by_registration_id ? { id: r.invited_by_registration_id as string, name: (r.inviter_name as string) ?? "silinmiş kayıt" } : null,
     invitees: (typeof r.invitees === "string" ? JSON.parse(r.invitees) : (r.invitees ?? [])) as LeadRegistration["invitees"],
   }));

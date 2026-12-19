@@ -70,12 +70,6 @@ export default async function Datenschutz() {
           Vertriebs (Art. 6 Abs. 1 lit. f DSGVO).
         </p>
         <p>
-          Nutzt der Berater Calendly, hängen wir an den Buchungslink eine zufällige Kennung Ihrer Anmeldung an (keinen Namen und keine E-Mail-Adresse).
-          Buchen oder stornieren Sie dort einen Termin, teilt Calendly uns dies zusammen mit der Kennung, Ihrer bei der Buchung angegebenen
-          E-Mail-Adresse und der Terminzeit mit. So sehen wir, ob das Beratungsgespräch vereinbart wurde (Art. 6 Abs. 1 lit. b und f DSGVO).
-          Wir speichern dazu nur den Zeitpunkt der Buchung, die Terminzeit und gegebenenfalls die Stornierung bei Ihrer Anmeldung.
-        </p>
-        <p>
           Nach Ablauf der Terminbuchungsphase (in der Regel etwa 30 Stunden nach Seminarende) können Ihre Links stattdessen zu einem WhatsApp-Chat mit unserem Büro weiterleiten.
           WhatsApp öffnet sich dann mit einer vorausgefüllten Nachricht, die das Seminar, Ihren Berater und gegebenenfalls Ihren Namen und Ihren
           persönlichen Code nennt, damit wir Ihre Anfrage zuordnen können. Die Nachricht wird nur verschickt, wenn Sie sie selbst absenden.
