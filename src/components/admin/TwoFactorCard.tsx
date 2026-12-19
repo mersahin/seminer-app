@@ -55,7 +55,7 @@ function Setup({ confirm, confirmAction, confirming }: { confirm: TwoFactorState
 
   if (start.setup) {
     return (
-      <div className="grid gap-5 sm:grid-cols-[180px_1fr]">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-[180px_1fr]">
         <div
           className="w-[180px] rounded-lg border border-zinc-200 bg-white p-1 [&>svg]:h-auto [&>svg]:w-full"
           aria-label="QR kodu"

@@ -43,7 +43,7 @@ export default async function SentEmailPage({ params }: PageProps<"/admin/emails
     <div className="space-y-4">
       <Link href="/admin/emails/sent" className="text-sm text-ink-soft hover:underline">← Gönderilen e-postalar</Link>
       <h1 className="text-2xl font-bold">{m.subject ?? kindLabel(m.kind, effectiveSteps(tenant.reminderSteps))}</h1>
-      <section className="card grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+      <section className="card grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
         <div><span className="text-zinc-500">Alıcı:</span> <b>{m.name}</b> &lt;{m.toEmail}&gt;</div>
         <div><span className="text-zinc-500">Seminer:</span> <Link className="underline" href={`/admin/seminars/${m.seminarId}`}>{m.seminarTitle}</Link></div>
         <div><span className="text-zinc-500">Tür:</span> {kindLabel(m.kind, effectiveSteps(tenant.reminderSteps))}</div>

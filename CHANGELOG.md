@@ -2,6 +2,10 @@
 
 Canlıya alınan her değişiklik burada. Tarihler Almanya saatiyle.
 
+## 2026-12-19
+
+- **Telefonda sağa sola kayma kalmadı**: tüm sayfalar 320, 360, 390, 768 ve 1024 px genişlikte tek tek tarandı. Düzeltilenler: küçük telefonlarda (320 px) admin üst çubuğu 12 px taşıyordu, firma adı artık kısalıyor ve **Menü** düğmesi ekranda kalıyor. **Leadler** sayfasında uzun danışman/seminer adlı filtre kutuları sayfayı 30–100 px genişletiyordu; lead sayfasında uzun e-posta adresleri tüm kartları ekran dışına itiyordu; gelen kutusundaki arama ve dosya seçme alanı küçük ekrana sığmıyordu. Leadler'in özet sayıları telefonda ikişerli dizildi. Formlardaki iki sütunlu düzenler telefonda uzun içerikle artık genişlemiyor. **iPhone/iPad'de yakınlaşma kayması**: 16 px'ten küçük yazılı bir alana dokunulunca Safari sayfayı büyütüyor ve ekran yana kayıyordu (özellikle admin filtre kutularında); telefon ve tablette tüm form alanları artık 16 px. Uzun linkler ve e-postalar her yerde satır kırıyor. Otomatik test artık 34 sayfayı hem 320 hem 360 px'te kontrol ediyor.
+
 ## 2026-12-17
 
 - **Danışman sayfasında kayıtlar seminere göre**: "Seminerlere göre" tablosu ile "Bu danışmanla gelenler" listesi birleşti (**Seminerler ve gelenler**). Bir seminere tıklayınca o seminere bu danışmanla kayıt olanlar hemen altında açılır, tekrar tıklayınca kapanır; açılışta sıradaki (en yakın) seminer açık gelir. Kayıt zamanı o seminere kayıt zamanıdır; aynı kişi başka bir seminere de kaydolduysa o seminerin altında ayrıca görünür. Açık seminerde özet sayılar (kayıt, katıldı, katılmadı, randevu tık.), filtreler ve sayfalama var. Eski tek liste "Tüm seminerler tek listede" linkiyle duruyor.

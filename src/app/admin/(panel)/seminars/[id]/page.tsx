@@ -268,20 +268,20 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
 
       {readiness.length > 0 && <ReadinessCard checks={readiness} />}
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Toplam kayıt" value={total} note={funnel.cancelled ? `+ ${funnel.cancelled} iptal (sayılmadı)` : undefined} />
         <Stat label="Danışman linkinden" value={stats.reduce((a, x) => a + x.ownRegs, 0)} />
         <Stat label="Havuzdan dağıtılan" value={stats.reduce((a, x) => a + x.poolRegs, 0)} />
         <Stat label="Toplantıya katılan" value={funnel.joined} />
       </section>
 
-      <section className="grid gap-4 sm:grid-cols-3">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <RateTile label="Katılım oranı" value={funnel.joined} of={total} note="Toplantıya giren kişi / kayıt" />
         <RateTile label="E-posta teslim" value={sum("emailsDelivered")} of={sum("emailsSent")} note="Teslim edilen / gönderilen e-posta" />
         <RateTile label="E-posta açılma" value={sum("emailsOpened")} of={sum("emailsDelivered")} note="Açılan / teslim edilen (yalnızca izin verenlerde ölçülür)" />
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <div className="lg:col-span-3"><DailyRegistrations data={daily} title="Günlük kayıtlar" /></div>
         <div className="lg:col-span-2"><FunnelChart f={funnel} /></div>
       </div>
@@ -311,7 +311,7 @@ export default async function SeminarDetail({ params, searchParams }: PageProps<
       <section className="card space-y-2 text-sm">
         <h2 className="text-lg font-semibold">E-posta serisi</h2>
         <p className="text-ink-soft">Kayıtta onay e-postası (takvim dosyası{s.whatsappChannelUrl ? " ve WhatsApp kanal linki" : ""} ile), ardından:</p>
-        <ul className="grid gap-1 sm:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2">
           {reminderSchedule(s.startsAt, effectiveSteps(tenant.reminderSteps, s.reminderSteps)).map((r) => (
             <li key={r.kind}>
               <b>{r.label}</b>: {formatInZone(r.at, tz)}

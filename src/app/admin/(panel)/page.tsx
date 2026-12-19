@@ -43,7 +43,7 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
         <h1 className="text-2xl font-bold">Seminerler</h1>
         <Link href="/admin/seminars/new" className="btn">+ Yeni seminer</Link>
       </div>
-      <section className="grid gap-4 sm:grid-cols-3">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="card">
           <div className="text-sm text-ink-soft">Sıradaki seminer</div>
           {next ? (

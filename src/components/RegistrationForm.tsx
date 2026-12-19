@@ -73,7 +73,7 @@ export function RegistrationForm({ seminarSlug, refCode, inviteCode, channel, qu
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label className="label" htmlFor="firstName">{d.firstName} *</label>
           <input className="input" id="firstName" name="firstName" autoComplete="given-name" required defaultValue={v.firstName} />

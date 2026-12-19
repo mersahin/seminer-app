@@ -101,9 +101,9 @@ export default async function InboxPage({ searchParams }: PageProps<"/admin/inbo
       )}
 
       <form className="card flex flex-wrap items-end gap-3" method="get">
-        <div>
+        <div className="w-full sm:w-auto">
           <label className="label" htmlFor="f-q">Ara</label>
-          <input id="f-q" name="q" defaultValue={search} placeholder="gönderen, konu veya metin" className="input !w-72" />
+          <input id="f-q" name="q" defaultValue={search} placeholder="gönderen, konu veya metin" className="input sm:!w-72" />
         </div>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="f" value="unread" defaultChecked={unreadOnly} /> Sadece okunmamışlar
@@ -176,7 +176,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/admin/inbo
           tarihleri korunur, kimseye iletilmez ve okunmuş sayılır. Aynı e-posta iki kez eklenmez.
         </p>
         <form action="/admin/inbox/import" method="post" encType="multipart/form-data" className="mt-3 flex flex-wrap items-end gap-3">
-          <input type="file" name="files" multiple accept=".eml,.mbox,message/rfc822,application/mbox" className="text-sm" required />
+          <input type="file" name="files" multiple accept=".eml,.mbox,message/rfc822,application/mbox" className="max-w-full text-sm" required />
           <button className="btn-secondary">İçe aktar</button>
         </form>
       </details>

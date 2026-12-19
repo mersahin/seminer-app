@@ -10,7 +10,7 @@ export function PasswordForm() {
     if (state.ok) ref.current?.reset();
   }, [state]);
   return (
-    <form ref={ref} action={action} className="card grid gap-4 sm:grid-cols-3">
+    <form ref={ref} action={action} className="card grid grid-cols-1 gap-4 sm:grid-cols-3">
       <h2 className="text-lg font-semibold sm:col-span-3">Admin şifresini değiştir</h2>
       <div>
         <label className="label">Mevcut şifre</label>

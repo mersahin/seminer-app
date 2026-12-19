@@ -18,6 +18,17 @@
 
 body {
   font-family: var(--font-sans);
+  /* long unbroken strings (e-mail addresses, URLs, file paths) wrap instead of pushing the page sideways */
+  overflow-wrap: break-word;
+}
+
+/* iOS Safari zooms into any focused field under 16px and the page then slides sideways on phones. */
+@media (max-width: 639px), (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
 }
 
 .font-display {
